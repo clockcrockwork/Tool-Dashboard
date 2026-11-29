@@ -55,3 +55,15 @@ export function undoAddEvent(data: AgendaData, id: number, dropped: readonly Age
   const back = dropped.filter(x => !rest.some(y => y.id === x.id));
   return { events: [...back, ...rest].slice(-AGENDA_MAX) };
 }
+
+/**
+ * The 予定 placement other widgets read (週間カレンダーの点) and add to (メモから予定へ): the first one. 予定 is `multi: false`, so it
+ * is the only one; choosing another one comes with 複数配置 and shared records (P3).
+ */
+export const AGENDA_ID = 'agenda';
+
+/** The events of the 予定 placement (empty when it is not in the order, e.g. after reading a file without it). */
+export function agendaEventsOf(read: (id: string) => unknown): readonly AgendaEvent[] {
+  const v = read(AGENDA_ID) as Partial<AgendaData> | undefined;
+  return Array.isArray(v?.events) ? v.events : [];
+}
