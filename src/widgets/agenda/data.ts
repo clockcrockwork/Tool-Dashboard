@@ -62,8 +62,8 @@ export function undoAddEvent(data: AgendaData, id: number, dropped: readonly Age
  */
 export const AGENDA_ID = 'agenda';
 
-/** The events of the 予定 placement (empty when it is not in the order, e.g. after reading a file without it). */
-export function agendaEventsOf(read: (id: string) => unknown): readonly AgendaEvent[] {
-  const v = read(AGENDA_ID) as Partial<AgendaData> | undefined;
-  return Array.isArray(v?.events) ? v.events : [];
+/** The events of a 予定 record (empty when there is none, e.g. a placement missing from the order after reading a file). */
+export function agendaEvents(v: unknown): readonly AgendaEvent[] {
+  const events = (v as Partial<AgendaData> | undefined)?.events;
+  return Array.isArray(events) ? events : [];
 }

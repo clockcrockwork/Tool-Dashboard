@@ -124,9 +124,9 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
     expect(defs).toHaveLength(51);
     const by = (life: string): string[] => defs.filter(r => r.run === life).map(r => r.id).sort();
     expect(by('continuous')).toEqual(['mixer', 'music', 'pomo', 'recorder', 'stopwatch']);
-    expect(by('watch')).toEqual(['alarm', 'share']);
+    expect(by('watch')).toEqual(['agenda', 'alarm', 'share']);
     expect(by('request')).toEqual(['chat', 'imgconv', 'script', 'translate']);
-    expect(by('none')).toHaveLength(defs.length - 11);
+    expect(by('none')).toHaveLength(defs.length - 12);
     for (const r of defs) expect(Object.keys(RUN_CLASS), r.id).toContain(r.run);
   });
   it('display updates stay in refresh: 表示更新 kinds are passive runs with a refresh; pomo combines both', () => {
@@ -139,7 +139,7 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
     for (const id of ['todo', 'memo', 'links']) { expect(def(id).run).toBe('none'); expect(def(id).refresh).toBeUndefined(); }
   });
   it('handlers of the runtime exist only for kinds that wait for a deadline, and match their class', () => {
-    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['alarm', 'pomo']);
+    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['agenda', 'alarm', 'pomo']);
     for (const k of Object.keys(WIDGET_RUNNERS)) expect(['continuous', 'watch'], k).toContain(def(k).run);
     // The stopwatch is computed from its start time: no handler.
     expect(WIDGET_RUNNERS.stopwatch).toBeUndefined();
@@ -149,7 +149,7 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
 describe('許可のお願い（共通の枠）と states', () => {
   it('every kind with perm notify can wait for the permission (states perm), and has the open-only sentence', () => {
     const notifying = defs.filter(r => r.perm.includes('notify'));
-    expect(notifying.map(r => r.id).sort()).toEqual(['alarm', 'habit', 'pomo']);
+    expect(notifying.map(r => r.id).sort()).toEqual(['agenda', 'alarm', 'habit', 'pomo']);
     for (const r of notifying) expect(r.states, r.id).toContain('perm');
   });
   it('mic / geo / clipboard too: the kinds that can show the request are the ones with states perm (permission.test.ts asks each)', () => {

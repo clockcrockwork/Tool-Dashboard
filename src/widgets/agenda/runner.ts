@@ -16,8 +16,8 @@ import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
 import { askPerm } from '../../app/runtime/permission';
 import type { Dashboard } from '../../app/store/store';
-import { AGENDA_ASK, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
-import { agendaEventsOf } from './data';
+import { AGENDA_ASK, type AgendaNotice, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
+import { agendaEvents } from './data';
 
 /** Keys remembered as sent (oldest dropped first): far more than the 50 events can need. */
 const SENT_MAX = 400;
@@ -34,7 +34,7 @@ export const agendaRunner: Runner = {
   start(ctx) {
     const { d, id } = ctx;
     const lead = (): number | null => leadMs(d.cfgOf(id, 'lead'));
-    const notices = () => agendaNotices(id, agendaEventsOf(() => d.dataOf(id)), lead());
+    const notices = (): AgendaNotice[] => agendaNotices(id, agendaEvents(d.dataOf(id)), lead());
     const sent = new Set<string>();
 
     const plan = (): void => {
@@ -51,7 +51,7 @@ export const agendaRunner: Runner = {
       }
       plan();
     }
-    const sig = (): string => String(lead()) + '|' + agendaEventsOf(() => d.dataOf(id)).map(e => [e.id, e.ts, e.hasTime ? 1 : 0, e.n].join(',')).join(';');
+    const sig = (): string => String(lead()) + '|' + agendaEvents(d.dataOf(id)).map(e => [e.id, e.ts, e.hasTime ? 1 : 0, e.n].join(',')).join(';');
     watch(sig, () => { plan(); }, { immediate: true, flush: 'sync' });
     // Turning 「通知」 on from 「しない」 (a change of the setting; not at start).
     watch(() => d.cfgOf(id, 'lead'), (v, old) => {

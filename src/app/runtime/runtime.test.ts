@@ -48,12 +48,12 @@ beforeEach(() => { vi.useFakeTimers({ now: at(10, 24, 36) }); });
 afterEach(() => { r?.stop(); r = null; vi.useRealTimers(); resetNotifyApi(); });
 
 describe('実行管理の基本', () => {
-  it('starts a handler only for kinds that have one (alarm, pomo), unplaced included; no view is needed', () => {
+  it('starts a handler only for kinds that have one (alarm, pomo, agenda), unplaced included; no view is needed', () => {
     fakeNotify('granted');
     const { d } = boot(at(10, 24, 36));
     expect(d.g.off.alarm).toBe(true);
     expect(d.g.off.pomo).toBe(true);
-    expect(runtimeOf(d).started().sort()).toEqual(['alarm', 'pomo']);
+    expect(runtimeOf(d).started().sort()).toEqual(['agenda', 'alarm', 'pomo']);
   });
   it('a placement dropped from the order (reading a file, undo) stops its handler and its deadline', () => {
     fakeNotify('granted');
@@ -61,7 +61,7 @@ describe('実行管理の基本', () => {
     const rt = runtimeOf(d);
     expect(rt.sched.has('alarm|')).toBe(true);
     d.g.order = d.g.order.filter(id => id !== 'alarm');
-    expect(rt.started()).toEqual(['pomo']);
+    expect(rt.started()).toEqual(['agenda', 'pomo']);
     expect(rt.sched.has('alarm|')).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);

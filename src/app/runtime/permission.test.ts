@@ -31,7 +31,7 @@ describe('登録の perm と、お願いを出せる種類・states の一致', 
   it('every kind with a permission can wait for it (states perm), and only those kinds', () => {
     const by = (p: Permission): string[] => Object.values(REGISTRY).filter(r => r.perm.includes(p)).map(r => r.id).sort();
     expect(by('geo')).toEqual(['rain', 'sun', 'weather']);
-    expect(by('notify')).toEqual(['alarm', 'habit', 'pomo']);
+    expect(by('notify')).toEqual(['agenda', 'alarm', 'habit', 'pomo']);
     expect(by('mic')).toEqual(['recorder']);
     expect(by('clipboard')).toEqual(['clip', 'share']);
     for (const r of Object.values(REGISTRY)) expect(r.states.includes('perm'), r.id).toBe(r.perm.length > 0);

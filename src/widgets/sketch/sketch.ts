@@ -14,9 +14,13 @@ const PEN_WIDTHS: readonly (readonly [string, string])[] = [['細い線', '5px']
 /** Path keys in drawing order (`t0` … `b2`): stroke width 2・4・9 px per colour. */
 export const PATH_KEYS: readonly string[] = PEN_COLORS.flatMap(([c]) => [0, 1, 2].map(w => c + String(w)));
 export const STROKE_W: readonly number[] = [2, 4, 9];
-/** Strokes kept (the oldest are dropped first): enough for a page of handwriting. Decided here. */
+/**
+ * 上限（古い線から落とす）: 線は 2,000 本、1本の点は 5,000、全体の点は 200,000（保存する記録が数 MB に収まる）。ここで決めた。
+ * 1本が上限に届いたら、その線にはもう点を足さない。
+ */
 export const STROKES_MAX = 2000;
 export const POINTS_MAX = 5000;
+export const TOTAL_POINTS_MAX = 200_000;
 
 export type PenTool = { key: string; label: string; s: string; bg: string; on: boolean; pen: Pen };
 
@@ -42,4 +46,55 @@ export function strokePaths(strokes: readonly Stroke[]): Record<string, string> 
 /** A point of a pointer event on the drawing surface (prototype `padPt`). */
 export function pointOf(clientX: number, clientY: number, r: Readonly<{ left: number; top: number }>): string {
   return (clientX - r.left).toFixed(1) + ' ' + (clientY - r.top).toFixed(1);
+}
+
+// ---------- 保存する線（非同期の記録の保存先、IndexedDB。status.ts） ----------
+
+/** The record of a placement's strokes (`<配置ID>:strokes`). `v` is the version of this shape. */
+export const SKETCH_REC_V = 1;
+export type SketchRecord = Readonly<{ v: number; strokes: readonly Stroke[] }>;
+
+/** What a saved record reads as: strokes, nothing saved yet, or a record this build cannot read (kept, never overwritten). */
+export type SketchRead = Readonly<{ state: 'ok'; strokes: Stroke[] }> | Readonly<{ state: 'none' }> | Readonly<{ state: 'locked' }>;
+
+const POINT = /^-?\d{1,6}(\.\d{1,2})? -?\d{1,6}(\.\d{1,2})?$/;
+
+function pickStroke(x: unknown): Stroke | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as { k?: unknown; p?: unknown };
+  if (typeof o.k !== 'string' || !PATH_KEYS.includes(o.k) || !Array.isArray(o.p) || !o.p.length) return null;
+  const p = o.p.filter((q): q is string => typeof q === 'string' && POINT.test(q)).slice(0, POINTS_MAX);
+  return p.length ? { k: o.k, p } : null;
+}
+
+/** Drops the oldest strokes until both limits hold (keeps at least the newest one). Returns the points kept. */
+export function trimStrokes(strokes: Stroke[], points = countPoints(strokes)): number {
+  let n = points;
+  while (strokes.length > STROKES_MAX || (n > TOTAL_POINTS_MAX && strokes.length > 1)) n -= strokes.shift()?.p.length ?? 0;
+  return n;
+}
+
+export function countPoints(strokes: readonly Stroke[]): number {
+  let n = 0;
+  for (const s of strokes) n += s.p.length;
+  return n;
+}
+
+/**
+ * Reads a saved record: unknown fields and broken strokes (unknown pen, malformed points) are dropped and the limits applied
+ * (the newest kept). Another version or a value that is not a record is `locked`: not loaded and not written over.
+ */
+export function readSketch(raw: unknown): SketchRead {
+  if (raw === undefined || raw === null) return { state: 'none' };
+  if (typeof raw !== 'object') return { state: 'locked' };
+  const o = raw as { v?: unknown; strokes?: unknown };
+  if (o.v !== SKETCH_REC_V || !Array.isArray(o.strokes)) return { state: 'locked' };
+  const strokes = o.strokes.map(pickStroke).filter((x): x is Stroke => x !== null);
+  trimStrokes(strokes);
+  return { state: 'ok', strokes };
+}
+
+/** The value written (plain copies, so a reactive pad can be cloned). */
+export function sketchRecord(strokes: readonly Stroke[]): SketchRecord {
+  return { v: SKETCH_REC_V, strokes: strokes.map(s => ({ k: s.k, p: [...s.p] })) };
 }
