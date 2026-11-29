@@ -2,6 +2,7 @@
 /**
  * 画像変換 (imgconv) — 2×2. ドロップ受け＋集計と全体の進み具合＋ファイル行の一覧（縦2以上）＋左に設定（横3以上×縦2以上・大きく表示）.
  * Prototype: Main.dc.html section data-w="imgconv" (markup 1523–1569); `icv` in `renderVals()`, `icAdd()`, `icConv()`; 仕様書 13章.
+ * ファイル行の名前は `<b><span>…</span></b>`（受け渡しの行と同じく、プロトタイプの差し込みの span に `.frow .cn span` が効いた見た目にそろえる）。
  * 端末の中だけで変換する（`convert.ts`）。一覧と画像は保存しない（`status.ts`）。「見本で試す」は開発用のビルドだけ（プロトタイプ専用）。
  */
 import { computed, onUnmounted, ref } from 'vue';
@@ -92,7 +93,7 @@ onUnmounted(() => { over.value = false; });
           <div v-if="list && has" class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
             <div v-for="fr in rows" :key="fr.x.id" class="frow" :class="fr.cls">
               <span v-if="side" class="fth" aria-hidden="true" :style="{ background: fr.x.bg }" />
-              <div class="cn"><b>{{ fr.n }}</b><span>{{ fr.meta }}</span><button v-if="fr.fix" class="jlb frx" @click="fixTap(fr.x.id, fr.fix)">{{ fr.fix.l }}</button><span v-if="fr.bar" class="prg" role="progressbar" :aria-label="fr.pl" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="fr.pv"><i :style="{ scale: fr.p + ' 1' }" /></span></div>
+              <div class="cn"><b><span>{{ fr.n }}</span></b><span>{{ fr.meta }}</span><button v-if="fr.fix" class="jlb frx" @click="fixTap(fr.x.id, fr.fix)">{{ fr.fix.l }}</button><span v-if="fr.bar" class="prg" role="progressbar" :aria-label="fr.pl" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="fr.pv"><i :style="{ scale: fr.p + ' 1' }" /></span></div>
               <button v-if="fr.canDl" class="nb" :aria-label="(fr.x.on ?? fr.x.n) + 'を保存'" @click="saveItem(d, w.id, fr.x.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg></button>
               <button class="nb" :aria-label="fr.x.n + 'を一覧から外す'" @click="removeItem(d, w.id, fr.x.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
             </div>

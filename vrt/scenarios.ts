@@ -590,12 +590,144 @@ scenarios.push(...p2d1Scenarios);
 export const P2D2_ORDER = ['table', 'script', 'imgconv', 'share'] as const;
 const P2D2_BOARD = p2d1Board(P2D2_ORDER);
 
+const P2D2_MOBILE_ONLY = 'desktop は p2d2-board の1画面に4種がすべて写るので、mobile の2・3ページ目だけを撮る';
+/** 全体の設定 → 表示テスト（開発用のビルドだけ。プロトタイプは常に出る）→ 受け渡しの受信の模擬. シートは押すと閉じる. */
+const recvTest = (label: string): Step[] => [
+  ...openGlobal,
+  { do: 'click', sel: `${SEL.sheetGlobal} button.dsc:has-text("表示テスト")`, note: '折りたたみの節「表示テスト」を開く' },
+  { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("${label}")`, note: `「${label}」（受け渡しに見本が届く。シートは閉じる）` },
+  { do: 'waitFor', sel: SEL.sheetGlobal, state: 'detached' },
+  { do: 'wait', ms: 600, note: 'シートが閉じる動き' },
+];
+
 export const p2d2Scenarios: Scenario[] = [
   {
     name: 'p2d2-board',
-    title: 'P2d-2: 表・スクリプト・画像変換・受け渡しを置いたボード（mobile は1ページ目）',
+    title: 'P2d-2: 表・スクリプト・画像変換・受け渡しを置いたボード（mobile は1ページ目: 表・画像変換）',
     seed: P2D2_BOARD,
     ready: `${w('table')} input[data-cell="0-0"]`,
+  },
+  {
+    name: 'p2d2-board-2',
+    title: 'P2d-2: 同じボードの2ページ目（mobile。スクリプト）',
+    seed: P2D2_BOARD,
+    viewports: ['mobile'],
+    skipNote: P2D2_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 2),
+    ready: `${w('script')} button[aria-label="実行"]`,
+  },
+  {
+    name: 'p2d2-board-3',
+    title: 'P2d-2: 同じボードの3ページ目（mobile。受け渡し）',
+    seed: P2D2_BOARD,
+    viewports: ['mobile'],
+    skipNote: P2D2_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 3),
+    ready: `${w('share')} .srow`,
+  },
+  {
+    name: 'p2d2-table-edit',
+    title: 'P2d-2: 表のセル B2 を「30」に書き換え、「下に行を追加」で3行目に空の行を足した状態（選んだ行と列の塗り、新しいセルにフォーカス）',
+    seed: P2D2_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('table')} input[aria-label="B2"]`, note: 'セル B2（りんごの数量「3」）' },
+      { do: 'press', key: 'End' },
+      { do: 'press', key: '0', note: '「3」→「30」' },
+      { do: 'click', sel: `${w('table')} button[aria-label="下に行を追加"]`, note: '選んでいる行（2行目）の下に空の行' },
+      { do: 'waitFor', sel: `${w('table')} input[data-cell="4-0"]` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('table')} input[data-cell="4-0"]`,
+  },
+  {
+    name: 'p2d2-table-more',
+    title: 'P2d-2: 表の帯の右端「…」で開いたその他メニュー',
+    seed: P2D2_BOARD,
+    viewports: ['desktop'],
+    skipNote: 'mobile は帯の低い優先度のボタンがメニューの先頭に移る（共通の仕組み）。desktop だけで比べる',
+    steps: [
+      { do: 'click', sel: `${w('table')} button.more[aria-label="その他の操作"]` },
+      { do: 'waitFor', sel: SEL.menu },
+    ],
+    ready: SEL.menu,
+  },
+  {
+    name: 'p2d2-script-noin',
+    title: 'P2d-2: スクリプト「大文字に」（入力は選んだ文字）を、何も選ばずに ▶ で実行した状態（入力を取得できませんでした・手入力にする）',
+    seed: P2D2_BOARD,
+    steps: (vp) => [
+      ...goPageOnMobile(vp, 2),
+      { do: 'click', sel: `${w('script')} button[aria-label="実行"]`, note: 'コードは実行しない（入力が取れないので実行の前で止まる）' },
+      { do: 'waitFor', sel: `${w('script')} .jlg.err[role="alert"]` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('script')} .jlg.err[role="alert"]`,
+  },
+  {
+    name: 'p2d2-script-edit',
+    title: 'P2d-2: スクリプトの切替チップで「URLを分解」（入力は手入力）を選び、「名前とショートカット」を開いた状態',
+    seed: P2D2_BOARD,
+    steps: (vp) => [
+      ...goPageOnMobile(vp, 2),
+      { do: 'click', sel: `${w('script')} .tgts button:has-text("URLを分解")` },
+      { do: 'click', sel: `${w('script')} button[aria-label="名前とショートカット"]` },
+      { do: 'waitFor', sel: `${w('script')} input[aria-label="スクリプトの名前"]` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('script')} textarea.jman`,
+  },
+  {
+    name: 'p2d2-imgconv-sample',
+    title: 'P2d-2: 画像変換の「見本で試す」（プロトタイプ専用。開発用のビルドだけ）で4件を変換し終えた状態（集計・ファイル行・失敗の行の「選び直す」）',
+    seed: P2D2_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('imgconv')} button:has-text("見本で試す")`, note: '時間で模擬した4件（約6秒で終わる）' },
+      { do: 'waitFor', sel: `${w('imgconv')} :text("4件・失敗1")`, timeout: 20000 },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('imgconv')} :text("4件・失敗1")`,
+  },
+  {
+    name: 'p2d2-imgconv-side',
+    title: 'P2d-2: 画像変換を 4×2 に広げ（左に形式・品質・長辺の設定、行にサムネイルと出力の寸法）、形式を PNG（品質は無効）にして見本で試した状態',
+    seed: { ...P2D2_BOARD, sizes: { imgconv: [4, 2] }, cfg: { imgconv: { fmt: 'PNG' } } },
+    viewports: ['desktop'],
+    skipNote: 'mobile は 4×2 が2列に縮み、左の設定が出ない（横3以上の判定は保存した大きさではなく今の割り当て）。desktop だけで比べる',
+    steps: [
+      { do: 'click', sel: `${w('imgconv')} button:has-text("見本で試す")` },
+      { do: 'waitFor', sel: `${w('imgconv')} :text("4件・失敗1")`, timeout: 20000 },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('imgconv')} :text("4件・失敗1")`,
+  },
+  {
+    name: 'p2d2-share-request',
+    title: 'P2d-2: 表示テスト「受信: 近くの端末」で受け取りの確認が届いた状態（desktop は受け渡しの中のカード、mobile は1ページ目の上部の帯）',
+    seed: P2D2_BOARD,
+    steps: recvTest('受信: 近くの端末'),
+    ready: (vp) => (vp === 'mobile' ? '.rcv.open' : `${w('share')} .sreq`),
+  },
+  {
+    name: 'p2d2-share-notice',
+    title: 'P2d-2: 表示テスト「受信: 文」で文が届いた状態（受け渡しが見えていない mobile の1ページ目に上部の帯「iPhoneから文：…」）',
+    seed: P2D2_BOARD,
+    viewports: ['mobile'],
+    skipNote: 'desktop は受け渡しが見えているので帯を出さず、行が塗られて 2.6 秒で既読になる（撮る時刻で変わる）ため撮らない',
+    steps: recvTest('受信: 文'),
+    ready: '.rcv.open',
+  },
+  {
+    name: 'p2d2-share-devices',
+    title: 'P2d-2: 受け渡しの帯の「2台とつながっています」から開いた「端末をつなぐ」シート',
+    seed: P2D2_BOARD,
+    steps: (vp) => [
+      ...goPageOnMobile(vp, 3),
+      { do: 'click', sel: `${w('share')} button:has-text("2台とつながっています")` },
+      { do: 'waitFor', sel: SEL.sheetDevices },
+    ],
+    ready: SEL.sheetDevices,
+    mask: [`${SEL.sheetDevices} .qrb`, `${SEL.sheetDevices} .pcode`],
+    maskNote: '端末をつなぐの見本の QR と6桁のコードは乱数（Math.random）で作る。乱数を使う順番がプロトタイプと本実装で違うため、QR とコードの欄だけを覆う',
   },
 ];
 

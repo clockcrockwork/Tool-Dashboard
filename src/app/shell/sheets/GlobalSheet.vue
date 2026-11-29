@@ -17,6 +17,7 @@ import SegChoice from '../../parts/SegChoice.vue';
 import SelectButton from '../../parts/SelectButton.vue';
 import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
+import { shareTestDeliver } from '../../../widgets/share/status';
 import { openSel } from './selectMenu';
 
 defineProps<{ dock: string }>();
@@ -140,10 +141,10 @@ function notYet(): void { d.toast('この表示テストは未実装です', 'in
         <button class="chip" :class="d.ui.online ? '' : 'on'" :aria-pressed="d.ui.online ? 'false' : 'true'" @click="togOffline">オフライン</button>
         <button class="chip" aria-pressed="false" @click="notYet">AI: GPUなし</button>
         <button class="chip" aria-pressed="false" @click="notYet">AI: 失敗</button>
-        <button class="chip" @click="notYet">受信: 文</button>
-        <button class="chip" @click="notYet">受信: URL</button>
-        <button class="chip" @click="notYet">受信: 画像</button>
-        <button class="chip" @click="notYet">受信: 近くの端末</button>
+        <button class="chip" @click="shareTestDeliver(d, 'text')">受信: 文</button>
+        <button class="chip" @click="shareTestDeliver(d, 'url')">受信: URL</button>
+        <button class="chip" @click="shareTestDeliver(d, 'img')">受信: 画像</button>
+        <button class="chip" @click="shareTestDeliver(d, 'near')">受信: 近くの端末</button>
         <button class="chip" @click="tourStart(d)">最初の案内</button>
         <button class="chip" @click="Object.assign(d.ui, { upd: true, updLater: false, panel: 'none' })">新しい版</button>
         <button class="chip" aria-pressed="false" @click="notYet">画面の切り欠き</button>

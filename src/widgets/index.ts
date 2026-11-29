@@ -24,6 +24,7 @@ import { taxData } from './tax/data';
 import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
+import { shareData } from './share/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -75,6 +76,7 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   table: defineAsyncComponent(() => import('./table/TableWidget.vue')),
   script: defineAsyncComponent(() => import('./script/ScriptWidget.vue')),
   imgconv: defineAsyncComponent(() => import('./imgconv/ImgconvWidget.vue')),
+  share: defineAsyncComponent(() => import('./share/ShareWidget.vue')),
 };
 
 /**
@@ -111,6 +113,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   // クリップボード履歴は保存した文字（最大20件）、環境音ミキサーは音量（実装ガイド 6章の `clips`・`mix`）.
   clip: clipData as WidgetDataDef<unknown>,
   mixer: mixerData as WidgetDataDef<unknown>,
+  // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先 `<配置ID>:items`）。表・スクリプトの記録は区画に入れず `<配置ID>:table`・`<配置ID>:scripts`.
+  share: shareData as WidgetDataDef<unknown>,
 };
 
 /**
