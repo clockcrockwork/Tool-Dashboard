@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { Dashboard } from '../../app/store/store';
 import { memoryStore } from '../../app/store/persist';
@@ -6,7 +6,8 @@ import { REGISTRY } from '../../app/registry/registry';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { WIDGET_DATA } from '../index';
 import { SLIDE_COUNT, slideAt, slideRows, slideSec, slideStep, slideView } from './slides';
-import { restartSlideClock, setSlide, slideOf, toggleSlideAuto, useSlideAuto } from './status';
+import { restartSlideClock, setSlide, slideAutoOn, slideOf, toggleSlideAuto, useSlideAuto } from './status';
+import { reducedMotion } from '../shared/motion';
 
 const T0 = new Date(2026, 10, 19, 10, 24, 36).getTime();
 const make = (store = memoryStore()): Dashboard => {
@@ -93,5 +94,101 @@ describe('スライドショーの自動再生（表示中だけ）', () => {
     await tick(d, 20);
     expect(slideOf(d, 'slides')).toBe(1);
     expect(slideOf(make(), 'slides')).toBe(0);
+  });
+});
+
+/** `window.matchMedia` replaced: `prefers-reduced-motion: reduce` matches when `reduce` is true; `change` can be fired. */
+function fakeMotion(reduce: boolean): { set: (v: boolean) => void; listeners: () => number } {
+  const fns = new Set<(e: { matches: boolean }) => void>();
+  const mq = {
+    matches: reduce, media: '(prefers-reduced-motion: reduce)',
+    addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => { fns.add(fn); },
+    removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) => { fns.delete(fn); },
+  };
+  vi.stubGlobal('window', { matchMedia: (q: string) => (q === '(prefers-reduced-motion: reduce)' ? mq : { matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+  return { set: (v) => { mq.matches = v; fns.forEach((fn) => { fn({ matches: v }); }); }, listeners: () => fns.size };
+}
+
+describe('スライドショーと動きを減らす設定（仕様書 5章: 動きは既定で止め、許可しているときだけ動かす）', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('reduce: 自動再生 on in the settings, but nothing advances by itself; the button shows play', async () => {
+    fakeMotion(true);
+    expect(reducedMotion()).toBe(true);
+    const d = make();
+    show(d, true);
+    expect(d.cfgOf('slides', 'auto')).toBe(true);
+    const scope = effectScope();
+    const r = scope.run(() => useSlideAuto(d, 'slides', (i) => { setSlide(d, 'slides', i); }));
+    expect(r?.reduce.value).toBe(true);
+    expect(r?.on.value).toBe(false);
+    expect(slideView(0, r?.on.value ?? true).pauseLabel).toBe('スライドを自動再生');
+    await tick(d, 20);
+    expect(slideOf(d, 'slides')).toBe(0);
+    scope.stop();
+  });
+
+  it('reduce: pressing play advances (this session only, the setting stays on); pause stops it; a reload is still', async () => {
+    fakeMotion(true);
+    const store = memoryStore();
+    const d = make(store);
+    show(d, true);
+    const scope = effectScope();
+    const r = scope.run(() => useSlideAuto(d, 'slides', (i) => { setSlide(d, 'slides', i); }));
+    toggleSlideAuto(d, 'slides');
+    expect(r?.on.value).toBe(true);
+    expect(d.cfgOf('slides', 'auto')).toBe(true);
+    expect(slideView(0, r?.on.value ?? false).pauseLabel).toBe('スライドの自動再生を一時停止');
+    await tick(d, 3);
+    expect(slideOf(d, 'slides')).toBe(0);
+    await tick(d, 1);
+    expect(slideOf(d, 'slides')).toBe(1);
+    toggleSlideAuto(d, 'slides');
+    expect(r?.on.value).toBe(false);
+    expect(d.cfgOf('slides', 'auto')).toBe(false);
+    await tick(d, 20);
+    expect(slideOf(d, 'slides')).toBe(1);
+    // Play again, then a reload (a new Dashboard on the same store): the setting is on, but it does not advance by itself.
+    toggleSlideAuto(d, 'slides');
+    expect(slideAutoOn(d, 'slides', true)).toBe(true);
+    scope.stop();
+    const d2 = make(store);
+    expect(d2.cfgOf('slides', 'auto')).toBe(true);
+    expect(slideAutoOn(d2, 'slides', true)).toBe(false);
+    expect(slideAutoOn(d2, 'slides', false)).toBe(true);
+  });
+
+  it('follows a change of the setting while shown; the listener goes with the scope', async () => {
+    const m = fakeMotion(false);
+    const d = make();
+    const scope = effectScope();
+    const r = scope.run(() => useSlideAuto(d, 'slides', (i) => { setSlide(d, 'slides', i); }));
+    show(d, true);
+    await nextTick();
+    expect(m.listeners()).toBe(1);
+    expect(r?.on.value).toBe(true);
+    await tick(d, 4);
+    expect(slideOf(d, 'slides')).toBe(1);
+    m.set(true);
+    expect(r?.reduce.value).toBe(true);
+    expect(r?.on.value).toBe(false);
+    await tick(d, 20);
+    expect(slideOf(d, 'slides')).toBe(1);
+    // Allowed again: counted from now, not at once.
+    m.set(false);
+    await nextTick();
+    await tick(d, 3);
+    expect(slideOf(d, 'slides')).toBe(1);
+    await tick(d, 1);
+    expect(slideOf(d, 'slides')).toBe(2);
+    scope.stop();
+    expect(m.listeners()).toBe(0);
+  });
+
+  it('no matchMedia here: motion is allowed (as before)', () => {
+    vi.stubGlobal('window', {});
+    expect(reducedMotion()).toBe(false);
+    const d = make();
+    expect(slideAutoOn(d, 'slides', reducedMotion())).toBe(true);
   });
 });

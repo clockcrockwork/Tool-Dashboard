@@ -3,7 +3,7 @@
  * 入れない（実装ガイド 6章「パスワードは覚えない」）。再読み込みで長さ16・数字ありに戻り、新しく作り直す.
  */
 import type { Dashboard } from '../../app/store/store';
-import { copyResult } from '../shared/copy-result';
+import { copyText } from '../../app/store/copy';
 import { tempState } from '../shared/temp-state';
 import { PW_COPIED, PW_INIT_OPTS, genPassword, pwLen, type PwOpts } from './pass';
 
@@ -28,5 +28,5 @@ export function pwRegen(d: Dashboard, id: string, o: Partial<PwOpts> = {}): void
 
 export async function pwCopy(d: Dashboard, id: string): Promise<boolean> {
   const pw = pass.ensure(d, id).pw;
-  return pw ? copyResult(d, pw, PW_COPIED) : false;
+  return pw ? copyText(d, pw, PW_COPIED) : false;
 }

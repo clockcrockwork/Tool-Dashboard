@@ -1,6 +1,6 @@
 /** 税込・税抜の操作（部品とテストで同じもの）. */
 import type { Dashboard } from '../../app/store/store';
-import { copyResult } from '../shared/copy-result';
+import { copyText } from '../../app/store/copy';
 import { amountInput } from '../split/data';
 import { rateIndex, type TaxData, type TaxDir } from './data';
 import { taxRates, taxView } from './tax';
@@ -32,5 +32,5 @@ export function taxSetRate(d: Dashboard, id: string, i: number): void {
 export async function taxCopy(d: Dashboard, id: string): Promise<boolean> {
   const v = taxViewOf(d, id);
   if (!v.copy) return false;
-  return copyResult(d, v.copy, '結果をコピーしました');
+  return copyText(d, v.copy, '結果をコピーしました');
 }

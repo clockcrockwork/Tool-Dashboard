@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { Dashboard } from '../../app/store/store';
 import { memoryStore, widgetKey } from '../../app/store/persist';
@@ -20,12 +20,13 @@ function fakeClip(): Fake {
   const f: Fake = { text: 'コピーした文', canRead: true, canWrite: true, reads: 0, written: [] };
   setClipDevice({
     read: () => { f.reads++; return f.canRead ? Promise.resolve(f.text) : Promise.reject(new Error('NotAllowedError')); },
-    write: (t) => { if (!f.canWrite) return Promise.reject(new Error('no')); f.written.push(t); return Promise.resolve(); },
   });
+  // Writing goes through the one copy entry (`copyText`), which uses the browser clipboard.
+  vi.stubGlobal('navigator', { clipboard: { writeText: (t: string) => { if (!f.canWrite) return Promise.reject(new Error('no')); f.written.push(t); return Promise.resolve(); } } });
   return f;
 }
 
-afterEach(() => { resetClipDevice(); resetPermBrowser(); });
+afterEach(() => { resetClipDevice(); resetPermBrowser(); vi.unstubAllGlobals(); });
 
 describe('クリップボード履歴の記録', () => {
   it('initial rows are the prototype ones; registry: 人前では隠す on, clipboard permission', () => {

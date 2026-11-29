@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from '../../app/store/store';
 import { memoryStore, widgetKey } from '../../app/store/persist';
 import { WIDGET_DATA } from '../index';
-import { COPY_FAILED } from '../shared/copy-result';
+import { COPY_FAILED } from '../../app/store/copy';
 import { amountInput, initialSplit, splitData, type SplitData } from './data';
 import { SPLIT_EMPTY, splitMode, splitStep, splitView, yen } from './split';
 import { splitBy, splitCopy, splitSetN, splitSetTotal, splitSetUnit } from './actions';

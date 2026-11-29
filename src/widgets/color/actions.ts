@@ -1,6 +1,6 @@
 /** カラーピッカーの操作（部品とテストで同じもの）. */
 import type { Dashboard } from '../../app/store/store';
-import { copyResult } from '../shared/copy-result';
+import { copyText } from '../../app/store/copy';
 import { HUE_MAX, SL_MAX, inRange, type ColorData } from './data';
 import { colorView, hexCopied } from './color';
 
@@ -16,5 +16,5 @@ export const colorPreset = (d: Dashboard, id: string, h: number): void => { d.se
 /** カラーコードをコピー (「#xxxxxx をコピー」 only after the clipboard took the text). */
 export function colorCopy(d: Dashboard, id: string): Promise<boolean> {
   const hex = colorView(d.dataOf<ColorData>(id)).hex;
-  return copyResult(d, hex, hexCopied(hex));
+  return copyText(d, hex, hexCopied(hex));
 }

@@ -12,7 +12,7 @@ import { askPerm, setPermAsk, type AskOpts } from '../../app/runtime/permission'
 import { CLIP_ASK, addClip, undoAddClip } from './clip';
 import { clipDevice } from './device';
 import type { ClipData } from './data';
-import { COPY_FAILED } from '../shared/copy-result';
+import { copyText } from '../../app/store/copy';
 
 export function clipsOf(d: Dashboard, id: string): ClipData {
   return d.dataOf<ClipData>(id);
@@ -39,16 +39,9 @@ export function clipAdd(d: Dashboard, id: string): void {
   askPerm(d, id, 'clipboard', clipAsk(d, id));
 }
 
-/** A row: writes its text; 「コピーしました」 only after the clipboard took it. */
-export async function clipCopy(d: Dashboard, text: string): Promise<boolean> {
-  try {
-    await clipDevice().write(text);
-  } catch {
-    d.toast(COPY_FAILED, 'warn');
-    return false;
-  }
-  d.toast('コピーしました', 'ok');
-  return true;
+/** A row: writes its text through the one copy entry (`copyText`); 「コピーしました」 only after the clipboard took it. */
+export function clipCopy(d: Dashboard, text: string): Promise<boolean> {
+  return copyText(d, text);
 }
 
 /** 「〜を別の端末へ送る」: 受け渡しはまだ無いので送らない（成功扱いにしない）. */

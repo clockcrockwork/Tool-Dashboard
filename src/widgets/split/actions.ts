@@ -1,6 +1,6 @@
 /** 割り勘の操作（部品とテストで同じもの）. */
 import type { Dashboard } from '../../app/store/store';
-import { copyResult } from '../shared/copy-result';
+import { copyText } from '../../app/store/copy';
 import { amountInput, splitN, type SplitData, type SplitUnit } from './data';
 import { splitMode, splitStep, splitView } from './split';
 
@@ -34,5 +34,5 @@ export async function splitCopy(d: Dashboard, id: string): Promise<boolean> {
   const s = cur(d, id);
   const v = splitView(s.total, s.n, s.unit, splitMode(d.cfgOf(id, 'mode')));
   if (!v.copy) return false;
-  return copyResult(d, v.copy, '結果をコピーしました');
+  return copyText(d, v.copy, '結果をコピーしました');
 }
