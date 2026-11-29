@@ -74,3 +74,13 @@
 ## 2026-11-29 P2d-1 道具・前半（ブランチ `feat/lgd-p2d1-tools`）
 
 結果: **134 / 134 合格**（既存 106 ＋ P2d-1 28）。P2d-1 の9シナリオはほぼ SSIM 1.0000・差分率 0.00%（パスワードの文字列 `<output>` は乱数のため両方で覆う）。
+
+## 2026-11-29 P2d-2 道具・後半（ブランチ `feat/lgd-p2d2-tools`）
+
+結果: **172 / 172 合格**（既存 134 ＋ P2d-2 38）。P2d-2 の12シナリオ（`p2d2-board`・`p2d2-board-2`・`p2d2-board-3`・`p2d2-table-edit`・`p2d2-table-more`・`p2d2-script-noin`・`p2d2-script-edit`・`p2d2-imgconv-sample`・`p2d2-imgconv-side`・`p2d2-share-request`・`p2d2-share-notice`・`p2d2-share-devices`）は、`p2d2-share-notice` mobile（SSIM 0.9964 / 0.9970・差分率 0.09% / 0.12%。上部の帯の文字の描画）を除いてすべて SSIM 1.0000・差分率 0.01% 以下。全体の最小は従来どおり `p2c-sun-place` mobile dark（0.9727）と dialog desktop light（0.9770）。撮影の Chromium は 157.0.8103.78（基準と同じ）。
+
+- 覆いは `p2d2-share-devices` の見本の QR とコードだけ（乱数。[vrt.md](./vrt.md)「P2d-2 のシナリオ」）。スクリプトの実行の結果・エラーの画面は撮らない（本実装はコードを実行しない。`deferred.md`「P2d-2」）。
+- 受け渡しの行と画像変換のファイル行の見出しは、プロトタイプの差し込みの span に `.cn span` が効いた見た目にそろえた（`deferred.md`「プロトタイプの差し込みの span」）。そろえる前は受け渡しが写る mobile の画面が SSIM 0.950〜0.959 まで下がっていた。
+- **環境の注意（このワークツリーだけ）**: `node_modules` が別のワークツリー（`.worktrees/p2d1`）へのシンボリックリンクなので、`npm run vrt` が起動する dev サーバーはバンドルしたフォント（`@fontsource`）を「Vite serving allow list の外」として 403 で返し、本実装が代わりのフォントで描かれて文字の多い画面の数値が下がる（同じ日の実行で P2d-2 は SSIM 0.95〜0.99）。今回の数値は、`server.fs.allow` にそのパスを足した一時的な設定（コミットしない）で dev サーバーを 127.0.0.1:4174 に起動し、`npm run vrt -- --url http://127.0.0.1:4174/` で撮ったもの。コードと基準画像の差ではない。
+
+**機能・データのゲート**（再現度とは別）: `npm run check` 通過（lint・型・単体 72 ファイル 715 件・契約 4 ファイル 29 件）。`npm run build` 通過（「見本で試す」と受信の見本の文言は本番のビルドに入らないことを `dist/assets` で確認）。`npm run build-storybook` 通過（311 ストーリー）。e2e（Chromium、desktop-chromium・mobile-chromium、別ポート 4392）147 件合格・5 件は既存の条件付きスキップ・失敗 0。うち `e2e/tools2.spec.ts` 10 件 × 2 = 20 件（表の保存と再読み込み・行の削除の元に戻す・CSV／Markdown のコピー、スクリプトの明示の Run とコードを実行しないこと・結果を保存しないこと・入力を取得できない・クリップボードの許可のお願い・Alt+1、画像変換の WebP 変換・AVIF の失敗と「JPEGでもう一度」・一覧を保存しない、受け渡しの「未送信」・保存と再読み込み・消すの元に戻す・クリップボード履歴からの送信・受信の帯と確認のカード、人前では隠すの既定）。強制停止・古い結果を捨てる・上限は単体テスト（`src/widgets/script/script.test.ts`、手で動かすエンジンと fake timers）。WebKit（Playwright）・実機 Safari は未確認。
