@@ -17,6 +17,11 @@ import { timelogData } from './timelog/data';
 import { punchData } from './punch/data';
 import { habitData } from './habit/data';
 import { counterData } from './counter/data';
+import { splitData } from './split/data';
+import { taxData } from './tax/data';
+import { colorData } from './color/data';
+import { clipData } from './clip/data';
+import { mixerData } from './mixer/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -49,6 +54,20 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   quote: defineAsyncComponent(() => import('./quote/QuoteWidget.vue')),
   github: defineAsyncComponent(() => import('./github/GithubWidget.vue')),
   rss: defineAsyncComponent(() => import('./rss/RssWidget.vue')),
+  // P2d-1 道具（前半・計算）. 電卓の式・単位換算の入力・パスワード生成の長さと文字列は保存しない（各 status.ts の一時状態）.
+  calc: defineAsyncComponent(() => import('./calc/CalcWidget.vue')),
+  split: defineAsyncComponent(() => import('./split/SplitWidget.vue')),
+  tax: defineAsyncComponent(() => import('./tax/TaxWidget.vue')),
+  convert: defineAsyncComponent(() => import('./convert/ConvertWidget.vue')),
+  pass: defineAsyncComponent(() => import('./pass/PassWidget.vue')),
+  color: defineAsyncComponent(() => import('./color/ColorWidget.vue')),
+  // P2d-1 道具（前半・その他）. サイコロの出目・スライドの位置は一時状態、ミュージックの再生・環境音の鳴っているかは runtime（保存しない）.
+  dice: defineAsyncComponent(() => import('./dice/DiceWidget.vue')),
+  clip: defineAsyncComponent(() => import('./clip/ClipWidget.vue')),
+  toast: defineAsyncComponent(() => import('./toast/ToastWidget.vue')),
+  slides: defineAsyncComponent(() => import('./slides/SlidesWidget.vue')),
+  music: defineAsyncComponent(() => import('./music/MusicWidget.vue')),
+  mixer: defineAsyncComponent(() => import('./mixer/MixerWidget.vue')),
 };
 
 /**
@@ -77,6 +96,13 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   // P2b 予定と記録. 月間・週間は記録を持たない。録音（音声）とスケッチの線は保存しない（実装ガイド 6章。各 status.ts の runtime）.
   habit: habitData as WidgetDataDef<unknown>,
   counter: counterData as WidgetDataDef<unknown>,
+  // P2d-1 道具（前半）. 割り勘・税込・税抜は最後の入力、カラーピッカーは最後の色（実装ガイド 6章）。パスワードは覚えない.
+  split: splitData as WidgetDataDef<unknown>,
+  tax: taxData as WidgetDataDef<unknown>,
+  color: colorData as WidgetDataDef<unknown>,
+  // クリップボード履歴は保存した文字（最大20件）、環境音ミキサーは音量（実装ガイド 6章の `clips`・`mix`）.
+  clip: clipData as WidgetDataDef<unknown>,
+  mixer: mixerData as WidgetDataDef<unknown>,
 };
 
 /**
