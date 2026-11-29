@@ -5,7 +5,8 @@ import { REGISTRY } from '../src/app/registry/registry';
  * P2a 時間のウィジェットの操作（機能・データのゲート）: 打刻→タイムログと個別の元に戻す、ポモドーロの許可のお願いと終わり、
  * アラームが鳴る、ストップウォッチは始めた時刻から計算する。時刻は page.clock で進める.
  * 実行管理（p2a-followup.md 1章）: 未配置のアラームが鳴る、一時利用で始めたポモドーロが閉じても一度だけ終わる・開き直しても
- * 二重に始まらない、人前では隠すの伏せた通知、設定パネルの「開いている間だけ」の一文、再読み込みで進行は消え設定は残る.
+ * 二重に始まらない、人前では隠すの伏せた通知、設定パネルの「開いている間だけ」の一文、再読み込みで進行は消え設定は残る、
+ * カウントダウンの当日の知らせ（未配置でも一度だけ）.
  */
 const KINDS = ['gantt', 'world', 'alarm', 'pomo', 'countdown', 'stopwatch', 'punch', 'timelog'];
 const VEILED_TOAST = '通知があります。人前では隠すがオンなので、内容はウィジェットで確認してください';
@@ -224,6 +225,21 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
     await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
     await closeSheet();
     await settingsOf('countdown');
+    await expect(sheet.getByRole('switch', { name: '当日に通知' })).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
+    await closeSheet();
+    await settingsOf('world');
     await expect(sheet).not.toContainText('開いている間だけ');
+  });
+
+  test('カウントダウン: 当日に開くと、未配置でも一度だけ知らせる（利用者の決定 2026-11-29）', async ({ page }) => {
+    await open(page, '2026-11-19T10:24:36+09:00', { countdown: { cfg: { label: '締め切り', date: '2026-11-19' } } }, { unplaced: ['countdown'] });
+    await expect(page.locator('.w[data-wid="countdown"]')).toHaveCount(0);
+    const toast = page.locator('.toast').filter({ hasText: '「締め切り」の日になりました' });
+    await expect(toast).toHaveCount(1);
+    await page.clock.runFor(10 * 60_000);
+    await expect(toast).toHaveCount(0);
+    await page.clock.runFor(60 * 60_000);
+    await expect(toast).toHaveCount(0);
   });
 });
