@@ -74,6 +74,7 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   // 画像変換の一覧と画像は保存しない（各 status.ts の runtime）.
   table: defineAsyncComponent(() => import('./table/TableWidget.vue')),
   script: defineAsyncComponent(() => import('./script/ScriptWidget.vue')),
+  imgconv: defineAsyncComponent(() => import('./imgconv/ImgconvWidget.vue')),
 };
 
 /**
