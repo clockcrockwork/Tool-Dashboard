@@ -605,7 +605,7 @@ export const p2d2Scenarios: Scenario[] = [
     name: 'p2d2-board',
     title: 'P2d-2: 表・スクリプト・画像変換・受け渡しを置いたボード（mobile は1ページ目: 表・画像変換）',
     seed: P2D2_BOARD,
-    ready: `${w('table')} input[data-cell="0-0"]`,
+    ready: `${w('imgconv')} button:has-text("見本で試す")`,
   },
   {
     name: 'p2d2-board-2',

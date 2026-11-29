@@ -5,19 +5,20 @@
  * ファイル行の名前は `<b><span>…</span></b>`（受け渡しの行と同じく、プロトタイプの差し込みの span に `.frow .cn span` が効いた見た目にそろえる）。
  * 端末の中だけで変換する（`convert.ts`）。一覧と画像は保存しない（`status.ts`）。「見本で試す」は開発用のビルドだけ（プロトタイプ専用）。
  */
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, defineAsyncComponent, onUnmounted, ref } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { BIG_D, SMALL_D, isBig, moreOpen, openMore, sizeNow, toggleBig } from '../shared/front';
 import { IMG_FMTS, IMG_MAXES, rowView, summary, type ImgFix, type ImgFmt } from './imgconv';
 import {
-  addFiles, canRerun, clearItems, imgSample, itemsOf, optOf, removeItem, rerunChanged, retryWith, saveAll, saveItem,
+  addFiles, canRerun, clearItems, itemsOf, optOf, removeItem, rerunChanged, retryWith, saveAll, saveItem,
 } from './status';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const DEV = import.meta.env.DEV;
+/** 「見本で試す」: development builds only (the component and its text are not in the production bundle). */
+const SampleButton = import.meta.env.DEV ? defineAsyncComponent(() => import('./SampleButton.vue')) : null;
 /** A file is dragged over the widget (not saved). */
 const over = ref(false);
 const root = ref<HTMLElement | null>(null);
@@ -85,7 +86,7 @@ onUnmounted(() => { over.value = false; });
         </div>
         <div class="icm">
           <label class="drop" :class="!has && list ? 'full' : ''"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="has ? 'M6 12h12M12 6v12' : 'M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9.5h.1'" /></svg><span class="hv">{{ over ? 'ここに放す' : has ? '画像を追加' : '画像をドロップ' }}</span><span class="tc">{{ has ? '画像を追加' : '画像を選ぶ' }}</span><input class="vh" type="file" accept="image/*" multiple @change="onPick"></label>
-          <button v-if="DEV && !has && list" class="chip sm" style="align-self: center; min-height: 36px" @click="imgSample(d, w.id)">見本で試す</button>
+          <component :is="SampleButton" v-if="SampleButton && !has && list" :id="w.id" />
           <template v-if="has">
             <div class="icsum" aria-live="polite"><b>{{ sum.main }}</b><span class="cap">{{ sum.pct }}</span><span class="cap" style="margin-left: auto">{{ sum.count }}</span></div>
             <span v-if="sum.busy" class="prg" role="progressbar" aria-label="全体の進み具合" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="String(Math.round(sum.p * 100))"><i :style="{ scale: sum.p.toFixed(3) + ' 1' }" /></span>
