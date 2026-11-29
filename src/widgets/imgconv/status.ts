@@ -197,3 +197,8 @@ export function releaseAll(d: Dashboard, id: string): void {
   const m = mem(d, id);
   for (const iid of new Set([...m.thumbs.keys(), ...m.outs.keys()])) revoke(m, iid);
 }
+
+/** Stories and tests: show rows as they are (nothing converts). */
+export function showItems(d: Dashboard, id: string, items: readonly ImgItem[]): void {
+  setItems(d, id, items);
+}

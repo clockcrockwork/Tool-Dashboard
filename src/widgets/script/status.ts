@@ -307,3 +307,9 @@ export function copyResult(d: Dashboard, id: string): void {
   const raw = runOf(d, id).res?.raw;
   if (raw !== null && raw !== undefined) void copyText(d, raw, '結果をコピーしました');
 }
+
+/** Stories and tests: show a run state as is (no engine runs). */
+export function showRun(d: Dashboard, id: string, s: Partial<ScriptRunState>): void {
+  kill(d, id);
+  setRun(d, id, { ...IDLE, ...s });
+}
