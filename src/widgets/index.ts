@@ -8,6 +8,7 @@ import type { WidgetDataDef } from '../app/store/store';
 import type { Runner } from '../app/runtime/runtime';
 import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
+import { countdownRunner } from './countdown/runner';
 import { todoData } from './todo/data';
 import { linksData } from './links/data';
 import { memoData } from './memo/data';
@@ -67,4 +68,6 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
 export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   alarm: alarmRunner,
   pomo: pomoRunner,
+  // 当日の知らせ（利用者の決定 2026-11-29、docs/lgd/p2a-followup.md 7章）.
+  countdown: countdownRunner,
 };
