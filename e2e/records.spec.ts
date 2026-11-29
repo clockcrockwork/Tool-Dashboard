@@ -4,8 +4,9 @@ import { REGISTRY } from '../src/app/registry/registry';
 /**
  * P2b 予定と記録の操作（機能・データのゲート、development-flow.md 5章）:
  * カウンターの行の削除と個別の元に戻す（ほかの行の変更は残る・保存された区画）、ハビットの達成の知らせと人前では隠すの伏せた文、
- * スケッチの線（全画面・前面表示で同じ線、すべて消去の元に戻す、保存しない）、録音（継続実行: 一時利用を閉じても続く。マイクを
- * 断られたときの知らせ）、予定が空のときの「メモを開く」、月間・週間の祝日（下線と読み上げの祝日名）.
+ * スケッチの線（全画面・前面表示で同じ線、すべて消去の元に戻す、IndexedDB に保存して再読み込みのあとも続きから描ける）、録音（継続実行:
+ * 一時利用を閉じても続く。マイクを断られたときの知らせ）、予定が空のときの「メモを開く」、予定の通知（未配置でも、時計を進めると知らせる）、
+ * 月間・週間の祝日（下線と読み上げの祝日名）、週間の点（予定の記録から数える）.
  * 録音は Chromium の偽のマイク（playwright.config.ts `--use-fake-device-for-media-stream`）で回す。WebKit では回さない.
  */
 const KINDS = ['agenda', 'month', 'week', 'habit', 'counter', 'recorder', 'sketch', 'memo'];
@@ -32,7 +33,7 @@ async function open(page: Page, widgets: Record<string, Record<string, unknown>>
     sessionStorage.setItem('seeded', '1');
   }, items);
   await page.goto('/');
-  await expect(page.locator('.w[data-w="agenda"]')).toBeAttached();
+  await expect(page.locator('.w[data-w="' + (placed[0] ?? 'agenda') + '"]')).toBeAttached();
 }
 const w = (page: Page, kind: string) => page.locator('.w[data-wid="' + kind + '"]');
 type DashHandle = { layout: { value: { pos: Record<string, { page: number }>; fullScreens: { id: string; page: number }[] } }; go: (p: number, s: boolean) => void };
@@ -128,7 +129,15 @@ async function drawOn(page: Page, surface: Locator): Promise<void> {
   await page.mouse.up();
 }
 
-test('スケッチ: 2×2 の線が全画面・前面表示でも残る。すべて消去は元に戻せる。再読み込みで消える（保存しない）', async ({ page }) => {
+/** Waits until every write to the record store (IndexedDB) has finished. */
+async function recordsSettled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const d = (window as unknown as { __lgdDash?: { records: { settled: () => Promise<void> } | null } }).__lgdDash;
+    await d?.records?.settled();
+  });
+}
+
+test('スケッチ: 2×2 の線が全画面・前面表示でも残る。すべて消去は元に戻せる。線は IndexedDB に保存し、再読み込みのあとも続きから描ける', async ({ page }) => {
   await open(page);
   await toWidget(page, 'sketch');
   const sk = w(page, 'sketch');
@@ -172,14 +181,36 @@ test('スケッチ: 2×2 の線が全画面・前面表示でも残る。すべ�
   await expect(sk).not.toHaveClass(/\bbig\b/);
   await expect(drawn(pad)).resolves.toEqual(lines);
 
-  // Not saved: nothing of the strokes is in storage, and a reload starts empty.
+  // Saved in IndexedDB (not in localStorage): a reload shows the same strokes, and drawing goes on from there.
   const firstPoint = /M([\d.]+ [\d.]+) L/.exec(lines[0] ?? '')?.[1] ?? '';
   expect(firstPoint).not.toBe('');
+  await recordsSettled(page);
   expect(await page.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k) ?? '').join('\n'))).not.toContain(firstPoint);
   await page.reload();
   await toWidget(page, 'sketch');
-  await expect(w(page, 'sketch').locator('svg[aria-label="手書きパッド"]')).toBeAttached();
-  await expect(drawn(w(page, 'sketch').locator('svg[aria-label="手書きパッド"]'))).resolves.toHaveLength(0);
+  const pad2 = w(page, 'sketch').locator('svg[aria-label="手書きパッド"]');
+  await expect(pad2).toBeAttached();
+  await expect.poll(() => drawn(pad2)).toEqual(lines);
+  await drawOn(page, pad2);
+  await expect.poll(async () => (await drawn(pad2)).join('')).toContain(firstPoint);
+  const twoStrokes = await drawn(pad2);
+  expect(twoStrokes.join(' ').split(' M').length).toBeGreaterThan(lines.join(' ').split(' M').length);
+  await recordsSettled(page);
+  await page.reload();
+  await toWidget(page, 'sketch');
+  const pad3 = w(page, 'sketch').locator('svg[aria-label="手書きパッド"]');
+  await expect.poll(() => drawn(pad3)).toEqual(twoStrokes);
+
+  // すべて消去 is saved too.
+  await w(page, 'sketch').getByRole('button', { name: 'すべて消去' }).click();
+  await expect(drawn(pad3)).resolves.toHaveLength(0);
+  await recordsSettled(page);
+  await page.reload();
+  await toWidget(page, 'sketch');
+  const pad4 = w(page, 'sketch').locator('svg[aria-label="手書きパッド"]');
+  await expect(pad4).toBeAttached();
+  await page.waitForTimeout(300);
+  await expect(drawn(pad4)).resolves.toHaveLength(0);
 });
 
 // ----- 録音（Chromium の偽のマイク） -----
@@ -275,6 +306,37 @@ test('予定: 記録が空なら「メモを開く」。メモが置いてあれ
   await expect(w(page, 'memo')).not.toHaveClass(/\btmp\b/);
 });
 
+test('予定の通知: 設定「通知」が10分前なら、未配置でも開始の10分前に「10:40 レビュー」と知らせる（1度だけ）', async ({ page }) => {
+  const ts = Date.parse('2026-11-19T10:40:00+09:00');
+  await open(page, { agenda: { dv: 1, cfg: { lead: '10分前' }, data: { events: [{ id: 1, ts, hasTime: true, n: 'レビュー', c: 'a1' }] } } }, { unplaced: ['agenda'] });
+  await expect(page.locator('.w[data-wid="agenda"]')).toHaveCount(0);
+  // 10:24:36 → 10:28:36: not yet.
+  await page.clock.runFor(4 * 60_000);
+  await expect(toast(page, 'レビュー')).toHaveCount(0);
+  // 10:30: due (the toast fades after 3 s, so the clock stops right there).
+  await page.clock.runFor(84_000);
+  await expect(toast(page, '10:40 レビュー')).toBeVisible();
+  await page.clock.runFor(10 * 60_000);
+  await expect(toast(page, 'レビュー')).toHaveCount(0);
+});
+
+test('予定の通知: 設定を「しない」から変えると、共通の許可のお願いを予定のウィジェットに出す', async ({ page }) => {
+  await open(page);
+  await toWidget(page, 'agenda');
+  const ag = w(page, 'agenda');
+  await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+  await ag.click({ position: { x: 8, y: 8 } });
+  const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+  await expect(sheet.locator('.sh .st')).toHaveText('予定');
+  await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
+  // 7 choices: a select menu.
+  await sheet.getByRole('button', { name: /^通知：\s*しない$/ }).click();
+  await page.getByRole('option', { name: '30分前' }).click();
+  await expect(sheet.getByRole('button', { name: /^通知：\s*30分前$/ })).toBeVisible();
+  await expect(ag.locator('.pmw .perm')).toBeAttached();
+  await expect(ag.locator('.pmw .perm')).toContainText('予定の前に通知しますか？');
+});
+
 // ----- 月間・週間 -----
 
 test('月間・週間: 2026-11-23（勤労感謝の日）に祝日の下線と読み上げの祝日名', async ({ page }) => {
@@ -304,4 +366,24 @@ test('月間・週間: 2026-11-23（勤労感謝の日）に祝日の下線と�
   await expect(wh).toContainText('月');
   await expect(wh.locator('.vh')).toHaveText('、勤労感謝の日');
   expect(await wh.locator('.dn').evaluate(e => getComputedStyle(e).textDecorationLine)).toContain('underline');
+});
+
+test('週間: 点はその日の予定の件数（既定の予定の記録: 木19・金20・日22 に1つ）。予定を足すと増え、予定を人前では隠すと消える', async ({ page }) => {
+  await open(page);
+  await toWidget(page, 'week');
+  const dots = w(page, 'week').locator('.wd .ds');
+  await expect(dots).toHaveText(['', '', '', '•', '•', '', '•']);
+  await page.evaluate(() => {
+    const d = (window as unknown as { __lgdDash?: { dataOf: (id: string) => { events: unknown[] }; setData: (id: string, v: unknown) => void } }).__lgdDash;
+    if (!d) return;
+    const ts = Date.parse('2026-11-19T18:00:00+09:00');
+    const add = [1, 2, 3, 4].map(i => ({ id: 100 + i, ts: ts + i * 60_000, hasTime: true, n: '追加' + String(i), c: 'a1' }));
+    d.setData('agenda', { events: [...d.dataOf('agenda').events, ...add, { id: 200, ts: Date.parse('2026-11-16T09:00:00+09:00'), hasTime: true, n: '月曜', c: 'a1' }] });
+  });
+  await expect(dots).toHaveText(['•', '', '', '•••', '•', '', '•']);
+  await page.evaluate(() => {
+    const d = (window as unknown as { __lgdDash?: { g: { gs: { veil: boolean } } } }).__lgdDash;
+    if (d) d.g.gs.veil = true;
+  });
+  await expect(dots).toHaveText(['', '', '', '', '', '', '']);
 });

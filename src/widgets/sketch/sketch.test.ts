@@ -274,8 +274,8 @@ describe('スケッチの線の保存（IndexedDB の記録、`<配置ID>:stroke
     const be2 = memoryBackend({ 'sketch:strokes': sketchRecord([{ k: 't1', p: ['1 1'] }]) });
     be2.get = () => Promise.reject(new Error('broken'));
     let writes = 0;
-    const set = be2.set;
-    be2.set = (k, v) => { writes++; return set(k, v); };
+    const inner = memoryBackend();
+    be2.set = (k, v) => { writes++; return inner.set(k, v); };
     const d2 = make(memoryStore(), createRecords(be2));
     if (d2.records) toastRecordErrors(d2.records, d2);
     const pad2 = ensurePad(d2, 'sketch');
