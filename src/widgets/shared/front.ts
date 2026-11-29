@@ -37,3 +37,16 @@ export function openMore(d: Dashboard, id: string, ev: Event): void {
 export function moreOpen(d: Dashboard, id: string): boolean {
   return d.ui.mn?.kind === 'widget' && d.ui.mn.id === id;
 }
+
+/**
+ * The size the widget has now (prototype `szOf`): 大きく表示 counts as 6×6, temporary use has the temporary-use size (`ts`,
+ * else the default), otherwise the assigned cells (the default size when unplaced).
+ */
+export function sizeNow(d: Dashboard, id: string, def: Readonly<{ s: readonly [number, number]; ts?: readonly [number, number] }>): { w: number; h: number; big: boolean; tmp: boolean } {
+  if (isBig(d, id)) {
+    if (d.ui.temp === id) { const s = def.ts ?? def.s; return { w: s[0], h: s[1], big: true, tmp: true }; }
+    return { w: 6, h: 6, big: true, tmp: false };
+  }
+  const pos = d.layout.value.pos[id];
+  return pos ? { w: pos.w, h: pos.h, big: false, tmp: false } : { w: def.s[0], h: def.s[1], big: false, tmp: false };
+}
