@@ -164,7 +164,7 @@ describe('許可のお願い（共通の枠）と states', () => {
     const by = (p: string): string[] => defs.filter(r => r.perm.some(x => x === p)).map(r => r.id).sort();
     expect(by('mic')).toEqual(['recorder']);
     expect(by('geo')).toEqual(['rain', 'sun', 'weather']);
-    expect(by('clipboard')).toEqual(['clip', 'share']);
+    expect(by('clipboard')).toEqual(['clip', 'script', 'share']);
     for (const p of ['mic', 'geo', 'clipboard']) for (const id of by(p)) expect(def(id).states, id).toContain('perm');
   });
 });

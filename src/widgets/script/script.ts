@@ -138,7 +138,7 @@ export function jsTok(src: string): Tok[] {
     push('js', src.slice(i)); i = n;
   };
   const reOk = (): boolean => {
-    const p = prev as Tok | null;
+    const p: Tok | null = prev;
     return !p || (p.c === 'p' && !/^(?:\)|\]|\}|\+\+|--)$/.test(p.t)) || (p.c === 'jk' && /^(?:return|typeof|case|do|else|in|of|new|delete|void|throw|instanceof|yield|await)$/.test(p.t));
   };
   while (i < n) {

@@ -151,7 +151,7 @@ describe('表: 非同期の記録の保存先', () => {
     d.ui.toasts.find(x => x.text === 'C列を削除しました')?.act?.fn();
     expect(tableOf(d, 'table').rows.map(r => r[2])).toEqual(['単価', '120', '80', '450', '']);
   });
-  it('refuses to delete the last row', async () => {
+  it('refuses to delete the last row', () => {
     const { d } = dash();
     tableRec.set(d, 'table', { ...initialTable(), rows: [['a']] });
     tableDelRow(d, 'table');

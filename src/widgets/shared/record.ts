@@ -53,7 +53,7 @@ export function asyncRecord<T>(def: RecordDef<T>): AsyncRecord<T> {
   const of = (d: Dashboard): Record<string, RecSlot<T>> => {
     let m = maps.get(d);
     if (!m) {
-      m = reactive<Record<string, RecSlot<T>>>({}) as Record<string, RecSlot<T>>;
+      m = reactive({});
       maps.set(d, m);
     }
     return m;
@@ -61,7 +61,7 @@ export function asyncRecord<T>(def: RecordDef<T>): AsyncRecord<T> {
   const save = (d: Dashboard, id: string, slot: RecSlot<T>): void => {
     const rs = d.records;
     if (!rs || slot.loading || slot.locked) return;
-    void rs.set(def.key(id), def.write(toRaw(slot.value) as T)).catch(() => { /* reported by records.onError */ });
+    void rs.set(def.key(id), def.write(toRaw(slot.value))).catch(() => { /* reported by records.onError */ });
   };
   const load = (d: Dashboard, id: string, slot: RecSlot<T>): Promise<void> => {
     const rs = d.records;

@@ -44,7 +44,7 @@ const EXT: Readonly<Record<ImgFmt, string>> = { WebP: 'webp', JPEG: 'jpg', PNG: 
 export function imgOpt(fmt: unknown, q: unknown, max: unknown): ImgOpt {
   const f = IMG_FMTS.includes(fmt as ImgFmt) ? fmt as ImgFmt : 'WebP';
   const qq = Math.min(100, Math.max(40, Number(q) || 80));
-  const mx = String(max ?? '元のまま');
+  const mx = typeof max === 'string' || typeof max === 'number' ? String(max) : '元のまま';
   return { fmt: f, q: qq / 100, max: Number(mx) || 0, key: f + '/' + String(qq) + '/' + mx, mime: MIME[f], ext: EXT[f] };
 }
 
