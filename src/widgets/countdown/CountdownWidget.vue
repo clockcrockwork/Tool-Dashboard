@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * カウントダウン (countdown) — 2×1. 残り日数の大きな数字＋名前. Prototype: Main.dc.html section data-w="countdown";
- * `cdDays`, `cdLabel` in `renderVals()`. 知らせは出さない（プロトタイプどおり。出すとしても開いている間だけ: 実装ガイド 7.2）.
+ * `cdDays`, `cdLabel` in `renderVals()`. 当日の知らせ（利用者の決定 2026-11-29。開いている間だけ: 実装ガイド 7.2）は
+ * 部品ではなく runner.ts が Dashboard の実行管理の中で出す（未配置・未描画でも）。許可のお願いは共通の枠が出す.
  */
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';

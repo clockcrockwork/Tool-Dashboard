@@ -8,6 +8,8 @@ import type { WidgetDataDef } from '../app/store/store';
 import type { Runner } from '../app/runtime/runtime';
 import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
+import { agendaRunner } from './agenda/runner';
+import { countdownRunner } from './countdown/runner';
 import { todoData } from './todo/data';
 import { linksData } from './links/data';
 import { memoData } from './memo/data';
@@ -93,7 +95,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   alarm: alarmData as WidgetDataDef<unknown>,
   timelog: timelogData as WidgetDataDef<unknown>,
   punch: punchData as WidgetDataDef<unknown>,
-  // P2b 予定と記録. 月間・週間は記録を持たない。録音（音声）とスケッチの線は保存しない（実装ガイド 6章。各 status.ts の runtime）.
+  // P2b 予定と記録. 月間・週間は記録を持たない（週間の点は予定の記録から数える）。録音（音声）は保存しない（実装ガイド 6章、status.ts の runtime）。
+  // スケッチの線は区画に入れず、非同期の記録の保存先（IndexedDB、`<配置ID>:strokes`）に置く（sketch/status.ts。書き出しには入れない）.
   habit: habitData as WidgetDataDef<unknown>,
   counter: counterData as WidgetDataDef<unknown>,
   // P2d-1 道具（前半）. 割り勘・税込・税抜は最後の入力、カラーピッカーは最後の色（実装ガイド 6章）。パスワードは覚えない.
@@ -113,4 +116,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
 export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   alarm: alarmRunner,
   pomo: pomoRunner,
+  // P2b: 予定の通知（設定「通知」、未配置でも見張る）.
+  agenda: agendaRunner,
+  // 当日の知らせ（利用者の決定 2026-11-29、docs/lgd/p2a-followup.md 7章）.
+  countdown: countdownRunner,
 };

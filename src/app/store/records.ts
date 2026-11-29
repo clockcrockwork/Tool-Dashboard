@@ -2,7 +2,7 @@
  * 非同期の記録の保存先 (実装ガイド 7.5「保存先」, review #7) — the minimal boundary for large records.
  *
  * 設定と小さな記録は区画ごとに localStorage へ同期で保存する（`persist.ts`）。画像・会話・表・スクリプトのように大きくなる記録は
- * localStorage に入れず、ここ（IndexedDB）に分ける。今の7個は使わない。P2 で受け渡し・AIチャット・表・スクリプトが使う（録音と画像変換の画像は
+ * localStorage に入れず、ここ（IndexedDB）に分ける。スケッチの線（`<配置ID>:strokes`、P2b）が使い、P2 で受け渡し・AIチャット・表・スクリプトが使う（録音と画像変換の画像は
  * 実装ガイド 6章で「保存しない」ので、ここに置くかどうかは P2 のその分類で決める）。
  *
  * - 境界は `RecordStore`（`get` / `set` / `delete` / `keys(prefix)`、どれも Promise）。キーは配置 ID で始める（`share:…`、`table#2:…`）。
@@ -10,8 +10,9 @@
  *   `set` は呼んだ時点の値を写して保存する（あとで元の値を書き換えても、保存される値は変わらない）。
  * - 保存の順番: 同じキーへの書き込み（`set`・`delete`）は呼んだ順に1つずつ行い、最後に呼んだものが残る（後勝ち）。遅れて終わった古い
  *   書き込みが新しい値を上書きすることはない。`get` と `keys` はそれまでに呼んだ書き込みが終わってから読む。
- * - 失敗: どの操作も失敗すると Promise を reject し、`onError` にも知らせる（容量不足・IndexedDB が使えない環境など）。知らせ方
- *   （トーストの文言など）は使う側が決める。失敗した書き込みのあとの書き込みは止めずに続ける。
+ * - 失敗: どの操作も失敗すると Promise を reject し、`onError` にも知らせる（容量不足・IndexedDB が使えない環境など）。失敗した
+ *   書き込みのあとの書き込みは止めずに続ける。アプリ（`main.ts`）は `toastRecordErrors` で、キーの配置 ID の名前を使った警告の
+ *   トースト（「スケッチを保存できませんでした」「スケッチを読み込めませんでした」）にする。
  * - 実装は2つ: `idbBackend()`（IndexedDB、Dexie。Dexie は最初の操作のときに読み込む）と `memoryBackend()`（テスト用）。
  *   `createRecords(backend)` が順番と失敗の扱いを足す。
  * - 書き出し（実装ガイド 5章）への含め方、`navigator.storage.persist()`、タブ間の同期は P2 の各分類・P3 で決める。ここには入れない。
@@ -19,6 +20,7 @@
  *   はここにも書かない（`src/widgets/README.md`）。
  */
 import type { DexieOptions } from 'dexie';
+import { isInstanceId, nameOf } from '../registry/instances';
 
 export type RecordOp = 'get' | 'set' | 'delete' | 'keys';
 export type RecordError = Readonly<{ op: RecordOp; key: string; error: unknown }>;
@@ -45,6 +47,31 @@ export interface RecordStore {
 }
 
 export type RecordsOptions = Readonly<{ onError?: (e: RecordError) => void }>;
+
+/** The notice of a failed operation, named after the placement its key starts with (「スケッチを保存できませんでした」). */
+export function recordErrorText(e: RecordError): string {
+  const id = e.key.split(':')[0] ?? '';
+  const name = isInstanceId(id) ? nameOf(id) : '記録';
+  return name + (e.op === 'get' || e.op === 'keys' ? 'を読み込めませんでした' : 'を保存できませんでした');
+}
+
+/** What `toastRecordErrors` needs of the Dashboard. */
+export type RecordNoticeTarget = {
+  toast: (text: string, kind: 'warn') => unknown;
+  readonly ui: { readonly toasts: readonly { readonly text: string; readonly out?: boolean }[] };
+};
+
+/**
+ * Reports every failure of `rs` as a warning toast (`recordErrorText`). The same text is not stacked while it is on screen
+ * (a sketch saved on every stroke end would otherwise repeat it). Returns the store.
+ */
+export function toastRecordErrors(rs: RecordStore, d: RecordNoticeTarget): RecordStore {
+  rs.onError = (e) => {
+    const text = recordErrorText(e);
+    if (!d.ui.toasts.some(t => t.text === text && !t.out)) d.toast(text, 'warn');
+  };
+  return rs;
+}
 
 /** Adds the ordering and failure rules above to a backend. */
 export function createRecords(backend: RecordBackend, opts: RecordsOptions = {}): RecordStore {

@@ -4,7 +4,7 @@
  * Prototype: Main.dc.html section data-w="sketch" (markup 1238–1250); `pd`, `padHint`, `padDown`/`padMove`/`padUp`, `padUndo`,
  * `padClear`, `penTools`, `ab.sketch`, `bigTog.sketch` in `renderVals()`.
  *
- * - 線とペンは保存しない（status.ts）。全画面（SketchFullScreen）・前面表示と同じ線を使う。
+ * - 線は配置ごとに IndexedDB に保存し、開いたとき・再読み込みのあとに読み込む（status.ts。ペンは保存しない）。全画面（SketchFullScreen）・前面表示と同じ線を使う。
  * - 帯は設定「ツールバーを表示」で出し、前面表示の間は設定に関係なく出す（仕様書 6章「入力補助の帯」）。帯のボタンはフォーカスを外さない。
  * - すべて消去はトーストの「元に戻す」で戻せる。
  */
@@ -20,7 +20,8 @@ const w = useWidget(props.id);
 const pad = ensurePad(d, w.id);
 const paths = computed(() => strokePaths(pad.strokes));
 const tools = computed(() => penTools(pad.pen));
-const hint = computed(() => (pad.strokes.length ? 0 : 1));
+/** The pencil hint while nothing is drawn (hidden while the saved strokes are being read, so it does not flash). */
+const hint = computed(() => (pad.strokes.length || pad.loading ? 0 : 1));
 const isBig = computed(() => d.ui.big === w.id && (!d.g.off[w.id] || d.ui.temp === w.id));
 const bar = computed(() => !!w.cfg('bar') || isBig.value);
 /** The 9 paths in the prototype's order (black, blue, orange × thin, normal, thick). */
