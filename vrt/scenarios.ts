@@ -580,6 +580,27 @@ export const p2d1Scenarios: Scenario[] = [
 
 scenarios.push(...p2d1Scenarios);
 
+
+// ---------------------------------------------------------------- P2d-2（分類「道具」の後半）
+
+/**
+ * P2d-2 の4種（表 3×3・スクリプト 3×3・画像変換 2×2・受け渡し 2×3 = 28 マス）を1枚のボード（g0）に置く。既定の置き場所は
+ * 表・スクリプト・画像変換が g2、受け渡しが g0 なので、place は4種とも g0 を明示する。実際の配置は docs/lgd/vrt.md の「P2d-2 のシナリオ」。
+ */
+export const P2D2_ORDER = ['table', 'script', 'imgconv', 'share'] as const;
+const P2D2_BOARD = p2d1Board(P2D2_ORDER);
+
+export const p2d2Scenarios: Scenario[] = [
+  {
+    name: 'p2d2-board',
+    title: 'P2d-2: 表・スクリプト・画像変換・受け渡しを置いたボード（mobile は1ページ目）',
+    seed: P2D2_BOARD,
+    ready: `${w('table')} input[data-cell="0-0"]`,
+  },
+];
+
+scenarios.push(...p2d2Scenarios);
+
 export function selectScenarios(opts: { scenarios?: string[]; viewports?: ViewportName[] }): Scenario[] {
   const want = opts.scenarios?.length ? new Set(opts.scenarios) : null;
   return scenarios.filter((s) => !want || want.has(s.name));

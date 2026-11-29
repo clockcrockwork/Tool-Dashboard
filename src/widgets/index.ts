@@ -70,6 +70,9 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   slides: defineAsyncComponent(() => import('./slides/SlidesWidget.vue')),
   music: defineAsyncComponent(() => import('./music/MusicWidget.vue')),
   mixer: defineAsyncComponent(() => import('./mixer/MixerWidget.vue')),
+  // P2d-2 道具（後半）. 表・スクリプト・受け渡しの一覧は非同期の記録の保存先（IndexedDB、`<配置ID>:table` など）。スクリプトの結果・
+  // 画像変換の一覧と画像は保存しない（各 status.ts の runtime）.
+  table: defineAsyncComponent(() => import('./table/TableWidget.vue')),
 };
 
 /**
