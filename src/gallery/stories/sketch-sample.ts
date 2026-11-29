@@ -3,7 +3,7 @@ import type { Dashboard } from '../../app/store/store';
 import { clearPad, setPen, strokeEnd, strokeMove, strokeStart } from '../../widgets/sketch/status';
 import type { PenColor, PenWidth } from '../../widgets/sketch/sketch';
 
-/** A few sample strokes (memory only, like real drawing). */
+/** A few sample strokes (drawn like real strokes; saved to the story's memory record store). */
 export function sampleStrokes(d: Dashboard, id: string): void {
   clearPad(d, id);
   const lines: [PenColor, PenWidth, string[]][] = [

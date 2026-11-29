@@ -1,0 +1,61 @@
+/**
+ * 予定の通知の見張り（登録の `run: 'watch'`、利用者の決定 2026-11-29）. Dashboard の実行管理（`src/app/runtime/runtime.ts`）が
+ * 配置ごとに1回 `start` を呼び、Dashboard が動いている間は、未配置でも・部品を描いていなくても見張る。
+ *
+ * - 設定「通知」（`lead`）が「しない」以外なら、予定の記録ごとに「開始 − タイミング」を期限にし、いちばん早いものに予定を立てる
+ *   （timer は1本）。終日の予定はその日の 9:00 を開始とみなす（`eventStart`）。「しない」・予定が無いなら期限を消す（timer を放す）。
+ * - 記録の追加・変更・削除と設定の変更で、すぐ予定を立て直す。
+ * - 期限で呼ばれたら、そのときの時刻で判定する（`agendaDue`）: 1分より前に過ぎた期限は知らせない（スリープ・裏のタブ・再読み込み）。
+ *   同じ予定・同じ期限は2度知らせない（知らせた key を覚える。通知の key も予定と期限ごと）。予定の時刻やタイミングを変えると
+ *   期限が変わるので、新しい期限でもう一度知らせる。
+ * - 文は「14:00 レビュー」（時刻と名前）。人前では隠すの伏せ方・出し分け・重複の防止は共通の通知（`notify.ts`）。
+ * - 知らせた・知らせていないは保存しない（再読み込みのあと、1分以内に過ぎた期限はもう一度知らせることがある）。
+ * - 設定を「しない」から変えたときは、共通の許可のお願いを出す（`askAgendaNotify`。断っても画面の中のトーストで知らせる）。
+ */
+import { watch } from 'vue';
+import type { Runner } from '../../app/runtime/runtime';
+import { askPerm } from '../../app/runtime/permission';
+import type { Dashboard } from '../../app/store/store';
+import { AGENDA_ASK, type AgendaNotice, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
+import { agendaEvents } from './data';
+
+/** Keys remembered as sent (oldest dropped first): far more than the 50 events can need. */
+const SENT_MAX = 400;
+
+/**
+ * The notification request when 「通知」 is turned on (from 「しない」 to a time, an explicit change of the setting). 「通知しない」 on
+ * the card puts the setting back to 「しない」; a refusal keeps it (the notices are shown inside the page only).
+ */
+export function askAgendaNotify(d: Dashboard, id: string): boolean {
+  return askPerm(d, id, 'notify', { copy: AGENDA_ASK, alt: () => { d.setCfg(id, 'lead', 'しない'); } });
+}
+
+export const agendaRunner: Runner = {
+  start(ctx) {
+    const { d, id } = ctx;
+    const lead = (): number | null => leadMs(d.cfgOf(id, 'lead'));
+    const notices = (): AgendaNotice[] => agendaNotices(id, agendaEvents(d.dataOf(id)), lead());
+    const sent = new Set<string>();
+
+    const plan = (): void => {
+      const at = nextAgendaAt(notices(), sent, d.now());
+      if (at === null) ctx.cancel();
+      else ctx.at(at, check);
+    };
+    function check(now: number): void {
+      for (const n of agendaDue(notices(), sent, now)) {
+        sent.add(n.key);
+        if (sent.size > SENT_MAX) sent.delete(sent.values().next().value ?? '');
+        const text = agendaNoticeText(n.ev, now);
+        if (ctx.owns('agenda')) ctx.notify({ key: n.key, text, title: '予定', body: text, kind: 'info' });
+      }
+      plan();
+    }
+    const sig = (): string => String(lead()) + '|' + agendaEvents(d.dataOf(id)).map(e => [e.id, e.ts, e.hasTime ? 1 : 0, e.n].join(',')).join(';');
+    watch(sig, () => { plan(); }, { immediate: true, flush: 'sync' });
+    // Turning 「通知」 on from 「しない」 (a change of the setting; not at start).
+    watch(() => d.cfgOf(id, 'lead'), (v, old) => {
+      if (leadMs(old) === null && leadMs(v) !== null) askAgendaNotify(d, id);
+    }, { flush: 'sync' });
+  },
+};

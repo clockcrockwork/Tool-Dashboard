@@ -4,7 +4,7 @@
  * Prototype: Main.dc.html `<section class="fsw {{boardCls}}" data-w="sketch">` (markup 1690–1698; `touch-action: none` は行に書く: `.dash *` の manipulation が `.fsw-surf` の none を打ち消すため); `bp`, `bd`, `bHint`,
  * `boardCls`, `boardArea`, `penTools` in `renderVals()`. DashboardRoot renders it for each full-screen screen of the layout
  * (`layout.fullScreens`); 人前では隠す の間は shell の代わり（FullScreenStub）が出て、この部品は作られない。
- * 線とペンは通常のスケッチと同じもの（status.ts、保存しない）。下の帯は太さ・色・1つ戻す・すべて消去（前面表示は無い）。
+ * 線とペンは通常のスケッチと同じもの（status.ts。線は IndexedDB に保存する）。下の帯は太さ・色・1つ戻す・すべて消去（前面表示は無い）。
  */
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
@@ -26,7 +26,8 @@ const style = computed(() => ({
 }));
 const paths = computed(() => strokePaths(pad.strokes));
 const tools = computed(() => penTools(pad.pen));
-const hint = computed(() => (pad.strokes.length ? 0 : 1));
+/** The pencil hint while nothing is drawn (hidden while the saved strokes are being read, so it does not flash). */
+const hint = computed(() => (pad.strokes.length || pad.loading ? 0 : 1));
 const layers = PEN_COLORS.flatMap(([c, v]) => STROKE_W.map((sw, i) => ({ k: c + String(i), sw, v })));
 
 const pt = (e: PointerEvent): string => pointOf(e.clientX, e.clientY, (e.currentTarget as Element).getBoundingClientRect());

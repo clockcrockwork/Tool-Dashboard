@@ -8,7 +8,8 @@ type Args = { w: number; h: number; empty: boolean; veil: boolean; edit: boolean
 
 /**
  * 予定（`agenda`）。標準 2×2。日時順の行（今日・明日・「11.25」と時刻）。メモに日時を書くと、ここへの追加を提案する。
- * 空のときは「メモを開く」。「人前では隠す」の既定がオン。
+ * 空のときは「メモを開く」。「人前では隠す」の既定がオン。設定「通知」（既定は「しない」）で、開始の前に共通の通知で知らせる
+ * （終日の予定はその日の 9:00 を開始とみなす。見張りは runner.ts、未配置でも続く）。
  */
 const meta = {
   title: 'Widgets/AgendaWidget',
