@@ -19,7 +19,7 @@ export function tempState<T>(init: () => T): TempState<T> {
   const of = (d: Dashboard): Record<string, T> => {
     let m = maps.get(d);
     if (!m) {
-      m = reactive({}) as Record<string, T>;
+      m = reactive<Record<string, T>>({});
       maps.set(d, m);
     }
     return m;

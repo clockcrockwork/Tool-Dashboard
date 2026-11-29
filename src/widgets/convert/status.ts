@@ -8,3 +8,4 @@ export const cvOf = (d: Dashboard, id: string): CvState => cv.get(d, id);
 export function cvUpdate(d: Dashboard, id: string, f: (s: CvState) => CvState): void {
   cv.set(d, id, f(cv.get(d, id)));
 }
+export const setCv = (d: Dashboard, id: string, s: CvState): void => { cvUpdate(d, id, () => s); };

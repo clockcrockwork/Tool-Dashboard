@@ -13,3 +13,5 @@ export const calcOf = (d: Dashboard, id: string): CalcState => calcState.get(d, 
 export function calcTap(d: Dashboard, id: string, k: CalcKey): void {
   calcState.set(d, id, calcPress(calcState.get(d, id), k));
 }
+/** Puts a placement's calculator in a state (stories, the display test). */
+export const setCalc = (d: Dashboard, id: string, s: CalcState): void => { calcState.set(d, id, s); };

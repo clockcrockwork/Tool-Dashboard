@@ -15,7 +15,7 @@ const roundOf = (v: unknown): ((x: number) => number) => ROUND[v as TaxRound] ??
 
 /** The rates of the band, from the setting 「税率（%、カンマ区切り）」: 0 以上 100 未満, up to 4; 10 when none is usable. */
 export function taxRates(setting: unknown): number[] {
-  const rates = String(setting ?? '10').split(/[,、\s]+/).map(x => parseFloat(x)).filter(x => Number.isFinite(x) && x >= 0 && x < 100).slice(0, TAX_RATES_MAX);
+  const rates = (typeof setting === 'string' || typeof setting === 'number' ? String(setting) : '10').split(/[,、\s]+/).map(x => parseFloat(x)).filter(x => Number.isFinite(x) && x >= 0 && x < 100).slice(0, TAX_RATES_MAX);
   return rates.length ? rates : [10];
 }
 
