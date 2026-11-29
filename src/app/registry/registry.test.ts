@@ -122,22 +122,25 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
     expect(defs).toHaveLength(51);
     const by = (life: string): string[] => defs.filter(r => r.run === life).map(r => r.id).sort();
     expect(by('continuous')).toEqual(['mixer', 'music', 'pomo', 'recorder', 'stopwatch']);
-    expect(by('watch')).toEqual(['alarm', 'share']);
+    expect(by('watch')).toEqual(['alarm', 'countdown', 'share']);
     expect(by('request')).toEqual(['chat', 'imgconv', 'script', 'translate']);
-    expect(by('none')).toHaveLength(defs.length - 11);
+    expect(by('none')).toHaveLength(defs.length - 12);
     for (const r of defs) expect(Object.keys(RUN_CLASS), r.id).toContain(r.run);
   });
-  it('display updates stay in refresh: 表示更新 kinds are passive runs with a refresh; pomo combines both', () => {
-    for (const id of ['clock', 'world', 'weather', 'rain', 'rss', 'github', 'countdown', 'gantt', 'today', 'punch', 'timelog']) {
+  it('display updates stay in refresh: 表示更新 kinds are passive runs with a refresh; pomo and countdown combine both', () => {
+    for (const id of ['clock', 'world', 'weather', 'rain', 'rss', 'github', 'gantt', 'today', 'punch', 'timelog']) {
       expect(def(id).run, id).toBe('none');
       expect(def(id).refresh, id).toBeDefined();
     }
     expect(def('pomo').run).toBe('continuous');
     expect(def('pomo').refresh).toEqual({ every: 1, visible: true });
+    // カウントダウン: 残り日数の描き直しは refresh、当日の知らせ（利用者の決定 2026-11-29）は watch.
+    expect(def('countdown').run).toBe('watch');
+    expect(def('countdown').refresh).toEqual({ every: 60, visible: true });
     for (const id of ['todo', 'memo', 'links']) { expect(def(id).run).toBe('none'); expect(def(id).refresh).toBeUndefined(); }
   });
   it('handlers of the runtime exist only for kinds that wait for a deadline, and match their class', () => {
-    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['alarm', 'pomo']);
+    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['alarm', 'countdown', 'pomo']);
     for (const k of Object.keys(WIDGET_RUNNERS)) expect(['continuous', 'watch'], k).toContain(def(k).run);
     // The stopwatch is computed from its start time: no handler.
     expect(WIDGET_RUNNERS.stopwatch).toBeUndefined();
@@ -147,7 +150,12 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
 describe('通知の許可のお願い（共通の枠）と states', () => {
   it('every kind with perm notify can wait for the permission (states perm), and has the open-only sentence', () => {
     const notifying = defs.filter(r => r.perm.includes('notify'));
-    expect(notifying.map(r => r.id).sort()).toEqual(['alarm', 'habit', 'pomo']);
+    expect(notifying.map(r => r.id).sort()).toEqual(['alarm', 'countdown', 'habit', 'pomo']);
     for (const r of notifying) expect(r.states, r.id).toContain('perm');
+  });
+  it('カウントダウン（利用者の決定 2026-11-29）: perm notify・states perm・「当日に通知」の設定', () => {
+    expect(def('countdown').perm).toEqual(['notify']);
+    expect(def('countdown').states).toEqual(['perm']);
+    expect(def('countdown').f.find(f => f.k === 'notify')).toEqual({ k: 'notify', t: 'tg', l: '当日に通知', d: true });
   });
 });

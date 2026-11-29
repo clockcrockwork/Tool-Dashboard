@@ -47,12 +47,13 @@ beforeEach(() => { vi.useFakeTimers({ now: at(10, 24, 36) }); });
 afterEach(() => { r?.stop(); r = null; vi.useRealTimers(); resetNotifyApi(); });
 
 describe('実行管理の基本', () => {
-  it('starts a handler only for kinds that have one (alarm, pomo), unplaced included; no view is needed', () => {
+  it('starts a handler only for kinds that have one (alarm, countdown, pomo), unplaced included; no view is needed', () => {
     fakeNotify('granted');
     const { d } = boot(at(10, 24, 36));
     expect(d.g.off.alarm).toBe(true);
     expect(d.g.off.pomo).toBe(true);
-    expect(runtimeOf(d).started().sort()).toEqual(['alarm', 'pomo']);
+    expect(d.g.off.countdown).toBe(true);
+    expect(runtimeOf(d).started().sort()).toEqual(['alarm', 'countdown', 'pomo']);
   });
   it('a placement dropped from the order (reading a file, undo) stops its handler and its deadline', () => {
     fakeNotify('granted');
@@ -60,7 +61,7 @@ describe('実行管理の基本', () => {
     const rt = runtimeOf(d);
     expect(rt.sched.has('alarm|')).toBe(true);
     d.g.order = d.g.order.filter(id => id !== 'alarm');
-    expect(rt.started()).toEqual(['pomo']);
+    expect(rt.started().sort()).toEqual(['countdown', 'pomo']);
     expect(rt.sched.has('alarm|')).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);
@@ -117,6 +118,8 @@ describe('アラーム（時刻の監視）', () => {
     switchAlarm(d, 'alarm', 0);
     expect(d.dataOf<AlarmData>('alarm').on).toEqual([false, false]);
     expect(rt.sched.has('alarm|')).toBe(false);
+    // The countdown (年末まで) keeps its own deadline; without it nothing is left to wait for.
+    d.setCfg('countdown', 'notify', false);
     expect(rt.sched.armed).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);
@@ -382,7 +385,9 @@ describe('ストップウォッチ（継続実行、期限なし）と見えな�
     d.go(1);
     vi.advanceTimersByTime(83_400);
     expect(elapsed(swOf(d, 'stopwatch'), d.now())).toBe(83_400);
-    expect(runtimeOf(d).sched.size).toBe(1); // only the alarm; the stopwatch has no deadline
+    // Only the alarm and the countdown (年末まで); the stopwatch has no deadline.
+    expect(runtimeOf(d).sched.size).toBe(2);
+    expect(runtimeOf(d).sched.has('stopwatch|')).toBe(false);
   });
   it('0.1 秒の描き直しは、動いていて・表示中で・タブが前にあるときだけ（timer を作る・放す）', () => {
     fakeNotify('granted');

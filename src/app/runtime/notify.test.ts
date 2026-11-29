@@ -24,8 +24,9 @@ afterEach(() => { vi.useRealTimers(); resetNotifyApi(); });
 describe('通知の設定（cfg）と対象の種類', () => {
   it('kinds with perm notify only; the tg field `notify` is the setting, kinds without it are always on', () => {
     const notifying = Object.values(REGISTRY).filter(r => r.perm.includes('notify')).map(r => r.id).sort();
-    expect(notifying).toEqual(['alarm', 'habit', 'pomo']);
+    expect(notifying).toEqual(['alarm', 'countdown', 'habit', 'pomo']);
     expect(notifySettingKey(REGISTRY.pomo)).toBe('notify');
+    expect(notifySettingKey(REGISTRY.countdown)).toBe('notify');
     expect(notifySettingKey(REGISTRY.habit)).toBe('notify');
     expect(notifySettingKey(REGISTRY.alarm)).toBeNull();
     fakeNotify('granted');
