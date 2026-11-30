@@ -11,7 +11,7 @@ import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { collapse } from '../../app/store/overlays';
 import { BIG_D, SMALL_D, isBig } from '../shared/front';
-import { aiOf, bandAct, bandOf } from '../localai/status';
+import { aiOf, aiRefresh, bandAct, bandOf } from '../localai/status';
 import type { TranslateData } from './data';
 import { LANGS, LANGS_FROM } from './translate';
 import { setInput, setPair, trClear, trCopy, trGenerating, trGo, trInput, trPaste, trRun, trRunOf, trSend, trSwap, trToMemo } from './status';
@@ -20,6 +20,8 @@ const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
 
+/** Whether the chosen model is stored here (a read of the engine's storage; nothing is downloaded or prepared). */
+void aiRefresh(d);
 const band = computed(() => bandOf(d));
 const pair = computed(() => w.data<TranslateData>());
 const input = computed(() => trInput.get(d, w.id));
