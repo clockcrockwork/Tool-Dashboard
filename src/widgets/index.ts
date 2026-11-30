@@ -10,6 +10,7 @@ import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
 import { agendaRunner } from './agenda/runner';
 import { countdownRunner } from './countdown/runner';
+import { countdownData } from './countdown/data';
 import { todoData } from './todo/data';
 import { linksData } from './links/data';
 import { memoData } from './memo/data';
@@ -66,8 +67,10 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   links: linksData as WidgetDataDef<unknown>,
   memo: memoData as WidgetDataDef<unknown>,
   agenda: agendaData as WidgetDataDef<unknown>,
-  // P2a 時間. ポモドーロ・ストップウォッチの計測は保存しない（runtime、各 status.ts）。世界時計・カウントダウン・タイムスケジュールは記録を持たない.
+  // P2a 時間. ポモドーロ・ストップウォッチの計測は保存しない（runtime、各 status.ts）。世界時計・タイムスケジュールは記録を持たない。カウントダウンは知らせた日付だけを記録に持つ.
   alarm: alarmData as WidgetDataDef<unknown>,
+  // 当日の知らせを出した日付（利用者の決定 2026-11-30「当日一回」）.
+  countdown: countdownData as WidgetDataDef<unknown>,
   timelog: timelogData as WidgetDataDef<unknown>,
   punch: punchData as WidgetDataDef<unknown>,
   // P2b 予定と記録. 月間・週間は記録を持たない（週間の点は予定の記録から数える）。録音（音声）は保存しない（実装ガイド 6章、status.ts の runtime）。
