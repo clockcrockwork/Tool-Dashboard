@@ -320,7 +320,7 @@ test('予定の通知: 設定「通知」が10分前なら、未配置でも開�
   await expect(toast(page, 'レビュー')).toHaveCount(0);
 });
 
-test('予定の通知: 設定を「しない」から変えると、共通の許可のお願いを予定のウィジェットに出す', async ({ page }) => {
+test('予定の通知: 既定は「1時間前」。設定でタイミングを選ぶと、共通の許可のお願いを予定のウィジェットに出す（利用者の決定 2026-11-30）', async ({ page }) => {
   await open(page);
   await toWidget(page, 'agenda');
   const ag = w(page, 'agenda');
@@ -329,8 +329,9 @@ test('予定の通知: 設定を「しない」から変えると、共通の許
   const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
   await expect(sheet.locator('.sh .st')).toHaveText('予定');
   await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
-  // 7 choices: a select menu.
-  await sheet.getByRole('button', { name: /^通知：\s*しない$/ }).click();
+  // 7 choices: a select menu. The default 1時間前 asks nothing until a time is chosen.
+  await expect(ag.locator('.pmw .perm')).toHaveCount(0);
+  await sheet.getByRole('button', { name: /^通知：\s*1時間前$/ }).click();
   await page.getByRole('option', { name: '30分前' }).click();
   await expect(sheet.getByRole('button', { name: /^通知：\s*30分前$/ })).toBeVisible();
   await expect(ag.locator('.pmw .perm')).toBeAttached();

@@ -10,7 +10,8 @@
  *   期限が変わるので、新しい期限でもう一度知らせる。
  * - 文は「14:00 レビュー」（時刻と名前）。人前では隠すの伏せ方・出し分け・重複の防止は共通の通知（`notify.ts`）。
  * - 知らせた・知らせていないは保存しない（再読み込みのあと、1分以内に過ぎた期限はもう一度知らせることがある）。
- * - 設定を「しない」から変えたときは、共通の許可のお願いを出す（`askAgendaNotify`。断っても画面の中のトーストで知らせる）。
+ * - 既定は「1時間前」（利用者の決定 2026-11-30）。設定を「しない」以外のタイミングに変えたとき（明示の操作）は、許否がまだなら共通の
+ *   許可のお願いを出す（`askAgendaNotify`。断っても画面の中のトーストで知らせる）。既定のまま開いただけでは出さない。
  */
 import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
@@ -23,7 +24,7 @@ import { agendaEvents } from './data';
 const SENT_MAX = 400;
 
 /**
- * The notification request when 「通知」 is turned on (from 「しない」 to a time, an explicit change of the setting). 「通知しない」 on
+ * The notification request when a time is chosen for 「通知」 (an explicit change of the setting). 「通知しない」 on
  * the card puts the setting back to 「しない」; a refusal keeps it (the notices are shown inside the page only).
  */
 export function askAgendaNotify(d: Dashboard, id: string): boolean {
@@ -53,9 +54,9 @@ export const agendaRunner: Runner = {
     }
     const sig = (): string => String(lead()) + '|' + agendaEvents(d.dataOf(id)).map(e => [e.id, e.ts, e.hasTime ? 1 : 0, e.n].join(',')).join(';');
     watch(sig, () => { plan(); }, { immediate: true, flush: 'sync' });
-    // Turning 「通知」 on from 「しない」 (a change of the setting; not at start).
+    // Choosing a time for 「通知」 (a change of the setting; not at start, where the default 1時間前 asks nothing).
     watch(() => d.cfgOf(id, 'lead'), (v, old) => {
-      if (leadMs(old) === null && leadMs(v) !== null) askAgendaNotify(d, id);
+      if (v !== old && leadMs(v) !== null) askAgendaNotify(d, id);
     }, { flush: 'sync' });
   },
 };

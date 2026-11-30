@@ -29,14 +29,14 @@ export const AGENDA_EMPTY = '予定はありません。メモに日時を書く
 
 // ---------- 通知（利用者の決定 2026-11-29。登録の `run: 'watch'`、runner.ts） ----------
 
-/** 設定「通知」の選択肢（5個以上なので設定パネルでは選択メニュー）。既定は「しない」（下の `AGENDA_LEAD_DEFAULT`）. */
+/** 設定「通知」の選択肢（5個以上なので設定パネルでは選択メニュー）。既定は「1時間前」（下の `AGENDA_LEAD_DEFAULT`。利用者の決定 2026-11-30）. */
 export const AGENDA_LEADS = ['しない', '開始時', '10分前', '30分前', '1時間前', '3時間前', '1日前'] as const;
 export type AgendaLead = (typeof AGENDA_LEADS)[number];
 /**
  * 既定は「しない」。予定は最初から見本の予定（プロトタイプ `events`）を持ち、未配置でも見張るので、既定でオンにすると置いてもいない
  * 予定の見本（「14:00 レビュー」）を知らせてしまう。通知は設定で選んだときに始め、そのときに許可のお願いを出す.
  */
-export const AGENDA_LEAD_DEFAULT: AgendaLead = 'しない';
+export const AGENDA_LEAD_DEFAULT: AgendaLead = '1時間前';
 const LEAD_MIN: Readonly<Record<AgendaLead, number | null>> = {
   'しない': null, '開始時': 0, '10分前': 10, '30分前': 30, '1時間前': 60, '3時間前': 180, '1日前': 1440,
 };
