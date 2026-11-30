@@ -5,7 +5,7 @@
 import { PENDING_TEXT } from '../widgets/script/engine';
 import type { ScriptRunState } from '../widgets/script/status';
 import type { ImgItem } from '../widgets/imgconv/imgconv';
-import { initialShare, type ShareItem } from '../widgets/share/share';
+import { sampleShare, type ShareItem } from '../widgets/share/share';
 import { FIXED_NOW } from './dash';
 
 export type ScriptState = 'idle' | 'run' | 'done' | 'fail' | 'cancel' | 'noin' | 'pending';
@@ -48,7 +48,8 @@ export const IMG_ROWS: Readonly<Record<ImgState, ImgItem[]>> = {
   ],
 };
 
-const base = initialShare(FIXED_NOW).items;
+/** プロトタイプの見本の2行（本実装の最初の一覧は空。利用者の決定 2026-11-30）. */
+const base = sampleShare(FIXED_NOW).items;
 export const SHARE_LISTS: Readonly<Record<ShareState, ShareItem[]>> = {
   sample: base,
   empty: [],

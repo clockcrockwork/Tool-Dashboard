@@ -115,7 +115,8 @@ describe('画像変換: 変換（要求実行、一覧と画像は保存しな�
     fakeConverter();
     const { d, backend } = dash();
     await addFiles(d, 'imgconv', [file('secret.png', 'image/png')]);
-    expect(runtimeOf(d).state<ImgItem[]>('imgconv', []).length).toBe(1);
+    expect(itemsOf(d, 'imgconv')).toHaveLength(1);
+    expect(runtimeOf(d).state<{ phase: string } | null>('imgconv', null)?.phase).toBe('idle');
     expect(d.exportJson()).not.toContain('secret');
     expect(backend.map.size).toBe(0);
     expect(JSON.stringify(d.data)).not.toContain('secret');

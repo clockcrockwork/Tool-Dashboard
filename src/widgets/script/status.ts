@@ -57,9 +57,11 @@ export type ScriptRunState = Readonly<{
   el: number;
   /** 前回の入力（同じ入力で再実行）. */
   last: ScriptJob | null;
+  /** What a reload stops while `phase: 'run'` (`runtimeOf(d).busy()`, 利用者の決定 2026-11-30). */
+  label: string;
 }>;
 
-const IDLE: ScriptRunState = { phase: 'idle', run: 0, of: null, logs: [], res: null, err: null, inErr: '', started: 0, el: 0, last: null };
+const IDLE: ScriptRunState = { phase: 'idle', run: 0, of: null, logs: [], res: null, err: null, inErr: '', started: 0, el: 0, last: null, label: 'スクリプトの実行' };
 const LOG_MAX = 200;
 const LOG_LEN = 4000;
 

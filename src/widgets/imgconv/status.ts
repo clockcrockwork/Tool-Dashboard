@@ -25,8 +25,17 @@ function mem(d: Dashboard, id: string): Mem {
   return x;
 }
 
-export const itemsOf = (d: Dashboard, id: string): readonly ImgItem[] => runtimeOf(d).state<readonly ImgItem[]>(id, []);
-const setItems = (d: Dashboard, id: string, items: readonly ImgItem[]): void => { runtimeOf(d).set(id, items); };
+/**
+ * The run state in the runtime: the rows, and `phase: 'run'` while a row waits or converts (a reload names 「画像の変換」 as
+ * what it stops, `runtimeOf(d).busy()`; 利用者の決定 2026-11-30).
+ */
+export type ImgRun = Readonly<{ phase: 'run' | 'idle'; label: string; items: readonly ImgItem[] }>;
+export const IMG_BUSY_LABEL = '画像の変換';
+const busyRow = (x: ImgItem): boolean => x.st === 'wait' || x.st === 'read' || x.st === 'conv';
+export const itemsOf = (d: Dashboard, id: string): readonly ImgItem[] => runtimeOf(d).state<ImgRun | null>(id, null)?.items ?? [];
+const setItems = (d: Dashboard, id: string, items: readonly ImgItem[]): void => {
+  runtimeOf(d).set(id, { phase: items.some(busyRow) ? 'run' : 'idle', label: IMG_BUSY_LABEL, items } satisfies ImgRun);
+};
 export const optOf = (d: Dashboard, id: string): ImgOpt => imgOpt(d.cfgOf(id, 'fmt'), d.cfgOf(id, 'q'), d.cfgOf(id, 'max'));
 
 /** Puts a row (back) in the queue under a new generation. */

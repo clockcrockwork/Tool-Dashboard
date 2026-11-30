@@ -11,7 +11,7 @@ import { WIDGET_DATA } from '../index';
 import { resetClipDevice, setClipDevice } from '../clip/device';
 import { shareData } from './data';
 import {
-  agoText, initialShare, inputHeight, kindOfInput, readShare, requestText, rowView, safeUrl, sendTargets, shareRecord, targetsView, titleOf,
+  agoText, initialShare, inputHeight, sampleShare, unreadCount, kindOfInput, readShare, requestText, rowView, safeUrl, sendTargets, shareRecord, targetsView, titleOf,
   type ShareItem,
 } from './share';
 import { PENDING_TRANSPORT, resetShareTransport, setShareTransport } from './transport';
@@ -41,7 +41,8 @@ describe('受け渡し: 計算', () => {
     expect(REGISTRY.share).toMatchObject({ net: 'own', perm: ['clipboard'], priv: true, run: 'watch', multi: false, vd: true, s: [2, 3] });
   });
   it('rows: titles, meta, actions (the prototype sample)', () => {
-    const [a, b] = initialShare(NOW).items;
+    expect(initialShare()).toEqual({ items: [] });
+    const [a, b] = sampleShare(NOW).items;
     if (!a || !b) throw new Error('sample');
     expect(rowView(a, NOW)).toMatchObject({ title: 'example.com/recipe/curry', meta: 'iPhoneから・18分前・直接', al: '開く', cls: '' });
     expect(rowView(b, NOW)).toMatchObject({ title: '駅の北口で待ってます', meta: 'iPhoneへ・52分前・直接', al: 'コピー' });
@@ -68,7 +69,7 @@ describe('受け渡し: 計算', () => {
 
 describe('受け渡し: 記録（往復・負 fixture・版・保存しないもの）', () => {
   it('round-trips the list; drops bad rows, duplicates, non-image data URLs and unknown fields; at most 50', () => {
-    const l = initialShare(NOW);
+    const l = sampleShare(NOW);
     expect(readShare(structuredClone(shareRecord(l)))).toEqual({ state: 'ok', value: l });
     const r = readShare({ v: 1, key: 'secret', items: [
       it0({ id: 1, img: 'javascript:x' }), it0({ id: 1 }), { ...it0({ id: 2 }), token: 'k' }, { id: 3, dir: 'sideways' },
@@ -93,7 +94,7 @@ describe('受け渡し: 記録（往復・負 fixture・版・保存しないも
     const saved = backend.map.get(itemsKey('share')) as { v: number; items: ShareItem[] };
     expect(saved.v).toBe(1);
     expect(saved.items[0]).toMatchObject({ dir: 'out', text: '駅に着きました', dev: 'iPhone', via: '未送信' });
-    expect(saved.items).toHaveLength(3);
+    expect(saved.items).toHaveLength(1);
     // The draft (input) is not saved anywhere.
     expect(d.exportJson()).not.toContain('駅に着きました');
   });
@@ -140,6 +141,7 @@ describe('受け渡し: 送る（P4 まで送らない）', () => {
   it('「元に戻す」 of a removed row puts back only that row', async () => {
     const { d } = dash();
     await ready(d);
+    shareRec.set(d, 'share', sampleShare(NOW));
     removeItem(d, 'share', 1);
     await sendFromWidget(d, 'あと');
     d.ui.toasts.find(x => x.text === '一覧から消しました')?.act?.fn();
@@ -206,5 +208,34 @@ describe('受け渡し: 受け取る（表示テストの見本）と上部の�
     for (let i = 0; i < 4; i++) await Promise.resolve();
     expect(d.ui.panel).toBe('none');
     expect(listOf(d, 'share')[0]).toMatchObject({ dev: 'Galaxy Tab', pending: true });
+  });
+});
+
+describe('受け渡し: 未読の件数・タブ名・最初は空（利用者の決定 2026-11-30）', () => {
+  it('the first list is empty (no sample rows); nothing is written until something changes', async () => {
+    const { d, backend } = dash();
+    await ready(d);
+    expect(listOf(d, 'share')).toEqual([]);
+    expect(backend.map.size).toBe(0);
+  });
+  it('unread: received, not waiting for a confirmation, not seen', () => {
+    expect(unreadCount([it0({ seen: false }), it0({ id: 2, seen: false, pending: true }), it0({ id: 3, dir: 'out', seen: false }), it0({ id: 4 })])).toBe(1);
+  });
+  it('the runner reads saved unread rows at start (before the widget mounts): count for the badge and the title, and the bar', async () => {
+    const backend = memoryBackend({ [itemsKey('share')]: { v: 1, items: [it0({ id: 7, seen: false, text: '前から残っている' }), it0({ id: 8, seen: false, kind: 'url', text: 'https://example.com/x' })] } });
+    const { d } = dash(backend);
+    d.g.off = { ...d.g.off, share: true };
+    const { startRuntime } = await import('../../app/runtime/runtime');
+    const { WIDGET_RUNNERS } = await import('../index');
+    const { unreadTotal, tabTitle } = await import('../../app/store/overlays');
+    const stop = startRuntime(d, WIDGET_RUNNERS, { page: { hidden: () => false, onChange: () => () => {} } });
+    await shareRec.ready(d, 'share');
+    expect(unreadTotal(d)).toBe(2);
+    expect(tabTitle('リキッドグラス・ダッシュボード', unreadTotal(d))).toBe('(2) リキッドグラス・ダッシュボード');
+    expect(d.ui.rcv).toMatchObject({ text: '2件届きました', al: '受け渡しを開く' });
+    markSeen(d, 'share');
+    expect(unreadTotal(d)).toBe(0);
+    expect(d.ui.rcv).toBeNull();
+    stop();
   });
 });

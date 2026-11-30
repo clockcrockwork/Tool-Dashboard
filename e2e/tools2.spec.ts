@@ -215,6 +215,9 @@ test.describe('受け渡し', () => {
     await open(page);
     await toWidget(page, 'share');
     const s = w(page, 'share');
+    // The first list is empty (利用者の決定 2026-11-30: no sample rows).
+    await expect(s.locator('.srow')).toHaveCount(0);
+    await expect(s.getByText('送ったものと届いたものがここに並びます')).toBeVisible();
     await s.getByRole('button', { name: 'iPhone' }).click();
     await s.getByLabel('送る文やURL').fill('駅の北口に着きました');
     await page.keyboard.press('Enter');
@@ -226,9 +229,9 @@ test.describe('受け渡し', () => {
     await expect(s.getByLabel('送る文やURL')).toHaveValue('');
     await s.getByLabel('送る文やURL').fill('書きかけ');
     await row.getByRole('button', { name: '一覧から消す' }).click();
-    await expect(s.locator('.srow')).toHaveCount(2);
+    await expect(s.locator('.srow')).toHaveCount(0);
     await toast(page, '一覧から消しました').getByRole('button', { name: '元に戻す' }).click();
-    await expect(s.locator('.srow')).toHaveCount(3);
+    await expect(s.locator('.srow')).toHaveCount(1);
     await settled(page);
     expect(await localText(page)).not.toContain('駅の北口に着きました');
     expect(await exported(page)).not.toContain('駅の北口に着きました');
@@ -294,4 +297,28 @@ test('人前では隠す: 表・スクリプト・受け渡しは既定で隠れ
   await toWidget(page, 'table');
   await w(page, 'table').locator('.veilc button').click();
   await expect(w(page, 'table').locator('input[aria-label="A1"]')).toBeVisible();
+});
+
+test('未読の件数（利用者の決定 2026-11-30）: 一覧のボタンのバッジとタブ名の「(N)」。受け渡しを置いていなくても、再読み込みのあとも残る未読から出る', async ({ page }) => {
+  await open(page, {}, { unplaced: ['share'] });
+  const idx = page.locator('.nav .bdgw');
+  await expect(idx.locator('.bdg')).toHaveCount(0);
+  const base = await page.title();
+  await page.locator('.nav button[aria-label="全体の設定"]').click();
+  const sheet = page.locator('.sheet.open[aria-label="全体の設定"]');
+  await sheet.locator('button.dsc', { hasText: '表示テスト' }).click();
+  await sheet.getByRole('button', { name: '受信: 文' }).click();
+  await expect(idx.locator('.bdg')).toHaveText('1');
+  await expect(idx.locator('button')).toHaveAttribute('aria-label', 'ウィジェット一覧から移動、未読1件');
+  await expect(page).toHaveTitle('(1) ' + base);
+  // Saved unread rows (IndexedDB) give the badge and the title after a reload, before the share widget is ever opened.
+  await settled(page);
+  await page.reload();
+  await expect(page.locator('.nav .bdgw .bdg')).toHaveText('1');
+  await expect(page).toHaveTitle('(1) ' + base);
+  await expect(page.locator('.rcv.open')).toContainText('iPhoneから文：駅前の店、19時に予約しました');
+  // Read (コピー on the bar marks it read): the badge and the prefix go.
+  await page.locator('.rcv.open').getByRole('button', { name: 'コピー' }).click();
+  await expect(page.locator('.nav .bdgw .bdg')).toHaveCount(0);
+  await expect(page).toHaveTitle(base);
 });

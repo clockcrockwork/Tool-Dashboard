@@ -70,6 +70,11 @@ export type RuntimeOptions = Readonly<{ owner?: OwnerLock; page?: PageVisibility
 
 type Slot = Readonly<{ rid: number; v: unknown }>;
 
+/** A 要求実行 run state with a run in progress (`phase: 'run'`, `RequestPhase`). */
+function isRequesting(v: unknown): boolean {
+  return !!v && typeof v === 'object' && (v as { phase?: unknown }).phase === 'run';
+}
+
 /** A run state that says it is running: `on: true` (ポモドーロ・録音) or `run: true` (ストップウォッチ). */
 function isRunning(v: unknown): boolean {
   if (!v || typeof v !== 'object') return false;
@@ -116,6 +121,26 @@ export class Runtime {
    */
   active(): string[] {
     return this.d.g.order.filter(id => defOf(id)?.run === 'continuous' && isRunning(this.slots[id]?.v));
+  }
+  /**
+   * Placements of 要求実行 kinds (`run: 'request'`) with a run in progress now — their run state says `phase: 'run'`
+   * (スクリプトの実行、画像の変換) — in board order. A reload stops them too (利用者の決定 2026-11-30).
+   */
+  requesting(): string[] {
+    return this.d.g.order.filter(id => defOf(id)?.run === 'request' && isRequesting(this.slots[id]?.v));
+  }
+  /** What a reload would stop, in board order: running 継続実行 and 要求実行 placements. */
+  busy(): string[] {
+    return this.d.g.order.filter(id => {
+      const run = defOf(id)?.run;
+      const v = this.slots[id]?.v;
+      return (run === 'continuous' && isRunning(v)) || (run === 'request' && isRequesting(v));
+    });
+  }
+  /** The words for a busy placement in the reload confirmation: its run state's `label` (「スクリプトの実行」), else the kind name. */
+  busyLabel(id: string): string | null {
+    const v = this.slots[id]?.v as { label?: unknown } | undefined;
+    return v && typeof v === 'object' && typeof v.label === 'string' && v.label ? v.label : null;
   }
 
   // ---------- 後始末 ----------

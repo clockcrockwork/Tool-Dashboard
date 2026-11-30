@@ -1,7 +1,7 @@
 /**
  * 受け渡しの一覧・送る・受け取る・上部の帯（部品とテストで同じもの）. 登録の `run: 'watch'`（受信は時刻・イベントの監視、P4）。
  *
- * - 一覧は非同期の記録の保存先 `<配置ID>:items`（`shared/record.ts`。最大50件、新しいものが上）。記録が無ければプロトタイプの見本の2行。
+ * - 一覧は非同期の記録の保存先 `<配置ID>:items`（`shared/record.ts`。最大50件、新しいものが上）。記録が無ければ空（利用者の決定 2026-11-30。プロトタイプの見本の2行は入れない）。
  * - 送る: `transport.ts` の境界。P2 は運ぶ仕組みが無いので、一覧に「未送信」の行を残して「受け渡しの送信は準備中です…」と知らせる。
  *   **送れたとは言わない**（プロトタイプは「iPhoneに送りました」。docs/lgd/deferred.md）。
  * - 受け取る: P4。表示テスト（開発用のビルド）の「受信: …」だけが見本を一覧に入れる（`shareTestDeliver`）。届いたものは未読（`seen: false`）、
@@ -35,7 +35,7 @@ export const itemsKey = (id: string): string => id + ':items';
 
 export const shareRec = asyncRecord<ShareList>({
   key: itemsKey,
-  initial: now => initialShare(now),
+  initial: () => initialShare(),
   read: readShare,
   write: shareRecord,
   lockedText: SHARE_LOCKED,

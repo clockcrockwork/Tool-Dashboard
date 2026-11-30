@@ -38,12 +38,25 @@ export const SHARE_LOCKED = '保存された受け渡しの一覧を読めませ
 export const VIA_UNSENT = '未送信';
 export const UNSENT_TOAST = '受け渡しの送信は準備中です。一覧に「未送信」で残しました';
 
-/** プロトタイプ `D()` の `share`（見本。時刻は今から18分前・52分前）. */
-export function initialShare(now: number): ShareList {
+/**
+ * 最初の一覧は**空**（利用者の決定 2026-11-30。プロトタイプ `D()` の `share` には見本の2行があるが、本物の履歴に見えるので入れない）。
+ * 空のときは「送ったものと届いたものがここに並びます」（プロトタイプの空の表示）。
+ */
+export function initialShare(): ShareList {
+  return { items: [] };
+}
+
+/** プロトタイプ `D()` の `share` の見本の2行（今から18分前・52分前）. ストーリー・ギャラリー・テストの見本だけに使う. */
+export function sampleShare(now: number): ShareList {
   return { items: [
     { id: 2, dir: 'in', kind: 'url', text: 'https://example.com/recipe/curry', dev: 'iPhone', via: '直接', t: now - 18 * 60000, seen: true },
     { id: 1, dir: 'out', kind: 'text', text: '駅の北口で待ってます', dev: 'iPhone', via: '直接', t: now - 52 * 60000, seen: true },
   ] };
+}
+
+/** 未読（届いて、確認待ちでなく、まだ見ていない行）の数 (prototype `un`). */
+export function unreadCount(items: readonly ShareItem[]): number {
+  return items.filter(x => x.dir === 'in' && !x.seen && !x.pending).length;
 }
 
 const KINDS: readonly ShareKind[] = ['text', 'url', 'img'];
