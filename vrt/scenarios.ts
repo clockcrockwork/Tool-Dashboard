@@ -741,6 +741,137 @@ export const p2d2Scenarios: Scenario[] = [
 
 scenarios.push(...p2d2Scenarios);
 
+
+// ---------------------------------------------------------------- P2e（分類「ローカルAI」）
+
+/**
+ * P2e の2種（翻訳 2×2・AIチャット 2×3 = 10 マス）を1枚のボード（g0）に置く。既定の置き場所は2種とも g2 なので place を明示する。
+ * mobile も1ページに収まる（翻訳が1〜2行目、AIチャットが3〜5行目）。実際の配置は docs/lgd/vrt.md の「P2e のシナリオ」。
+ * **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプは時間と乱数で模擬し、本実装（P2）はダウンロードも生成もしない
+ * （docs/lgd/deferred.md「P2e」）。撮るのは、押す前の状態と、ダウンロードを経ずに決まる帯（GPU が使えない・表示テストの「AI: 失敗」）。
+ */
+export const P2E_ORDER = ['translate', 'chat'] as const;
+const P2E_BOARD = p2d1Board(P2E_ORDER);
+const sheetClose = `${SEL.sheetGlobal} button[aria-label="閉じる"]`;
+/** 全体の設定 → 折りたたみの節を開く（`look`・`layout` は既定で開いている）. */
+const openSection = (title: string): Step => ({ do: 'click', sel: `${SEL.sheetGlobal} button.dsc:has-text("${title}")`, note: `折りたたみの節「${title}」を開く` });
+const closeGlobal: Step[] = [
+  { do: 'click', sel: sheetClose, note: 'シートを閉じる' },
+  { do: 'waitFor', sel: SEL.sheetGlobal, state: 'detached' },
+  { do: 'wait', ms: 600, note: 'シートが閉じる動き' },
+];
+const widgetSettings = (kind: string): Step[] => [
+  ...openEdit,
+  { do: 'click', sel: w(kind), note: '編集中にウィジェットをタップ' },
+  { do: 'waitFor', sel: SEL.sheetWidget },
+];
+
+export const p2eScenarios: Scenario[] = [
+  {
+    name: 'p2e-board',
+    title: 'P2e: 翻訳・AIチャットを置いたボード（AIの帯「端末内で動くAIです。初回のみ約1.0GB」と「準備する」、チャットの例の依頼3つ）',
+    seed: P2E_BOARD,
+    ready: `${w('chat')} .sugg .chip`,
+  },
+  {
+    name: 'p2e-translate-swap',
+    title: 'P2e: 翻訳の「言語を入れ替える」（自動 → 英語 が 英語 → 日本語 に。訳文が無いので入力はそのまま）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('translate')} button[aria-label="言語を入れ替える"]` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('translate')} .lrow`,
+  },
+  {
+    name: 'p2e-chat-tool',
+    title: 'P2e: AIチャットの定型の依頼「要約」を押した状態（入力欄の先頭に「次の文章を要約して：」、入力欄が2行分に伸びる）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('chat')} .ab button.abb:has-text("要約")`, note: '入力欄にフォーカスを移さない（前面表示にならない）' },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('chat')} .cin textarea`,
+  },
+  {
+    name: 'p2e-translate-big',
+    title: 'P2e: 翻訳の「大きく表示」（前面表示。入力と訳文が左右に並ぶ）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('translate')} button[aria-label="大きく表示"]` },
+      { do: 'waitFor', sel: `${w('translate')} button[aria-label="元の大きさに戻す"]` },
+      { do: 'wait', ms: 600, note: '前面表示の動き' },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('translate')} button[aria-label="元の大きさに戻す"]`,
+  },
+  {
+    name: 'p2e-chat-front',
+    title: 'P2e: スマホで AIチャットの入力欄に触れた状態（設定「スマホで入力時に前面表示」の既定がオン。定型ボタンも出る）',
+    seed: P2E_BOARD,
+    viewports: ['mobile'],
+    skipNote: 'desktop は幅 720px 以上なので、入力欄に触れても前面表示にならない（p2e-translate-big で前面表示を比べる）',
+    steps: [
+      { do: 'click', sel: `${w('chat')} .cin textarea` },
+      { do: 'waitFor', sel: `${w('chat')} button[aria-label="元の大きさに戻す"]` },
+      { do: 'wait', ms: 600, note: '前面表示の動き' },
+    ],
+    ready: `${w('chat')} button[aria-label="元の大きさに戻す"]`,
+  },
+  {
+    name: 'p2e-translate-settings',
+    title: 'P2e: 編集中に翻訳をタップした「ウィジェットの設定」（文体・補助ボタンを表示・スマホで入力時に前面表示）',
+    seed: P2E_BOARD,
+    steps: widgetSettings('translate'),
+    ready: SEL.sheetWidget,
+  },
+  {
+    name: 'p2e-chat-settings',
+    title: 'P2e: 編集中に AIチャットをタップした「ウィジェットの設定」（応答の長さ・会話を保存・定型ボタンを表示・スマホで入力時に前面表示）',
+    seed: P2E_BOARD,
+    steps: widgetSettings('chat'),
+    ready: SEL.sheetWidget,
+  },
+  {
+    name: 'p2e-settings-ai',
+    title: 'P2e: 全体の設定の「ローカルAI」の節（状態「未準備・標準・…」、モデル、動かし方、「準備する（約1.0GB）」、削除は押せない）',
+    seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
+    steps: openGlobal,
+    ready: `${SEL.sheetGlobal} button:has-text("準備する（約1.0GB）")`,
+  },
+  {
+    name: 'p2e-nogpu',
+    title: 'P2e: 表示テスト「AI: GPUなし」で動かし方を「GPU」にした状態（帯「この端末ではGPUで動かせません」と「CPUに切替」。翻訳とチャットで同じ）',
+    seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
+    steps: [
+      ...openGlobal,
+      openSection('表示テスト'),
+      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("AI: GPUなし")`, note: '開発用のビルドだけ（プロトタイプは常に出る）' },
+      { do: 'click', sel: `${SEL.sheetGlobal} [aria-label="動かし方"] button:has-text("GPU")` },
+      ...closeGlobal,
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('translate')} .ais button:has-text("CPUに切替")`,
+  },
+  {
+    name: 'p2e-ai-err',
+    title: 'P2e: 表示テスト「AI: 失敗」で「準備する」を押し、読み込めなかった状態（帯「読み込めませんでした。メモリ不足の可能性があります」と「もう一度」）',
+    seed: P2E_BOARD,
+    steps: [
+      ...openGlobal,
+      openSection('表示テスト'),
+      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("AI: 失敗")`, note: '開発用のビルドだけ（プロトタイプは常に出る）' },
+      ...closeGlobal,
+      { do: 'click', sel: `${w('translate')} .ais button:has-text("準備する")`, note: 'プロトタイプはダウンロードと読み込みを模擬してから失敗する（約7秒）。本実装は模擬せずに失敗の帯を出す' },
+      { do: 'waitFor', sel: `${w('translate')} .ais button:has-text("もう一度")`, timeout: 20000 },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('chat')} .ais button:has-text("もう一度")`,
+  },
+];
+
+scenarios.push(...p2eScenarios);
+
 export function selectScenarios(opts: { scenarios?: string[]; viewports?: ViewportName[] }): Scenario[] {
   const want = opts.scenarios?.length ? new Set(opts.scenarios) : null;
   return scenarios.filter((s) => !want || want.has(s.name));

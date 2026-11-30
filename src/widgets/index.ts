@@ -27,6 +27,7 @@ import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
 import { shareData } from './share/data';
+import { translateData } from './translate/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -79,6 +80,10 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   script: defineAsyncComponent(() => import('./script/ScriptWidget.vue')),
   imgconv: defineAsyncComponent(() => import('./imgconv/ImgconvWidget.vue')),
   share: defineAsyncComponent(() => import('./share/ShareWidget.vue')),
+  // P2e ローカルAI. 実エンジン（WebLLM / wllama）は P4（`localai/engine.ts`）。P2 は何もダウンロード・生成しない。翻訳の入力と訳文は
+  // 保存しない。会話は非同期の記録の保存先 `<配置ID>:chat`（「会話を保存」がオフなら空、生成途中の応答は入れない）.
+  translate: defineAsyncComponent(() => import('./translate/TranslateWidget.vue')),
+  chat: defineAsyncComponent(() => import('./chat/ChatWidget.vue')),
 };
 
 /**
@@ -119,6 +124,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   mixer: mixerData as WidgetDataDef<unknown>,
   // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先 `<配置ID>:items`）。表・スクリプトの記録は区画に入れず `<配置ID>:table`・`<配置ID>:scripts`.
   share: shareData as WidgetDataDef<unknown>,
+  // P2e: 翻訳は言語の組だけ（入力と訳文は保存しない）。AIチャットの会話は区画に入れず `<配置ID>:chat`（chat/status.ts）.
+  translate: translateData as WidgetDataDef<unknown>,
 };
 
 /**
