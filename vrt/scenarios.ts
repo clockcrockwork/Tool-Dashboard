@@ -590,6 +590,12 @@ scenarios.push(...p2d1Scenarios);
 export const P2D2_ORDER = ['table', 'script', 'imgconv', 'share'] as const;
 const P2D2_BOARD = p2d1Board(P2D2_ORDER);
 
+/**
+ * 受け渡しの最初の一覧は空（利用者の決定 2026-11-30）で、プロトタイプには見本の2行がある。受け渡しの一覧が写って合格ラインを割る画面だけ、
+ * 一覧の範囲（`.scr`。行と空の表示が入る）を両対象とも覆う。desktop のボードの画面（一覧が小さく写る）は覆わずに合格する（vrt-results.md）。
+ */
+const SHARE_LIST_MASK = [`${w('share')} .scr`];
+const SHARE_LIST_NOTE = '受け渡しの最初の一覧は利用者の決定（2026-11-30）で空。プロトタイプの見本の2行と比べられないので、一覧の範囲だけを覆う';
 const P2D2_MOBILE_ONLY = 'desktop は p2d2-board の1画面に4種がすべて写るので、mobile の2・3ページ目だけを撮る';
 /** 全体の設定 → 表示テスト（開発用のビルドだけ。プロトタイプは常に出る）→ 受け渡しの受信の模擬. シートは押すと閉じる. */
 const recvTest = (label: string): Step[] => [
@@ -623,7 +629,9 @@ export const p2d2Scenarios: Scenario[] = [
     viewports: ['mobile'],
     skipNote: P2D2_MOBILE_ONLY,
     steps: (vp) => goPageOnMobile(vp, 3),
-    ready: `${w('share')} .srow`,
+    ready: `${w('share')} .tgts`,
+    mask: SHARE_LIST_MASK,
+    maskNote: SHARE_LIST_NOTE,
   },
   {
     name: 'p2d2-table-edit',
@@ -726,8 +734,8 @@ export const p2d2Scenarios: Scenario[] = [
       { do: 'waitFor', sel: SEL.sheetDevices },
     ],
     ready: SEL.sheetDevices,
-    mask: [`${SEL.sheetDevices} .qrb`, `${SEL.sheetDevices} .pcode`],
-    maskNote: '端末をつなぐの見本の QR と6桁のコードは乱数（Math.random）で作る。乱数を使う順番がプロトタイプと本実装で違うため、QR とコードの欄だけを覆う',
+    mask: (vp) => [`${SEL.sheetDevices} .qrb`, `${SEL.sheetDevices} .pcode`, ...(vp === 'mobile' ? SHARE_LIST_MASK : [])],
+    maskNote: '端末をつなぐの見本の QR と6桁のコードは乱数（Math.random）で作る。乱数を使う順番がプロトタイプと本実装で違うため、QR とコードの欄だけを覆う。mobile は受け渡しの一覧（利用者の決定で空）がシートの上に写るので、その範囲も覆う',
   },
 ];
 

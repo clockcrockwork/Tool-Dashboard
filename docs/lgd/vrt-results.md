@@ -84,3 +84,16 @@
 - **環境の注意（このワークツリーだけ）**: `node_modules` が別のワークツリー（`.worktrees/p2d1`）へのシンボリックリンクなので、`npm run vrt` が起動する dev サーバーはバンドルしたフォント（`@fontsource`）を「Vite serving allow list の外」として 403 で返し、本実装が代わりのフォントで描かれて文字の多い画面の数値が下がる（同じ日の実行で P2d-2 は SSIM 0.95〜0.99）。今回の数値は、`server.fs.allow` にそのパスを足した一時的な設定（コミットしない）で dev サーバーを 127.0.0.1:4174 に起動し、`npm run vrt -- --url http://127.0.0.1:4174/` で撮ったもの。コードと基準画像の差ではない。
 
 **機能・データのゲート**（再現度とは別）: `npm run check` 通過（lint・型・単体 72 ファイル 715 件・契約 4 ファイル 29 件）。`npm run build` 通過（「見本で試す」と受信の見本の文言は本番のビルドに入らないことを `dist/assets` で確認）。`npm run build-storybook` 通過（311 ストーリー）。e2e（Chromium、desktop-chromium・mobile-chromium、別ポート 4392）147 件合格・5 件は既存の条件付きスキップ・失敗 0。うち `e2e/tools2.spec.ts` 10 件 × 2 = 20 件（表の保存と再読み込み・行の削除の元に戻す・CSV／Markdown のコピー、スクリプトの明示の Run とコードを実行しないこと・結果を保存しないこと・入力を取得できない・クリップボードの許可のお願い・Alt+1、画像変換の WebP 変換・AVIF の失敗と「JPEGでもう一度」・一覧を保存しない、受け渡しの「未送信」・保存と再読み込み・消すの元に戻す・クリップボード履歴からの送信・受信の帯と確認のカード、人前では隠すの既定）。強制停止・古い結果を捨てる・上限は単体テスト（`src/widgets/script/script.test.ts`、手で動かすエンジンと fake timers）。WebKit（Playwright）・実機 Safari は未確認。
+
+## 2026-11-30 P2d-2 の利用者の決定の反映（受け渡しの最初の一覧は空・未読のバッジとタブ名・再読み込みの確認）
+
+結果: **172 / 172 合格**（`npm run vrt`、dev サーバーを自動起動。`node_modules` が実体になったので一時的な設定は不要）。撮影の Chromium は 157.0.8103.78（基準と同じ）。
+
+- 受け渡しの最初の一覧が空になった（利用者の決定 2）。**基準画像はプロトタイプのまま**（見本の2行が写る）。
+  - desktop のボードが写る `p2d2-board`・`p2d2-table-edit`・`p2d2-table-more`・`p2d2-script-noin`・`p2d2-script-edit`・`p2d2-imgconv-sample` は SSIM 0.9673〜0.9675・差分率 0.16〜0.17%、`p2d2-imgconv-side` は 0.9691 / 0.9726、`p2d2-share-request` desktop は 0.9759 / 0.9757・0.12%。覆わずに合格（差は受け渡しの一覧の見本の2行と空の表示だけ）。これが全体の最小。
+  - 覆う前に割った画面: `p2d2-board-3` mobile（目印の行が無く撮影失敗）、`p2d2-share-devices` mobile（SSIM 0.9185 / 0.9254・差分率 0.74% / 0.78%）。この2つは受け渡しの一覧の範囲（`.w[data-w="share"] .scr`）を両対象とも覆い、基準画像をプロトタイプから撮り直した（6枚）。覆ったあとは SSIM 1.0000・差分率 0.00%。
+  - mobile の `p2d2-board`・`p2d2-table-edit`・`p2d2-script-*`・`p2d2-imgconv-sample`・`p2d2-share-request`・`p2d2-share-notice` は受け渡しが写らないので SSIM 1.0000。
+- 未読のバッジ・タブ名・再読み込みの確認は、既存のシナリオには写らない（未読のある画面・再読み込みの確認を撮っていない）。e2e と単体テストで確かめる。
+
+**機能・データのゲート**: `npm run check` 通過（単体 72 ファイル 720 件・契約 4 ファイル 29 件）。`npm run build` 通過（「見本で試す」と受信の見本の文言は本番のビルドに入らない）。`npm run build-storybook` 通過（311 ストーリー）。e2e（Chromium、desktop-chromium・mobile-chromium、別ポート 4392）149 件合格・5 件は既存の条件付きスキップ・失敗 0（`e2e/tools2.spec.ts` は 11 件 × 2。未読のバッジとタブ名が、受け渡しを置いていなくても・再読み込みのあとも出る、を足した）。WebKit（Playwright）・実機 Safari は未確認。
+
