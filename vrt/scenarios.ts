@@ -748,18 +748,14 @@ scenarios.push(...p2d2Scenarios);
  * P2e の2種（翻訳 2×2・AIチャット 2×3 = 10 マス）を1枚のボード（g0）に置く。既定の置き場所は2種とも g2 なので place を明示する。
  * mobile も1ページに収まる（翻訳が1〜2行目、AIチャットが3〜5行目）。実際の配置は docs/lgd/vrt.md の「P2e のシナリオ」。
  * **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプは時間と乱数で模擬し、本実装（P2）はダウンロードも生成もしない
- * （docs/lgd/deferred.md「P2e」）。撮るのは、押す前の状態と、ダウンロードを経ずに決まる帯（GPU が使えない・表示テストの「AI: 失敗」）。
+ * （docs/lgd/deferred.md「P2e」）。この版には実行部分（エンジン）が無いので、AIの帯は最初から「この版ではローカルAIを使えません」（ボタンなし）で、
+ * プロトタイプの「端末内で動くAIです。初回のみ約1.0GB［準備する］」と違う（利用者の指摘 2026-11-30）。帯が大きく写って合格ラインを割る
+ * mobile の画面だけ、帯（`.ais`）を両対象とも覆う。モデルの軸の帯（GPU が使えない・読み込み失敗）は実行部分が無いと出ないので撮らない。
  */
+const AI_BAND_MASK = (vp: ViewportName): string[] => (vp === 'mobile' ? [`${w('translate')} .ais`, `${w('chat')} .ais`] : []);
+const AI_BAND_NOTE = 'この版には実行部分が無く、AIの帯は「この版ではローカルAIを使えません」（ボタンなし）。プロトタイプの「端末内で動くAIです…［準備する］」と比べられないので、合格ラインを割る mobile だけ帯を覆う（利用者の指摘 2026-11-30）';
 export const P2E_ORDER = ['translate', 'chat'] as const;
 const P2E_BOARD = p2d1Board(P2E_ORDER);
-const sheetClose = `${SEL.sheetGlobal} button[aria-label="閉じる"]`;
-/** 全体の設定 → 折りたたみの節を開く（`look`・`layout` は既定で開いている）. */
-const openSection = (title: string): Step => ({ do: 'click', sel: `${SEL.sheetGlobal} button.dsc:has-text("${title}")`, note: `折りたたみの節「${title}」を開く` });
-const closeGlobal: Step[] = [
-  { do: 'click', sel: sheetClose, note: 'シートを閉じる' },
-  { do: 'waitFor', sel: SEL.sheetGlobal, state: 'detached' },
-  { do: 'wait', ms: 600, note: 'シートが閉じる動き' },
-];
 const widgetSettings = (kind: string): Step[] => [
   ...openEdit,
   { do: 'click', sel: w(kind), note: '編集中にウィジェットをタップ' },
@@ -772,6 +768,8 @@ export const p2eScenarios: Scenario[] = [
     title: 'P2e: 翻訳・AIチャットを置いたボード（AIの帯「端末内で動くAIです。初回のみ約1.0GB」と「準備する」、チャットの例の依頼3つ）',
     seed: P2E_BOARD,
     ready: `${w('chat')} .sugg .chip`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
   },
   {
     name: 'p2e-translate-swap',
@@ -782,6 +780,8 @@ export const p2eScenarios: Scenario[] = [
       { do: 'mouseAway' },
     ],
     ready: `${w('translate')} .lrow`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
   },
   {
     name: 'p2e-chat-tool',
@@ -792,6 +792,8 @@ export const p2eScenarios: Scenario[] = [
       { do: 'mouseAway' },
     ],
     ready: `${w('chat')} .cin textarea`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
   },
   {
     name: 'p2e-translate-big',
@@ -838,35 +840,6 @@ export const p2eScenarios: Scenario[] = [
     seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
     steps: openGlobal,
     ready: `${SEL.sheetGlobal} button:has-text("準備する（約1.0GB）")`,
-  },
-  {
-    name: 'p2e-nogpu',
-    title: 'P2e: 表示テスト「AI: GPUなし」で動かし方を「GPU」にした状態（帯「この端末ではGPUで動かせません」と「CPUに切替」。翻訳とチャットで同じ）',
-    seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
-    steps: [
-      ...openGlobal,
-      openSection('表示テスト'),
-      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("AI: GPUなし")`, note: '開発用のビルドだけ（プロトタイプは常に出る）' },
-      { do: 'click', sel: `${SEL.sheetGlobal} [aria-label="動かし方"] button:has-text("GPU")` },
-      ...closeGlobal,
-      { do: 'mouseAway' },
-    ],
-    ready: `${w('translate')} .ais button:has-text("CPUに切替")`,
-  },
-  {
-    name: 'p2e-ai-err',
-    title: 'P2e: 表示テスト「AI: 失敗」で「準備する」を押し、読み込めなかった状態（帯「読み込めませんでした。メモリ不足の可能性があります」と「もう一度」）',
-    seed: P2E_BOARD,
-    steps: [
-      ...openGlobal,
-      openSection('表示テスト'),
-      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("AI: 失敗")`, note: '開発用のビルドだけ（プロトタイプは常に出る）' },
-      ...closeGlobal,
-      { do: 'click', sel: `${w('translate')} .ais button:has-text("準備する")`, note: 'プロトタイプはダウンロードと読み込みを模擬してから失敗する（約7秒）。本実装は模擬せずに失敗の帯を出す' },
-      { do: 'waitFor', sel: `${w('translate')} .ais button:has-text("もう一度")`, timeout: 20000 },
-      { do: 'mouseAway' },
-    ],
-    ready: `${w('chat')} .ais button:has-text("もう一度")`,
   },
 ];
 

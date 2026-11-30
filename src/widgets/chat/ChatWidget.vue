@@ -3,7 +3,7 @@
  * AIチャット (chat) — 2×3, vd. AIの帯＋会話（新しいものが下）＋入力欄と送信／停止＋定型ボタン＋新しい会話＋前面表示（仕様書 8章）.
  * Prototype: Main.dc.html section data-w="chat" (markup 1354–1388); `ai`, `msgs`, `chatSugg`, `chatKey`, `chatTools`, `chatNew`… in `renderVals()`.
  *
- * ローカルAIの実エンジンは P4（`localai/engine.ts`）。P2 は何もダウンロードせず、応答も出ない（見本の応答を流さない）。
+ * ローカルAIの実エンジンは P4（`localai/engine.ts`）。この版（P2）には実行部分が無く、帯は最初から「この版ではローカルAIを使えません」。何もダウンロードせず、応答も出ない（見本の応答を流さない）。
  * 会話は非同期の記録の保存先、「会話を保存」がオフなら空で保存、生成途中の応答は保存しない（`status.ts`）。人前では隠すの既定はオン。
  */
 import { computed, watch } from 'vue';

@@ -3,7 +3,7 @@
  * 翻訳 (translate) — 2×2, vd. AIの帯＋言語の組と入れ替え＋入力と訳文（幅520px以上で左右）＋入力補助の帯＋前面表示（仕様書 8章）.
  * Prototype: Main.dc.html section data-w="translate" (markup 1316–1352); `ai`, `trGo`, `trSwap`, `trKey`, `trFocus`, `trPaste`… in `renderVals()`.
  *
- * ローカルAIの実エンジンは P4（`localai/engine.ts`）。P2 は何もダウンロードせず、訳文も出ない（帯は「ローカルAIは準備中です」）。
+ * ローカルAIの実エンジンは P4（`localai/engine.ts`）。この版（P2）には実行部分が無く、帯は最初から「この版ではローカルAIを使えません」。何もダウンロードせず、訳文も出ない。
  * 入力した文章と訳文は保存しない（`status.ts`）。言語の組だけを記録に持つ（`data.ts`）。人前では隠すの既定はオン（登録の `priv`）。
  */
 import { computed } from 'vue';
