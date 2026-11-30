@@ -46,7 +46,7 @@ afterEach(() => { r?.stop(); r = null; vi.useRealTimers(); resetNotifyApi(); });
 
 describe('予定の通知の計算', () => {
   it('タイミングの選択肢と ms（「しない」は null）', () => {
-    expect(REGISTRY.agenda?.f).toEqual([{ k: 'lead', t: 'sg', l: '通知', o: [...AGENDA_LEADS], d: 'しない' }]);
+    expect(REGISTRY.agenda?.f).toEqual([{ k: 'lead', t: 'sg', l: '通知', o: [...AGENDA_LEADS], d: '1時間前' }]);
     expect(AGENDA_LEADS.map(leadMs)).toEqual([null, 0, 10 * MIN, 30 * MIN, HOUR, 3 * HOUR, 24 * HOUR]);
     expect(leadMs('2時間前')).toBeNull();
     expect(leadMs(undefined)).toBeNull();
@@ -82,15 +82,24 @@ describe('予定の通知の計算', () => {
 });
 
 describe('予定の見張り（runner.ts）', () => {
-  it('既定は「しない」: 期限を持たず、時間が過ぎても知らせない', () => {
-    fakeNotify('granted');
+  it('既定は「1時間前」（利用者の決定 2026-11-30）: 開いただけで許可のお願いは出さず、今日 14:00 の予定を 13:00 に1回知らせる', () => {
+    fakeNotify('default');
     const { d } = boot(at(10, 24, 36));
-    expect(d.cfgOf('agenda', 'lead')).toBe('しない');
+    expect(d.cfgOf('agenda', 'lead')).toBe('1時間前');
     expect(runtimeOf(d).started()).toContain('agenda');
+    expect(permAskOf(d, 'agenda')).toBeNull();
+    expect(deadline(d)).toBe(at(13, 0));
+    const log = toastLog(d);
+    vi.advanceTimersByTime(at(13, 0) - at(10, 24, 36));
+    expect(log.filter(t => t.includes('レビュー'))).toEqual(['14:00 レビュー']);
+  });
+  it('「しない」: 期限を持たず、時間が過ぎても知らせない', () => {
+    fakeNotify('granted');
+    const { d } = boot(at(10, 24, 36), 'しない');
     expect(deadline(d)).toBeNull();
     const log = toastLog(d);
     vi.advanceTimersByTime(30 * HOUR);
-    expect(log).toEqual([]);
+    expect(log.filter(t => !t.startsWith('アラーム'))).toEqual([]);
   });
 
   it('1時間前: 未配置でも、いちばん早い予定の「開始 − 1時間」に知らせる。同じ予定・同じ期限は二度知らせない', () => {
@@ -212,7 +221,7 @@ describe('予定の見張り（runner.ts）', () => {
     expect(deadline(d)).toBeNull();
   });
 
-  it('許可のお願い: 「しない」から変えたときだけ出す。「通知しない」で「しない」に戻す。始めからオンなら出さない', async () => {
+  it('許可のお願い: 設定でタイミングを選んだときだけ出す。「通知しない」で「しない」に戻す。始めからオンなら出さない', async () => {
     const n = fakeNotify('default');
     const { d } = boot(at(10, 24, 36));
     expect(permAskOf(d, 'agenda')).toBeNull();
