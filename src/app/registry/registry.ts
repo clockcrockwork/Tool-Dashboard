@@ -126,7 +126,7 @@ function base(y: number): Record<string, Base> {
     sun: { n: '日の出・日の入り', s: [2, 1], f: [{ k: 'loc', t: 'sg', l: '場所', o: ['東京', '大阪', '札幌', '福岡', '那覇', '現在地'], d: '東京' }] },
     gantt: { n: 'タイムスケジュール', s: [4, 1], f: [{ k: 'now', t: 'tg', l: '現在時刻の線', d: true }] },
     todo: { n: 'TODO', vd: true, s: [2, 2], f: [{ k: 'hide', t: 'tg', l: '完了を隠す', d: false }, { k: 'bar', t: 'tg', l: '定型ボタンを表示', d: false }] },
-    agenda: { n: '予定', vd: true, s: [2, 2], f: [{ k: 'lead', t: 'sg', l: '通知', o: ['しない', '開始時', '10分前', '30分前', '1時間前', '3時間前', '1日前'], d: 'しない' }] },
+    agenda: { n: '予定', vd: true, s: [2, 2], f: [{ k: 'lead', t: 'sg', l: '通知', o: ['しない', '開始時', '10分前', '30分前', '1時間前', '3時間前', '1日前'], d: '1時間前' }] },
     music: { n: 'ミュージック', s: [2, 2], f: [] },
     month: { n: '月間カレンダー', s: [2, 2], f: [weekStart] },
     habit: { n: 'ハビット', s: [2, 1], f: [{ k: 'notify', t: 'tg', l: '達成を通知', d: true }] },

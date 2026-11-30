@@ -176,8 +176,9 @@ describe('アラーム（時刻の監視）', () => {
     switchAlarm(d, 'alarm', 0);
     expect(d.dataOf<AlarmData>('alarm').on).toEqual([false, false]);
     expect(rt.sched.has('alarm|')).toBe(false);
-    // The countdown (年末まで) keeps its own deadline; without it nothing is left to wait for.
+    // The countdown (年末まで) and the agenda (既定「1時間前」) keep their own deadlines; without them nothing is left to wait for.
     d.setCfg('countdown', 'notify', false);
+    d.setCfg('agenda', 'lead', 'しない');
     expect(rt.sched.armed).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);
@@ -443,8 +444,8 @@ describe('ストップウォッチ（継続実行、期限なし）と見えな�
     d.go(1);
     vi.advanceTimersByTime(83_400);
     expect(elapsed(swOf(d, 'stopwatch'), d.now())).toBe(83_400);
-    // Only the alarm and the countdown (年末まで); the stopwatch has no deadline.
-    expect(runtimeOf(d).sched.size).toBe(2);
+    // Only the alarm, the countdown (年末まで) and the agenda (既定「1時間前」); the stopwatch has no deadline.
+    expect(runtimeOf(d).sched.size).toBe(3);
     expect(runtimeOf(d).sched.has('stopwatch|')).toBe(false);
   });
   it('0.1 秒の描き直しは、動いていて・表示中で・タブが前にあるときだけ（timer を作る・放す）', () => {
