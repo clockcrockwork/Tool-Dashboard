@@ -9,7 +9,8 @@ import { toastTexts } from '../../app/runtime/test-fixtures';
 import { WIDGET_DATA } from '../index';
 import { resetClipDevice, setClipDevice } from '../clip/device';
 import type { MemoData } from '../memo/data';
-import { resetAiEngine } from '../localai/engine';
+import { NO_ENGINE_TEXT, resetAiEngine } from '../localai/engine';
+import { AI_DEFAULTS } from '../localai/localai';
 import { aiOf, aiPhase, aiPrepare } from '../localai/status';
 import { fakeAi, flush } from '../localai/test-engine';
 import { translateData } from './data';
@@ -53,15 +54,13 @@ describe('翻訳: 計算と記録', () => {
 });
 
 describe('翻訳: 実行（要求実行・実行 ID・保存しない）', () => {
-  it('P2: 「翻訳」 does not translate — the band says 準備中, no sample translation is shown', async () => {
+  it('P2: no engine — 「翻訳」 ends at once (no waiting, no run in the reload list), says why, shows no sample translation', () => {
     const d = dash();
-    trRun(d, 'translate');
-    expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'run', wait: true, label: 'ローカルAI' });
-    expect(reloadStops(d)).toEqual(['ローカルAI']);
-    await new Promise(r => setTimeout(r, 5));
-    expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'na', out: '', wait: false });
-    expect(aiPhase(d)).toBe('na');
+    expect(trRun(d, 'translate')).toBe(0);
+    expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'noengine', out: '', wait: false });
     expect(reloadStops(d)).toEqual([]);
+    expect(toastTexts(d)).toContain(NO_ENGINE_TEXT);
+    expect(aiPhase(d)).toBe('idle');
   });
   it('runs only on an explicit Run (an empty input does nothing; opening and moving never run)', async () => {
     const { f, d } = await readyDash();
@@ -109,6 +108,8 @@ describe('翻訳: 実行（要求実行・実行 ID・保存しない）', () =>
     const d = dash();
     trRun(d, 'translate');
     expect(f.gens).toHaveLength(0);
+    expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'run', wait: true, label: 'ローカルAI' });
+    expect(reloadStops(d)).toEqual(['ローカルAI']);
     f.preps[0]?.on({ k: 'dl', got: 0.3, total: 1 });
     expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'run', wait: true });
     f.preps[0]?.end({ k: 'ready' });
@@ -125,7 +126,7 @@ describe('翻訳: 実行（要求実行・実行 ID・保存しない）', () =>
     await flush();
     trRun(d, 'translate');
     f.gens[0]?.on('Tomorrow');
-    vi.advanceTimersByTime(120_100);
+    vi.advanceTimersByTime(AI_DEFAULTS.genLimitMs + 100);
     expect(trRunOf(d, 'translate')).toMatchObject({ phase: 'limit', out: 'Tomorrow' });
     expect(f.gens[0]?.stopped).toBe(true);
   });

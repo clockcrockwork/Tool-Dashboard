@@ -10,7 +10,7 @@
  * - 入力中の文字（プロトタイプ `chatIn`）は保存しない一時状態。
  * - **Run は明示の操作だけ**（送信・Enter・例の依頼・もう一度答えさせる）。表示・配置・mount では答えさせない。
  * - 実行 ID・上限（`<配置ID>|limit`）・古い文を捨てるのは翻訳（`translate/status.ts`）と同じ。生成は同時に1つだけ（`localai/status.ts`）。
- * - P2 は実エンジンが無いので、送った発言は残り、応答は出ない（見本の応答を流さない）。
+ * - P2 の版には実行部分が無いので、送った発言は残り、応答は出ない（段階 `noengine`。待つ状態を経ず、見本の応答を流さない）。
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf, type RequestPhase } from '../../app/runtime/runtime';
@@ -19,8 +19,9 @@ import { asyncRecord } from '../shared/record';
 import { tempState } from '../shared/temp-state';
 import { sendFromWidget } from '../share/status';
 import { appendToMemo } from '../memo/append';
-import { AI_GEN_LIMIT_MS, AI_LABEL } from '../localai/localai';
-import { aiForget, aiGenerate, aiOf, aiPrepare, aiStopGen } from '../localai/status';
+import { AI_LABEL } from '../localai/localai';
+import { NO_ENGINE_TEXT } from '../localai/engine';
+import { aiAvailable, aiForget, aiGenLimitMs, aiGenerate, aiOf, aiPrepare, aiStopGen } from '../localai/status';
 import { CHAT_LOCKED, CHAT_MSG_LEN, addMsg, againFrom, chatRecord, readChat, restoreBefore, type ChatMsg, type ChatRec } from './chat';
 
 export const chatKey = (id: string): string => id + ':chat';
@@ -71,7 +72,7 @@ export const chatDraft = tempState<string>(() => '');
 
 // ---------------------------------------------------------------- 実行状態（保存しない）
 
-export type ChatPhase = 'idle' | RequestPhase | 'na';
+export type ChatPhase = 'idle' | RequestPhase | 'noengine';
 export type ChatRunState = Readonly<{
   phase: ChatPhase;
   run: number;
@@ -120,7 +121,7 @@ function start(d: Dashboard, id: string, rid: number): void {
     patch(d, id, rid, { live: t });
   });
   if (!job) { finish(d, id, rid, 'fail', ''); return; }
-  runtimeOf(d).sched.at(id + '|limit', d.now() + AI_GEN_LIMIT_MS, () => {
+  runtimeOf(d).sched.at(id + '|limit', d.now() + aiGenLimitMs(d, id), () => {
     const cur = chatRunOf(d, id);
     if (cur.run !== rid || cur.phase !== 'run') return;
     aiStopGen(d, id);
@@ -130,7 +131,6 @@ function start(d: Dashboard, id: string, rid: number): void {
     const cur = chatRunOf(d, id);
     if (cur.run !== rid || cur.phase !== 'run') return;
     if (o.k === 'done') finish(d, id, rid, 'done', o.x);
-    else if (o.k === 'unavailable') { finish(d, id, rid, 'na', ''); d.toast(o.x, 'info'); }
     else { finish(d, id, rid, 'fail', ''); d.toast('応答できませんでした', 'warn'); }
   }, () => {
     if (chatRunOf(d, id).run !== rid) return;
@@ -141,13 +141,19 @@ function start(d: Dashboard, id: string, rid: number): void {
 
 /**
  * 送る（プロトタイプ `chatAsk`）. 空・ほかの生成中は何もしない。発言を会話に足し、未準備なら準備を始めて「準備ができしだい答えます」を出し、
- * 使えるようになったら続けて答えさせる。Returns the run ID (0: not sent).
+ * 使えるようになったら続けて答えさせる。実行部分が無い版では発言だけ残す。Returns the run ID (0: no run).
  */
 export function chatAsk(d: Dashboard, id: string, q: string): number {
   const text = q.trim().slice(0, CHAT_MSG_LEN);
   if (!text || aiOf(d).gen) return 0;
   put(d, id, addMsg(msgsOf(d, id), 'u', text));
   chatDraft.set(d, id, '');
+  if (!aiAvailable()) {
+    // 実行部分が無い版: 発言は残し、応答は出さない（待つ状態を経ない）.
+    setRun(d, id, { ...IDLE, phase: 'noengine' });
+    d.toast(NO_ENGINE_TEXT, 'info');
+    return 0;
+  }
   const rid = setRun(d, id, { ...IDLE, phase: 'run', wait: true });
   setRun(d, id, { ...chatRunOf(d, id), run: rid });
   aiPrepare(d, {
@@ -156,7 +162,7 @@ export function chatAsk(d: Dashboard, id: string, q: string): number {
     drop: (why) => {
       const cur = chatRunOf(d, id);
       if (cur.run !== rid || cur.phase !== 'run') return;
-      finish(d, id, rid, why === 'na' ? 'na' : why === 'cancel' ? 'cancel' : 'fail', '');
+      finish(d, id, rid, why === 'noengine' ? 'noengine' : why === 'cancel' ? 'cancel' : 'fail', '');
     },
   });
   return rid;

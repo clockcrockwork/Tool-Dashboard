@@ -13,10 +13,15 @@
  * - `unload()`: メモリから外す（「停止してメモリを空ける」、しばらく使わないとき）。`remove(t)`: 保存したモデルを消す。
  * - 入力した内容は端末の外に送らない。生成途中の応答・会話保存オフの会話は保存しない（実装ガイド 6章。`chat/status.ts`）。
  *
- * P2 の既定は `PENDING_ENGINE`: **何もダウンロードせず、何も生成しない**。準備も生成も「この版では使えない」（`unavailable`）を返す
- * （ダウンロードや応答を模擬して、実際のダウンロード・AIの答えに見せない。開発フロー 4章「見本・模擬」、review #9）。
+ * - `available`: この版に実行部分（エンジン）が入っているか。**状態の軸が2つある**（利用者の指摘 2026-11-30）: 実行部分の軸（入っている／
+ *   この版には無い／この端末の GPU では動かせない）と、モデルの軸（未ダウンロード・ダウンロード中・読み込み中・停止中（保存済み）・使える・
+ *   失敗・空き容量不足）。実行部分が無いことは、押す前から（待つ状態を経ずに）分かる静的な事実として持つ。
+ *
+ * P2 の既定は `PENDING_ENGINE`（`available: false`）: **何もダウンロードせず、何も生成しない**。`status.ts` は `available` を見て準備も生成も
+ * 呼ばない（ダウンロードや応答を模擬して、実際のダウンロード・AIの答えに見せない。開発フロー 4章「見本・模擬」、review #9）。
  * プロトタイプはダウンロードと読み込みを時間で模擬し、決まった文を流す（実装ガイド 付録）。違いは docs/lgd/deferred.md「P2e」。
  */
+import { shallowRef } from 'vue';
 
 export type AiModel = '軽量' | '標準' | '高品質';
 /** 全体設定の「動かし方」. 自動は WebGPU があれば GPU、無ければ CPU. */
@@ -31,8 +36,6 @@ export type PrepareOutcome =
   | Readonly<{ k: 'fail'; x: string }>
   /** 空き容量が足りない（ダウンロードを始めない。実装ガイド「ローカルAI」）. */
   | Readonly<{ k: 'space'; x: string }>
-  /** この版には実エンジンが無い（P2）. */
-  | Readonly<{ k: 'unavailable'; x: string }>;
 
 export type ChatTurn = Readonly<{ r: 'u' | 'a'; t: string }>;
 export type GenRequest =
@@ -40,14 +43,15 @@ export type GenRequest =
   | Readonly<{ runId: number; task: 'chat'; turns: readonly ChatTurn[]; len: string }>;
 export type GenOutcome =
   | Readonly<{ k: 'done'; x: string }>
-  | Readonly<{ k: 'fail'; x: string }>
-  | Readonly<{ k: 'unavailable'; x: string }>;
+  | Readonly<{ k: 'fail'; x: string }>;
 
 export type AiJob<T> = Readonly<{ done: Promise<T>; stop: () => void }>;
 
 export type AiEngine = Readonly<{
   /** Shown nowhere; for tests and the report. */
   name: string;
+  /** この版に実行部分が入っているか（静的。P2 の `PENDING_ENGINE` は false、P4 の実エンジンは true）. */
+  available: boolean;
   stored: (t: AiTarget) => Promise<boolean>;
   prepare: (t: AiTarget, on: (e: PrepareEvent) => void) => AiJob<PrepareOutcome>;
   generate: (req: GenRequest, on: (text: string) => void) => AiJob<GenOutcome>;
@@ -55,37 +59,35 @@ export type AiEngine = Readonly<{
   remove: (t: AiTarget) => Promise<boolean>;
 }>;
 
-/** What the P2 engine says (帯・トースト). Never a download, never an answer. */
-export const PENDING_TEXT = 'ローカルAIは準備中です（モデルはダウンロードしていません）';
+/** 翻訳・送信などを押したときの知らせ（実行部分が無い版）. Never a download, never an answer. */
+export const NO_ENGINE_TEXT = 'この版にはローカルAIの実行部分が入っていないため使えません（モデルはダウンロードしていません）';
 
-/** Resolves on the next task so a request passes through its waiting state like a real one. */
-function later<T>(v: T): AiJob<T> {
-  let stopped = false;
-  const done = new Promise<T>((ok) => {
-    setTimeout(() => { if (!stopped) ok(v); }, 0);
-  });
-  return { done, stop: () => { stopped = true; } };
+/** Never called by `status.ts` (it checks `available`); answers a failure if called anyway. */
+function refused<T>(v: T): AiJob<T> {
+  return { done: Promise.resolve(v), stop: () => {} };
 }
 
-/** P2: no engine (P4). Downloads nothing, generates nothing, keeps nothing. */
+/** P2: no engine in this build (P4). Downloads nothing, generates nothing, keeps nothing. */
 export const PENDING_ENGINE: AiEngine = {
   name: 'pending',
+  available: false,
   stored: () => Promise.resolve(false),
-  prepare: () => later<PrepareOutcome>({ k: 'unavailable', x: PENDING_TEXT }),
-  generate: () => later<GenOutcome>({ k: 'unavailable', x: PENDING_TEXT }),
+  prepare: () => refused<PrepareOutcome>({ k: 'fail', x: NO_ENGINE_TEXT }),
+  generate: () => refused<GenOutcome>({ k: 'fail', x: NO_ENGINE_TEXT }),
   unload: () => {},
   remove: () => Promise.resolve(false),
 };
 
-let engine: AiEngine = PENDING_ENGINE;
+/** Reactive, so a view follows an engine set later (tests, and the real engine in P4). */
+const current = shallowRef<AiEngine>(PENDING_ENGINE);
 
 export function aiEngine(): AiEngine {
-  return engine;
+  return current.value;
 }
 /** Tests and stories (and the real engine in P4). */
 export function setAiEngine(e: AiEngine): void {
-  engine = e;
+  current.value = e;
 }
 export function resetAiEngine(): void {
-  engine = PENDING_ENGINE;
+  current.value = PENDING_ENGINE;
 }

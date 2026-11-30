@@ -4,8 +4,8 @@ import { REGISTRY } from '../src/app/registry/registry';
 /**
  * P2e ローカルAI（翻訳・AIチャット）の操作（機能・データのゲート）.
  *
- * - P2 の既定のエンジンは**何もダウンロード・生成しない**: 「準備する」「翻訳」「送信」で帯は「ローカルAIは準備中です」になり、訳文・応答は
- *   出ない（見本の訳文・応答を流さない）。ページの外への通信も起きない。
+ * - この版（P2）には実行部分（エンジン）が無い: 帯は最初から「この版ではローカルAIを使えません」（「準備する」は出ない）。「翻訳」「送信」は
+ *   待つ状態を経ずに理由を知らせ、訳文・応答は出ない（見本の訳文・応答を流さない）。何もダウンロードせず、ページの外への通信も起きない。
  * - 実行の寿命（`run: 'request'`）: 明示の操作でだけ動く（置く・開く・前面表示・画面の移動で準備も生成もしない）。止めたあとに届いた文は
  *   捨てる（実行 ID）。生成は同時に1つだけ。ここだけは開発用のサーバーのモジュールからテスト用のエンジンに差し替えて確かめる
  *   （`/src/widgets/localai/engine.ts` の `setAiEngine`。何もダウンロード・生成せず、テストが文を渡す）。
@@ -77,6 +77,7 @@ async function testEngine(page: Page): Promise<void> {
     (window as Win).__ai = ai;
     m.setAiEngine({
       name: 'e2e',
+      available: true,
       stored: () => Promise.resolve(false),
       prepare: () => {
         ai.preps++;
@@ -97,24 +98,25 @@ const aiCount = (page: Page): Promise<{ preps: number; gens: number }> => page.e
 const stream = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.on(t as string); }, [i, text] as const);
 const finish = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.end({ k: 'done', x: t }); }, [i, text] as const);
 
-test.describe('P2: 実エンジンが無い（何もダウンロード・生成しない）', () => {
-  test('「準備する」は帯を「ローカルAIは準備中です」にし、ダウンロードの帯にならない。翻訳も応答も出ない。外への通信は無い', async ({ page }) => {
+test.describe('P2: この版には実行部分が無い（何もダウンロード・生成しない）', () => {
+  test('帯は最初から「この版ではローカルAIを使えません」（準備するは出ない）。翻訳・送信は理由を知らせるだけで、訳文も応答も出ない。外への通信は無い', async ({ page }) => {
     const outside: string[] = [];
     page.on('request', (r) => { const u = new URL(r.url()); if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') outside.push(r.url()); });
     await open(page);
     await toWidget(page, 'translate');
     const t = w(page, 'translate');
     await expect(band(page, 'translate')).toHaveClass(/\bshow\b/);
-    await expect(band(page, 'translate').locator('.tx')).toHaveText('端末内で動くAIです。初回のみ約1.0GB');
-    await t.getByRole('button', { name: '翻訳', exact: true }).click();
-    await expect(band(page, 'translate').locator('.tx')).toHaveText('ローカルAIは準備中です');
-    await expect(toast(page, 'ローカルAIは準備中です（モデルはダウンロードしていません）')).toBeVisible();
-    await expect(band(page, 'translate').locator('.aip')).toHaveCount(0);
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
     await expect(band(page, 'translate').locator('button')).toHaveCount(0);
+    await t.getByRole('button', { name: '翻訳', exact: true }).click();
+    await expect(toast(page, 'この版にはローカルAIの実行部分が入っていないため使えません（モデルはダウンロードしていません）')).toBeVisible();
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
+    await expect(band(page, 'translate').locator('.aip, .sp')).toHaveCount(0);
     await expect(t.locator('.trout')).toHaveText('ここに訳文が出ます');
+    await expect(t.getByRole('button', { name: '翻訳', exact: true })).toBeVisible();
     // The state is shared: the chat says the same.
     await toWidget(page, 'chat');
-    await expect(band(page, 'chat').locator('.tx')).toHaveText('ローカルAIは準備中です');
+    await expect(band(page, 'chat').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
     const c = w(page, 'chat');
     await c.getByRole('textbox', { name: 'AIへのメッセージ' }).fill('こんにちは');
     await page.keyboard.press('Enter');
@@ -122,12 +124,16 @@ test.describe('P2: 実エンジンが無い（何もダウンロード・生成�
     await expect(c.locator('.ma')).toHaveCount(0);
     // (On a phone touching the field opened it in front: Esc closes it.)
     await page.keyboard.press('Escape');
-    // The global settings say 準備中 too.
+    // The global settings: 「この版では使えません」, prepare disabled, model and way of running still chosen and saved.
     await page.locator('.nav button[aria-label="全体の設定"]').click();
     const sh = page.locator('.sheet.open[aria-label="全体の設定"]');
     await sh.locator('button.dsc', { hasText: 'ローカルAI' }).click();
-    await expect(sh.getByText(/^準備中・標準・/)).toBeVisible();
+    await expect(sh.getByText(/^この版では使えません・標準・/)).toBeVisible();
+    await expect(sh.getByRole('button', { name: '準備する（約1.0GB）' })).toBeDisabled();
     await expect(sh.getByRole('button', { name: 'モデルを削除' })).toBeDisabled();
+    await sh.locator('[aria-label="モデル"] button', { hasText: '軽量' }).click();
+    await expect(sh.getByText(/^この版では使えません・軽量・/)).toBeVisible();
+    await expect.poll(() => localText(page)).toContain('"aiModel":"軽量"');
     expect(outside).toEqual([]);
   });
 });

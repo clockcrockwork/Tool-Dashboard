@@ -19,7 +19,7 @@ import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { shareTestDeliver } from '../../../widgets/share/status';
 import { openSel } from './selectMenu';
-import { aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
+import { aiAvailable, aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
 import { aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine } from '../../../widgets/localai/localai';
 
 defineProps<{ dock: string }>();
@@ -36,18 +36,20 @@ const homeLabel = computed(() => (d.g.groups[homeBoardIndex(d)]?.n ?? selectLabe
 function setTheme(v: 'auto' | 'light' | 'dark'): void { d.setG('theme', v === 'auto' ? null : v); }
 
 // ローカルAI（仕様書 8章）: 状態はウィジェットと共有（`widgets/localai/status.ts`）。区分と動かし方は全体設定に保存する.
-// 実エンジンは P4。P2 は何もダウンロードしない（「準備する」は「ローカルAIは準備中です」）.
+// 実行部分（エンジン）は P4。P2 の版には入っていないので、状態は「この版では使えません」、準備のボタンは押せない（区分と動かし方は選べて保存する）.
 const MODELS = [['軽量', '軽量'], ['標準', '標準'], ['高品質', '高品質']] as const;
 const ENGINES = [['自動', '自動'], ['GPU', 'GPU'], ['CPU', 'CPU']] as const;
 const ai = computed(() => {
   const t = targetOf(d);
   const have = aiHave(d);
   const st = aiPhase(d);
+  const engine = aiAvailable();
   return {
-    status: aiStatusLine(st, have, t.model, t.backend),
+    status: aiStatusLine(engine, st, have, t.model, t.backend),
     modelNote: aiModelNote(t.model, have),
     engineNote: aiEngineNote(d.g.gs.aiEngine, hasGpu(d), isolated()),
     main: aiMainLabel(st, have, t.model),
+    noMain: !engine,
     noDel: !aiCanDelete(d),
   };
 });
@@ -123,7 +125,7 @@ function notYet(): void { d.toast('この表示テストは未実装です', 'in
       <FieldRow label="動かし方"><SegChoice :options="ENGINES" :model-value="d.g.gs.aiEngine" label="動かし方" @update:model-value="v => aiSetEngine(d, v)" /></FieldRow>
       <p class="cap" style="margin: 0 0 8px">{{ ai.engineNote }}</p>
       <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
-        <button class="chip" @click="aiMain(d)">{{ ai.main }}</button>
+        <button class="chip" :disabled="ai.noMain" @click="aiMain(d)">{{ ai.main }}</button>
         <button class="chip" :disabled="ai.noDel" @click="aiDeleteAsk(d)">モデルを削除</button>
       </div>
       <p class="cap" style="margin: 8px 0 0">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけモデルをダウンロードします。</p>

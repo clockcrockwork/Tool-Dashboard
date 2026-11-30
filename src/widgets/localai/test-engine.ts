@@ -10,7 +10,7 @@ export type FakeAi = AiEngine & { preps: FakePrep[]; gens: FakeGen[]; stores: Se
 
 export function fakeAi(): FakeAi {
   const f: FakeAi = {
-    name: 'fake', preps: [], gens: [], stores: new Set(), unloads: 0, removes: [],
+    name: 'fake', available: true, preps: [], gens: [], stores: new Set(), unloads: 0, removes: [],
     stored: t => Promise.resolve(f.stores.has(t.model + '/' + t.backend)),
     prepare: (t, on) => {
       let end: (o: PrepareOutcome) => void = () => {};

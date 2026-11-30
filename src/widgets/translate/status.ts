@@ -6,8 +6,9 @@
  * - **Run は明示の操作だけ**（「翻訳」・Ctrl/⌘+Enter）。入力のたびに自動では訳さない（仕様書 8章）。表示・配置・mount で動かさない。
  * - 実行 ID: Run のたびに `runtimeOf(d).set` で新しい ID を取り、状態の `run` に持つ。止める・やり直しのあとに届いた文・結果は捨てる。
  * - 未準備なら操作を覚えて準備を始め（`localai/status.ts` の `aiPrepare`）、使えるようになったら続けて訳す。準備できなければ何も訳さない。
- * - 上限は Dashboard の `Scheduler` の期限（`<配置ID>|limit`、`AI_GEN_LIMIT_MS`）。過ぎたら止め、それまでの訳文を残す。
- * - P2 は実エンジンが無い（`localai/engine.ts`）ので、準備は「ローカルAIは準備中です」になり、訳文は出ない（見本の訳文を流さない）。
+ * - 上限は Dashboard の `Scheduler` の期限（`<配置ID>|limit`、`aiGenLimitMs`）。過ぎたら止め、それまでの訳文を残す。
+ * - P2 の版には実行部分が無い（`localai/engine.ts`）ので、「翻訳」は待つ状態を経ずに段階 `noengine` になり、「この版にはローカルAIの
+ *   実行部分が入っていないため使えません…」と知らせる。訳文は出ない（見本の訳文を流さない）。
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf, type RequestPhase } from '../../app/runtime/runtime';
@@ -16,16 +17,17 @@ import { tempState } from '../shared/temp-state';
 import { clipDevice } from '../clip/device';
 import { sendFromWidget } from '../share/status';
 import { appendToMemo } from '../memo/append';
-import { AI_GEN_LIMIT_MS, AI_LABEL } from '../localai/localai';
-import { aiForget, aiGenerate, aiOf, aiPrepare, aiStopGen } from '../localai/status';
+import { AI_LABEL } from '../localai/localai';
+import { aiAvailable, aiForget, aiGenLimitMs, aiGenerate, aiOf, aiPrepare, aiStopGen } from '../localai/status';
+import { NO_ENGINE_TEXT } from '../localai/engine';
 import type { TranslateData } from './data';
 import { TR_IN_MAX, TR_SAMPLE_IN, swap, trSource } from './translate';
 
 /** 入力した文章（保存しない）. */
 export const trInput = tempState<string>(() => TR_SAMPLE_IN);
 
-/** 段階: 待機・`RequestPhase`（`fail` 生成の失敗・準備の失敗、`cancel` 止めた、`limit` 上限）・この版では使えない（P2）. */
-export type TrPhase = 'idle' | RequestPhase | 'na';
+/** 段階: 待機・`RequestPhase`（`fail` 生成の失敗・準備の失敗、`cancel` 止めた、`limit` 上限）・この版に実行部分が無い（P2）. */
+export type TrPhase = 'idle' | RequestPhase | 'noengine';
 export type TrRunState = Readonly<{
   phase: TrPhase;
   /** Run ID of this run (0: none). */
@@ -73,7 +75,7 @@ function start(d: Dashboard, id: string, rid: number, text: string): void {
   });
   if (!job) { end(d, id, rid, { phase: 'fail' }); return; }
   const t0 = d.now();
-  runtimeOf(d).sched.at(id + '|limit', t0 + AI_GEN_LIMIT_MS, () => {
+  runtimeOf(d).sched.at(id + '|limit', t0 + aiGenLimitMs(d, id), () => {
     const cur = trRunOf(d, id);
     if (cur.run !== rid || cur.phase !== 'run') return;
     aiStopGen(d, id);
@@ -83,7 +85,6 @@ function start(d: Dashboard, id: string, rid: number, text: string): void {
     const cur = trRunOf(d, id);
     if (cur.run !== rid || cur.phase !== 'run') return;
     if (o.k === 'done') end(d, id, rid, { phase: 'done', out: o.x });
-    else if (o.k === 'unavailable') { end(d, id, rid, { phase: 'na' }); d.toast(o.x, 'info'); }
     else { end(d, id, rid, { phase: 'fail' }); d.toast('翻訳できませんでした', 'warn'); }
   }, () => {
     if (trRunOf(d, id).run !== rid) return;
@@ -100,6 +101,11 @@ export function trRun(d: Dashboard, id: string): number {
   const text = trSource(trInput.get(d, id));
   const ai = aiOf(d);
   if (!text || ai.gen) return 0;
+  if (!aiAvailable()) {
+    setRun(d, id, { ...trRunOf(d, id), phase: 'noengine', wait: false, run: 0 });
+    d.toast(NO_ENGINE_TEXT, 'info');
+    return 0;
+  }
   const rid = setRun(d, id, { ...IDLE, phase: 'run', wait: true, out: '' });
   setRun(d, id, { ...trRunOf(d, id), run: rid });
   aiPrepare(d, {
@@ -108,7 +114,7 @@ export function trRun(d: Dashboard, id: string): number {
     drop: (why) => {
       const cur = trRunOf(d, id);
       if (cur.run !== rid || cur.phase !== 'run') return;
-      end(d, id, rid, { phase: why === 'na' ? 'na' : why === 'cancel' ? 'cancel' : 'fail' });
+      end(d, id, rid, { phase: why === 'noengine' ? 'noengine' : why === 'cancel' ? 'cancel' : 'fail' });
     },
   });
   return rid;

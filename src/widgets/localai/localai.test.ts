@@ -4,11 +4,11 @@ import { Dashboard } from '../../app/store/store';
 import { memoryStore } from '../../app/store/persist';
 import { toastTexts } from '../../app/runtime/test-fixtures';
 import { WIDGET_DATA } from '../index';
-import { PENDING_ENGINE, PENDING_TEXT, resetAiEngine } from './engine';
-import { aiBand, aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine, backendOf } from './localai';
+import { NO_ENGINE_TEXT, PENDING_ENGINE, resetAiEngine } from './engine';
+import { AI_DEFAULTS, aiBand, aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine, backendOf } from './localai';
 import {
-  aiCancel, aiCanDelete, aiDeleteAsk, aiGenerate, aiMain, aiOf, aiPhase, aiPrepare, aiRefresh, aiSetEngine, aiSetModel, aiSim, aiStopGen, bandAct, bandOf,
-  targetOf, type AiWaiter,
+  aiAvailable, aiCancel, aiCanDelete, aiDeleteAsk, aiGenLimitMs, aiGenerate, aiMain, aiOf, aiPhase, aiPrepare, aiRefresh, aiSetEngine, aiSetModel, aiSim, aiStopGen, bandAct, bandOf,
+  showAi, targetOf, type AiWaiter,
 } from './status';
 import { fakeAi, flush } from './test-engine';
 
@@ -19,7 +19,7 @@ const waiter = (id: string, log: string[]): AiWaiter => ({ id, go: () => { log.p
 afterEach(() => { resetAiEngine(); });
 
 describe('ローカルAI: 帯と全体設定の文（プロトタイプの計算）', () => {
-  const base = { pct: 0, got: 0, total: 0, model: '標準' as const, have: false, usable: true };
+  const base = { engine: true, pct: 0, got: 0, total: 0, model: '標準' as const, have: false, usable: true };
   it('未準備・停止中・ダウンロード中・読み込み中・使える・失敗', () => {
     expect(aiBand({ ...base, st: 'idle' })).toMatchObject({ cls: 'show', text: '端末内で動くAIです。初回のみ約1.0GB', btn: '準備する', btnCls: 'pri', act: 'prepare' });
     expect(aiBand({ ...base, st: 'idle', have: true })).toMatchObject({ text: 'AIは停止中です', btn: '読み込む' });
@@ -29,8 +29,11 @@ describe('ローカルAI: 帯と全体設定の文（プロトタイプの計算
     expect(aiBand({ ...base, st: 'err' })).toMatchObject({ text: '読み込めませんでした。メモリ不足の可能性があります', btn: 'もう一度', act: 'retry' });
     expect(aiBand({ ...base, st: 'space', note: '空き容量が足りません（あと0.6GB必要）' })).toMatchObject({ text: '空き容量が足りません（あと0.6GB必要）', act: 'retry' });
   });
-  it('この版では使えない（P2）は準備中と言うだけ（ダウンロードの帯・ボタンを出さない）', () => {
-    expect(aiBand({ ...base, st: 'na' })).toEqual({ cls: 'show', spin: false, bar: false, pct: '0', text: 'ローカルAIは準備中です', btn: '', btnCls: '', act: null });
+  it('実行部分の軸: この版に実行部分が無ければ、モデルの状態や GPU に関わらず最初から「この版ではローカルAIを使えません」（ボタンなし）', () => {
+    const none = { cls: 'show', spin: false, bar: false, pct: '0', text: 'この版ではローカルAIを使えません', btn: '', btnCls: '', act: null };
+    expect(aiBand({ ...base, engine: false, st: 'idle' })).toEqual(none);
+    expect(aiBand({ ...base, engine: false, st: 'idle', usable: false })).toEqual(none);
+    expect(aiBand({ ...base, engine: false, st: 'idle', have: true })).toEqual(none);
   });
   it('GPU を選んで使えない端末では黙って切り替えず「CPUに切替」', () => {
     expect(backendOf('自動', true)).toEqual({ backend: 'GPU', usable: true });
@@ -39,9 +42,9 @@ describe('ローカルAI: 帯と全体設定の文（プロトタイプの計算
     expect(aiBand({ ...base, st: 'idle', usable: false })).toMatchObject({ text: 'この端末ではGPUで動かせません', btn: 'CPUに切替', act: 'cpu' });
   });
   it('全体設定の状態・区分・動かし方・ボタンの文', () => {
-    expect(aiStatusLine('idle', false, '標準', 'GPU')).toBe('未準備・標準・GPU（WebLLM）');
-    expect(aiStatusLine('idle', true, '軽量', 'CPU')).toBe('停止中・軽量・CPU（wllama）');
-    expect(aiStatusLine('na', false, '標準', 'CPU')).toBe('準備中・標準・CPU（wllama）');
+    expect(aiStatusLine(true, 'idle', false, '標準', 'GPU')).toBe('未準備・標準・GPU（WebLLM）');
+    expect(aiStatusLine(true, 'idle', true, '軽量', 'CPU')).toBe('停止中・軽量・CPU（wllama）');
+    expect(aiStatusLine(false, 'idle', false, '標準', 'CPU')).toBe('この版では使えません・標準・CPU（wllama）');
     expect(aiModelNote('高品質', true)).toBe('約2.2GB。答えは丁寧になりますが、性能の高い端末が必要です。保存済み。');
     expect(aiEngineNote('自動', false, false)).toBe('CPUで動かします（wllama）。この端末ではGPUが使えないためです。単一スレッドで動くため遅くなります。');
     expect(aiEngineNote('GPU', false, true)).toBe('この端末ではGPUを使えません');
@@ -52,20 +55,31 @@ describe('ローカルAI: 帯と全体設定の文（プロトタイプの計算
 });
 
 describe('ローカルAI: 共有の状態（明示の操作だけで準備する・同時に1つだけ生成する）', () => {
-  it('P2 のエンジンは何もダウンロード・生成しない: 「準備する」は帯を「準備中」にし、覚えた操作を返す', async () => {
+  it('P2: no engine in this build — known from the start (no button, no waiting state); a remembered operation ends at once', async () => {
     const d = dash();
-    expect(PENDING_ENGINE.name).toBe('pending');
+    expect(PENDING_ENGINE).toMatchObject({ name: 'pending', available: false });
+    expect(aiAvailable()).toBe(false);
+    expect(bandOf(d)).toMatchObject({ cls: 'show', text: 'この版ではローカルAIを使えません', act: null });
     const log: string[] = [];
     aiPrepare(d, waiter('translate', log));
-    // No download or loading state is pretended meanwhile.
+    expect(log).toEqual(['translate:noengine']);
     expect(aiPhase(d)).toBe('idle');
-    await new Promise(r => setTimeout(r, 5));
-    expect(aiPhase(d)).toBe('na');
     expect(aiOf(d).pct).toBe(0);
-    expect(bandOf(d).text).toBe('ローカルAIは準備中です');
-    expect(log).toEqual(['translate:na']);
-    expect(toastTexts(d)).toContain(PENDING_TEXT);
+    expect(toastTexts(d)).toContain(NO_ENGINE_TEXT);
+    expect(NO_ENGINE_TEXT).toBe('この版にはローカルAIの実行部分が入っていないため使えません（モデルはダウンロードしていません）');
+    aiMain(d);
+    expect(aiPhase(d)).toBe('idle');
     await aiRefresh(d);
+    expect(aiCanDelete(d)).toBe(false);
+  });
+  it('the generation limit is one named default read through one accessor', () => {
+    expect(AI_DEFAULTS.genLimitMs).toBe(2 * 60 * 1000);
+    expect(aiGenLimitMs(dash(), 'translate')).toBe(AI_DEFAULTS.genLimitMs);
+  });
+  it('stories and the gallery can draw the model axis as a sample without an engine; the actions still follow the engine', () => {
+    const d = dash();
+    showAi(d, { st: 'dl', pct: 0.45, sample: true });
+    expect(bandOf(d).text).toBe('モデルを保存中 45%（0.5 / 1.0GB）');
     expect(aiCanDelete(d)).toBe(false);
   });
   it('nothing starts by itself: creating the Dashboard and reading the stored state never prepares', async () => {

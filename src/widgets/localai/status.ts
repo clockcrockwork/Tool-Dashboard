@@ -10,12 +10,14 @@
  *   準備できなかったとき（失敗・中止・この版では使えない）は覚えた操作を `drop` で返す。
  * - **生成は同時に1つだけ**（`gen` に生成している配置 ID）。生成を待つ操作は並んで待つ。
  * - 生成の実行 ID・上限・古い結果を捨てるのは各ウィジェット（`translate/status.ts`・`chat/status.ts`。登録の `run: 'request'`）。
- * - P2 の既定のエンジン（`PENDING_ENGINE`）は何もダウンロードせず何も生成しない。準備は `na`（「ローカルAIは準備中です」）になる。
+ * - 状態は2つの軸（利用者の指摘 2026-11-30）: 実行部分（`aiAvailable`: この版に入っているか、GPU を使えるか）とモデル（`aiPhase`）。
+ *   P2 の既定のエンジン（`PENDING_ENGINE`）は `available: false`: 帯は最初から「この版ではローカルAIを使えません」。準備・生成は呼ばず、
+ *   押された操作は「この版にはローカルAIの実行部分が入っていないため使えません…」と知らせて終わる（待つ状態を経ない）。
  */
 import { reactive } from 'vue';
 import type { Dashboard } from '../../app/store/store';
-import { aiEngine, type AiBackend, type AiChoice, type AiJob, type AiModel, type AiTarget, type GenOutcome, type GenRequest } from './engine';
-import { AI_GB, aiBand, aiDeleteText, backendOf, type AiSt, type Band } from './localai';
+import { NO_ENGINE_TEXT, aiEngine, type AiBackend, type AiChoice, type AiJob, type AiModel, type AiTarget, type GenOutcome, type GenRequest } from './engine';
+import { AI_DEFAULTS, AI_GB, aiBand, aiDeleteText, backendOf, type AiSt, type Band } from './localai';
 
 export type AiShared = {
   st: AiSt;
@@ -29,11 +31,15 @@ export type AiShared = {
   have: Record<string, boolean>;
   /** Placement generating now (one at a time). */
   gen: string | null;
-  /** 失敗・空き容量・この版では使えない理由. */
+  /** 失敗・空き容量の理由. */
   note: string;
   /** 表示テスト（開発用のビルドだけ）: GPU なし・読み込みの失敗. */
   noGpu: boolean;
   simErr: boolean;
+  /**
+   * 見本（ストーリーとギャラリーだけ。`showAi`）: 実行部分があるものとして帯を描く。描くだけで、操作は実行部分の有無（`aiAvailable`）に従う.
+   */
+  sample: boolean;
 };
 
 /** An operation remembered while the model is prepared (仕様書 8章). */
@@ -41,7 +47,7 @@ export type AiWaiter = Readonly<{
   /** Placement ID (one waiter per placement; a new one replaces it). */
   id: string;
   go: () => void;
-  drop: (why: 'fail' | 'na' | 'cancel' | 'gpu') => void;
+  drop: (why: 'fail' | 'noengine' | 'cancel' | 'gpu') => void;
 }>;
 
 type Hidden = {
@@ -57,7 +63,7 @@ const hidden = new WeakMap<Dashboard, Hidden>();
 export function aiOf(d: Dashboard): AiShared {
   let s = states.get(d);
   if (!s) {
-    s = reactive<AiShared>({ st: 'idle', pct: 0, got: 0, total: 0, for: '', have: {}, gen: null, note: '', noGpu: false, simErr: false });
+    s = reactive<AiShared>({ st: 'idle', pct: 0, got: 0, total: 0, for: '', have: {}, gen: null, note: '', noGpu: false, simErr: false, sample: false });
     states.set(d, s);
   }
   return s;
@@ -77,6 +83,19 @@ export function hasGpu(d: Dashboard): boolean {
   return typeof navigator !== 'undefined' && !!(navigator as Navigator & { gpu?: unknown }).gpu;
 }
 export const isolated = (): boolean => typeof window !== 'undefined' && !!window.crossOriginIsolated;
+
+/** 実行部分の軸: この版に実行部分が入っているか（静的。押す前から分かる）. */
+export const aiAvailable = (): boolean => aiEngine().available;
+/** 帯に描く実行部分の有無（見本ではあるものとして描く）. */
+const shownEngine = (d: Dashboard): boolean => aiAvailable() || aiOf(d).sample;
+
+/** 生成の上限（ミリ秒）. 今は既定値（`AI_DEFAULTS`）. 利用者の設定にするときは、ここでその配置の設定（`d.cfgOf(id, …)`）を読む. */
+export function aiGenLimitMs(d: Dashboard, id: string): number {
+  // A future setting of the placement would be read here, e.g. `d.cfgOf(id, 'limit')`; today the default for every placement.
+  void d;
+  void id;
+  return AI_DEFAULTS.genLimitMs;
+}
 
 export const aiModelOf = (d: Dashboard): AiModel => d.g.gs.aiModel;
 export const aiChoiceOf = (d: Dashboard): AiChoice => d.g.gs.aiEngine;
@@ -102,11 +121,12 @@ export const aiBusy = (d: Dashboard): boolean => aiOf(d).gen !== null;
 export function bandOf(d: Dashboard): Band {
   const s = aiOf(d);
   const t = targetOf(d);
-  return aiBand({ st: aiPhase(d), pct: s.pct, got: s.got, total: s.total, model: t.model, have: aiHave(d), usable: t.usable, note: s.note });
+  return aiBand({ engine: shownEngine(d), st: aiPhase(d), pct: s.pct, got: s.got, total: s.total, model: t.model, have: aiHave(d), usable: t.usable, note: s.note });
 }
 
-/** Reads whether the chosen model is stored here (no download). */
+/** Reads whether the chosen model is stored here (no download). Nothing to read without an engine. */
 export function aiRefresh(d: Dashboard): Promise<void> {
+  if (!aiAvailable()) return Promise.resolve();
   const t = engineTarget(d);
   const k = keyOf(t);
   return aiEngine().stored(t).then((v) => { aiOf(d).have[k] = v; }, () => { /* unknown: keep */ });
@@ -146,6 +166,13 @@ export const aiWaiting = (d: Dashboard, id: string): boolean => hid(d).queue.som
 export function aiPrepare(d: Dashboard, waiter?: AiWaiter): void {
   const s = aiOf(d);
   const h = hid(d);
+  if (!aiAvailable()) {
+    // 実行部分が無い版: 準備も生成も呼ばず、待つ状態を経ずに知らせて終わる.
+    d.toast(NO_ENGINE_TEXT, 'info');
+    dropAll(d, 'noengine');
+    waiter?.drop('noengine');
+    return;
+  }
   if (waiter) h.queue = [...h.queue.filter(w => w.id !== waiter.id), waiter];
   const st = aiPhase(d);
   if (st === 'ready') { pump(d); return; }
@@ -175,12 +202,6 @@ export function aiPrepare(d: Dashboard, waiter?: AiWaiter): void {
       Object.assign(s, { st: 'ready', pct: 1 });
       s.have[k] = true;
       pump(d);
-      return;
-    }
-    if (o.k === 'unavailable') {
-      Object.assign(s, { st: 'na', note: o.x });
-      d.toast(o.x, 'info');
-      dropAll(d, 'na');
       return;
     }
     Object.assign(s, { st: o.k === 'space' ? 'space' : 'err', note: o.x });
@@ -221,7 +242,7 @@ export function bandAct(d: Dashboard): void {
  */
 export function aiGenerate(d: Dashboard, id: string, req: GenRequest, on: (text: string) => void): AiJob<GenOutcome> | null {
   const s = aiOf(d);
-  if (!aiReady(d) || (s.gen && s.gen !== id)) return null;
+  if (!aiAvailable() || !aiReady(d) || (s.gen && s.gen !== id)) return null;
   const h = hid(d);
   s.gen = id;
   const job = aiEngine().generate(req, on);
@@ -276,6 +297,7 @@ export function aiSetEngine(d: Dashboard, e: AiChoice): void {
 
 /** 全体設定の左のボタン（プロトタイプ `aiMain`）. */
 export function aiMain(d: Dashboard): void {
+  if (!aiAvailable()) return;
   const st = aiPhase(d);
   if (st === 'ready') {
     stopAnyGen(d);
@@ -284,12 +306,12 @@ export function aiMain(d: Dashboard): void {
     d.toast('AIを停止しました', 'info');
   } else if (st === 'dl') aiCancel(d);
   else if (st !== 'load') {
-    if (st === 'err' || st === 'space' || st === 'na') aiOf(d).st = 'idle';
+    if (st === 'err' || st === 'space') aiOf(d).st = 'idle';
     aiPrepare(d);
   }
 }
 
-export const aiCanDelete = (d: Dashboard): boolean => aiHave(d) && !['dl', 'load'].includes(aiPhase(d));
+export const aiCanDelete = (d: Dashboard): boolean => aiAvailable() && aiHave(d) && !['dl', 'load'].includes(aiPhase(d));
 
 /** 「モデルを削除」（確認ダイアログあり）. */
 export function aiDeleteAsk(d: Dashboard): void {
@@ -320,8 +342,11 @@ export function aiSim(d: Dashboard, k: 'noGpu' | 'simErr'): void {
   s[k] = !s[k];
 }
 
-/** Stories and the gallery: show a state as is (nothing is downloaded or loaded). `have`: the model counts as stored. */
-export function showAi(d: Dashboard, o: Partial<Pick<AiShared, 'st' | 'pct' | 'got' | 'total' | 'note' | 'noGpu'>> & { have?: boolean }): void {
+/**
+ * Stories and the gallery: show a state as is (nothing is downloaded or loaded). `have`: the model counts as stored. `sample`: the band
+ * is drawn as if an engine were in this build (the model axis); the actions still follow the real engine.
+ */
+export function showAi(d: Dashboard, o: Partial<Pick<AiShared, 'st' | 'pct' | 'got' | 'total' | 'note' | 'noGpu' | 'sample'>> & { have?: boolean }): void {
   const s = aiOf(d);
   const { have, ...rest } = o;
   Object.assign(s, rest);

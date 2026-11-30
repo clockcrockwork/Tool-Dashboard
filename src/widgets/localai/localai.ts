@@ -2,13 +2,17 @@
  * ローカルAIの帯と全体設定の文（仕様書 8章「状態」「モデルの区分」「動かし方の選択」）. プロトタイプ `aiView`・`aiStatusLine`・
  * `aiModelNote`・`aiEngineNote`・`aiMainLabel` の計算（Main.dc.html `renderVals()`）を移したもの。純粋な計算だけ。
  *
- * 状態 `na`（この版では使えない）は本実装だけ: P2 には実エンジンが無い（`engine.ts` の `PENDING_ENGINE`）ので、「準備する」を押しても
- * ダウンロードの帯・読み込みの帯に進まず、「ローカルAIは準備中です」と言う（docs/lgd/deferred.md「P2e」）。
+ * 状態は2つの軸（利用者の指摘 2026-11-30）:
+ * - 実行部分の軸 `engine`: 入っている／この版には無い（P2。P4 で入る）／GPU を選んだがこの端末では動かせない（`usable: false`、「CPUに切替」）。
+ * - モデルの軸 `AiSt`: 未ダウンロード（`idle`・保存なし）・ダウンロード中・読み込み中・停止中（`idle`・保存済み）・使える・読み込み失敗・空き容量不足。
+ * 実行部分が無い版では、帯は最初から「この版ではローカルAIを使えません」（ボタンなし）。プロトタイプの「端末内で動くAIです。初回のみ約1.0GB
+ * ［準備する］」は、起こりえないダウンロードを勧めることになるので出さない（docs/lgd/deferred.md「P2e」）。モデルの軸の文はプロトタイプのまま
+ * （実エンジンが入る P4 でそのまま使う）。
  */
 import type { AiBackend, AiChoice, AiModel } from './engine';
 
-/** 未準備・停止中（idle）、ダウンロード中、読み込み中、使える、失敗、空き容量が足りない、この版では使えない（P2）. */
-export type AiSt = 'idle' | 'dl' | 'load' | 'ready' | 'err' | 'space' | 'na';
+/** モデルの軸: 未ダウンロード・停止中（idle。保存済みかは `have`）、ダウンロード中、読み込み中、使える、読み込み失敗、空き容量が足りない. */
+export type AiSt = 'idle' | 'dl' | 'load' | 'ready' | 'err' | 'space';
 
 export const AI_MODELS: readonly AiModel[] = ['軽量', '標準', '高品質'];
 export const AI_CHOICES: readonly AiChoice[] = ['自動', 'GPU', 'CPU'];
@@ -34,15 +38,22 @@ export type BandAct = 'cancel' | 'retry' | 'cpu' | 'prepare' | null;
 export type Band = Readonly<{ cls: '' | 'show'; spin: boolean; bar: boolean; pct: string; text: string; btn: string; btnCls: '' | 'pri'; act: BandAct }>;
 
 export type BandIn = Readonly<{
+  /** 実行部分の軸: この版に実行部分が入っているか. */
+  engine: boolean;
   st: AiSt; pct: number; got: number; total: number; model: AiModel; have: boolean; usable: boolean;
-  /** 失敗・空き容量・この版では使えないときの文（`space` はエンジンの文）. */
+  /** 空き容量が足りないときの文（エンジンの文）. */
   note?: string;
 }>;
 
 const HIDDEN: Band = { cls: '', spin: false, bar: false, pct: '0', text: '', btn: '', btnCls: '', act: null };
+/** 帯: 実行部分が無い版（最初から。ボタンなし）. */
+export const NO_ENGINE_BAND = 'この版ではローカルAIを使えません';
+/** 全体設定「状態」: 実行部分が無い版. */
+export const NO_ENGINE_WORD = 'この版では使えません';
 
 /** ウィジェット上部の帯（翻訳・AIチャットで同じ。状態を共有している）. */
 export function aiBand(i: BandIn): Band {
+  if (!i.engine) return { ...HIDDEN, cls: 'show', text: NO_ENGINE_BAND };
   const gb = gbOf(i.model);
   if (i.st === 'dl') {
     const total = i.total > 0 ? i.total : AI_GB[i.model];
@@ -51,17 +62,16 @@ export function aiBand(i: BandIn): Band {
   if (i.st === 'load') return { ...HIDDEN, cls: 'show', spin: true, text: 'AIを読み込み中…' };
   if (i.st === 'err') return { ...HIDDEN, cls: 'show', text: '読み込めませんでした。メモリ不足の可能性があります', btn: 'もう一度', btnCls: 'pri', act: 'retry' };
   if (i.st === 'space') return { ...HIDDEN, cls: 'show', text: i.note || '空き容量が足りません', btn: 'もう一度', btnCls: 'pri', act: 'retry' };
-  if (i.st === 'na') return { ...HIDDEN, cls: 'show', text: 'ローカルAIは準備中です' };
   if (!i.usable) return { ...HIDDEN, cls: 'show', text: 'この端末ではGPUで動かせません', btn: 'CPUに切替', btnCls: 'pri', act: 'cpu' };
   if (i.st !== 'ready') return { ...HIDDEN, cls: 'show', text: i.have ? 'AIは停止中です' : '端末内で動くAIです。初回のみ約' + gb + 'GB', btn: i.have ? '読み込む' : '準備する', btnCls: 'pri', act: 'prepare' };
   return HIDDEN;
 }
 
-const ST_WORD: Partial<Record<AiSt, string>> = { dl: 'ダウンロード中', load: '読み込み中', ready: '使用できます', err: '読み込み失敗', space: '空き容量不足', na: '準備中' };
+const ST_WORD: Partial<Record<AiSt, string>> = { dl: 'ダウンロード中', load: '読み込み中', ready: '使用できます', err: '読み込み失敗', space: '空き容量不足' };
 
-/** 全体設定「状態」の行: 「未準備・標準・GPU（WebLLM）」. */
-export function aiStatusLine(st: AiSt, have: boolean, model: AiModel, backend: AiBackend): string {
-  return (ST_WORD[st] ?? (have ? '停止中' : '未準備')) + '・' + model + '・' + (backend === 'GPU' ? 'GPU（WebLLM）' : 'CPU（wllama）');
+/** 全体設定「状態」の行: 「未準備・標準・GPU（WebLLM）」、実行部分が無い版は「この版では使えません・標準・GPU（WebLLM）」. */
+export function aiStatusLine(engine: boolean, st: AiSt, have: boolean, model: AiModel, backend: AiBackend): string {
+  return (!engine ? NO_ENGINE_WORD : ST_WORD[st] ?? (have ? '停止中' : '未準備')) + '・' + model + '・' + (backend === 'GPU' ? 'GPU（WebLLM）' : 'CPU（wllama）');
 }
 
 export function aiModelNote(model: AiModel, have: boolean): string {
@@ -88,9 +98,9 @@ export function aiDeleteText(model: AiModel): { title: string; msg: string } {
 }
 
 /**
- * 生成の上限（要求実行の「上限は期限」）. デザインに値が無いので決めた（docs/lgd/deferred.md「P2e」）。過ぎたら止めて、
- * それまでの文を残す。期限は Dashboard の `Scheduler`（`<配置ID>|limit`）.
+ * ローカルAIの既定値. 生成の上限（要求実行の「上限は期限」）はデザインに値が無いので 2分に決めた（docs/lgd/deferred.md「P2e」）。
+ * 読むのは `status.ts` の `aiGenLimitMs(d, id)` だけ（利用者の設定にするときは、そこでウィジェットの設定を読む）.
  */
-export const AI_GEN_LIMIT_MS = 120_000;
+export const AI_DEFAULTS = { genLimitMs: 120_000 } as const;
 /** 実行中の一覧（再読み込みの確認）の名前（プロトタイプ `updGo` の「ローカルAI」）. */
 export const AI_LABEL = 'ローカルAI';

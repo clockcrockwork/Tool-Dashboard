@@ -6,7 +6,7 @@ import { REGISTRY } from '../../app/registry/registry';
 import { reloadStops } from '../../app/store/overlays';
 import { toastTexts } from '../../app/runtime/test-fixtures';
 import { WIDGET_DATA } from '../index';
-import { resetAiEngine } from '../localai/engine';
+import { NO_ENGINE_TEXT, resetAiEngine } from '../localai/engine';
 import { aiOf, aiPrepare } from '../localai/status';
 import { fakeAi, flush } from '../localai/test-engine';
 import type { MemoData } from '../memo/data';
@@ -76,17 +76,24 @@ describe('AIチャット: 計算と記録の形', () => {
 });
 
 describe('AIチャット: 実行（要求実行・実行 ID）', () => {
-  it('P2: the message stays, no answer is shown (no sample reply), the band says 準備中', async () => {
+  it('P2: no engine — the message stays, no reply and no waiting (no sample reply)', async () => {
     const { d } = dash();
     await open(d);
     chatDraft.set(d, 'chat', 'こんにちは');
-    chatSend(d, 'chat');
-    expect(chatRunOf(d, 'chat')).toMatchObject({ phase: 'run', wait: true, live: '' });
+    expect(chatSend(d, 'chat')).toBe(0);
+    expect(chatRunOf(d, 'chat')).toMatchObject({ phase: 'noengine', wait: false, live: '' });
     expect(chatDraft.get(d, 'chat')).toBe('');
-    expect(reloadStops(d)).toEqual(['ローカルAI']);
-    await new Promise(r => setTimeout(r, 5));
-    expect(chatRunOf(d, 'chat').phase).toBe('na');
+    expect(reloadStops(d)).toEqual([]);
+    expect(toastTexts(d)).toContain(NO_ENGINE_TEXT);
     expect(msgsOf(d, 'chat').map(m => [m.r, m.t])).toEqual([['u', 'こんにちは']]);
+  });
+  it('waiting for the model (engine present): 「準備ができしだい答えます」 and ローカルAI in the reload list', async () => {
+    fakeAi();
+    const { d } = dash();
+    await open(d);
+    chatAsk(d, 'chat', 'q');
+    expect(chatRunOf(d, 'chat')).toMatchObject({ phase: 'run', wait: true, label: 'ローカルAI' });
+    expect(reloadStops(d)).toEqual(['ローカルAI']);
   });
   it('streams the answer; it joins the conversation when complete. 生成途中の応答は保存しない', async () => {
     const { f, d, backend, records } = await ready();
