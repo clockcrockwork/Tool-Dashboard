@@ -84,6 +84,8 @@ export function targetOf(d: Dashboard): AiTarget & { usable: boolean } {
   const { backend, usable } = backendOf(aiChoiceOf(d), hasGpu(d));
   return { model: aiModelOf(d), backend, usable };
 }
+/** What the engine gets (the model and the way of running). */
+const engineTarget = (d: Dashboard): AiTarget => { const t = targetOf(d); return { model: t.model, backend: t.backend }; };
 const keyOf = (t: { model: AiModel; backend: AiBackend }): string => t.model + '/' + t.backend;
 
 /** The state for the model chosen now (未準備 when the state is about another model). */
@@ -105,7 +107,7 @@ export function bandOf(d: Dashboard): Band {
 
 /** Reads whether the chosen model is stored here (no download). */
 export function aiRefresh(d: Dashboard): Promise<void> {
-  const t = targetOf(d);
+  const t = engineTarget(d);
   const k = keyOf(t);
   return aiEngine().stored(t).then((v) => { aiOf(d).have[k] = v; }, () => { /* unknown: keep */ });
 }
@@ -159,7 +161,7 @@ export function aiPrepare(d: Dashboard, waiter?: AiWaiter): void {
     dropAll(d, 'fail');
     return;
   }
-  const job = aiEngine().prepare(t, (e) => {
+  const job = aiEngine().prepare({ model: t.model, backend: t.backend }, (e) => {
     if (h.prepSeq !== seq) return;
     if (e.k === 'dl') Object.assign(s, { st: 'dl', got: e.got, total: e.total, pct: e.total > 0 ? Math.min(1, e.got / e.total) : 0 });
     else s.st = 'load';
@@ -292,7 +294,7 @@ export const aiCanDelete = (d: Dashboard): boolean => aiHave(d) && !['dl', 'load
 /** 「モデルを削除」（確認ダイアログあり）. */
 export function aiDeleteAsk(d: Dashboard): void {
   if (!aiCanDelete(d)) return;
-  const t = targetOf(d);
+  const t = engineTarget(d);
   const { title, msg } = aiDeleteText(t.model);
   d.ui.panel = 'none';
   d.confirm({
@@ -318,10 +320,14 @@ export function aiSim(d: Dashboard, k: 'noGpu' | 'simErr'): void {
   s[k] = !s[k];
 }
 
-/** Stories and the gallery: show a state as is (nothing is downloaded or loaded). */
-export function showAi(d: Dashboard, o: Partial<Pick<AiShared, 'st' | 'pct' | 'got' | 'total' | 'note' | 'noGpu'>>): void {
+/** Stories and the gallery: show a state as is (nothing is downloaded or loaded). `have`: the model counts as stored. */
+export function showAi(d: Dashboard, o: Partial<Pick<AiShared, 'st' | 'pct' | 'got' | 'total' | 'note' | 'noGpu'>> & { have?: boolean }): void {
   const s = aiOf(d);
-  Object.assign(s, o, { for: keyOf(targetOf(d)) });
+  const { have, ...rest } = o;
+  Object.assign(s, rest);
+  const k = keyOf(targetOf(d));
+  s.for = k;
+  if (have !== undefined) s.have[k] = have;
   if (o.st === 'dl' && !o.total) {
     const total = AI_GB[aiModelOf(d)];
     Object.assign(s, { total, got: (o.pct ?? 0) * total });
