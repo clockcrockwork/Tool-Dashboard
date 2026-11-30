@@ -241,5 +241,9 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
     await expect(toast).toHaveCount(0);
     await page.clock.runFor(60 * 60_000);
     await expect(toast).toHaveCount(0);
+    // 知らせた日付は保存する（利用者の決定 2026-11-30「当日一回」）: 同じ日に開き直しても、もう知らせない.
+    await page.reload();
+    await page.clock.runFor(60_000);
+    await expect(toast).toHaveCount(0);
   });
 });

@@ -3,6 +3,7 @@
  * WIDGET_RUNNERS）を fake timers で動かす: 未配置でも知らせる、期限を過ぎた当日に開くと1回、前日以前は知らせない、二度知らせない、
  * 設定の変更で立て直す、人前では隠すで伏せる、設定パネルの操作から許可のお願い.
  */
+import { countdownData } from './data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, watch } from 'vue';
 import { memoryStore } from '../../app/store/persist';
@@ -133,19 +134,33 @@ describe('カウントダウン（当日の知らせ）', () => {
     runtimeOf(d).sched.run();
     expect(log).toEqual([TOLD]);
   });
-  it('開き直したら（保存しない覚え）、当日ならその回も1回だけ知らせる', async () => {
+  it('開き直しても、同じ日はもう知らせない（知らせた日付を記録に保存。利用者の決定 2026-11-30「当日一回」）', async () => {
     const store = await savedWith('2026-11-19');
     fakeNotify('granted');
     const a = boot(at(8, 0, 0), store);
     const log = toastLog(a.d);
     vi.advanceTimersByTime(0);
     expect(log).toEqual([TOLD]);
+    expect(a.d.dataOf<{ told: string }>('countdown').told).toBe('2026-11-19');
+    await nextTick();
     a.stop();
     r = null;
     const b = boot(at(9, 0, 0), store);
     const log2 = toastLog(b.d);
     vi.advanceTimersByTime(60_000);
-    expect(log2).toEqual([TOLD]);
+    runtimeOf(b.d).sched.run();
+    expect(log2).toEqual([]);
+    // 別の日付に変えたら、その日にはまた1回知らせる.
+    b.d.setCfg('countdown', 'date', '2026-11-20');
+    vi.advanceTimersByTime(at(0, 0, 1, 20) - at(9, 1, 0));
+    runtimeOf(b.d).sched.run();
+    expect(log2.filter(t => t === TOLD)).toEqual([TOLD]);
+  });
+  it('the record keeps only a real date; a broken one means not told yet', () => {
+    expect(countdownData.sanitize({ told: '2026-11-19' }, 0)).toEqual({ told: '2026-11-19' });
+    expect(countdownData.sanitize({ told: 'x' }, 0)).toEqual({ told: '' });
+    expect(countdownData.sanitize({}, 0)).toEqual({ told: '' });
+    expect(countdownData.sanitize(null, 0)).toBeNull();
   });
   it('設定の変更で予定を立て直す: 日付で期限が移り、「当日に通知」をオフにすると期限も timer も消える', () => {
     fakeNotify('granted');

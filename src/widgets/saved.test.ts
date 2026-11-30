@@ -26,6 +26,7 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   memo: [['done', 'text'], '', []],
   agenda: [['events'], 'events', ['c', 'hasTime', 'id', 'n', 'ts']],
   alarm: [['on'], '', []],
+  countdown: [['told'], '', []],
   timelog: [['logs'], 'logs', ['id', 't', 'x']],
   punch: [['last', 'sessions', 'types'], 'types', ['id', 'n']],
 };
