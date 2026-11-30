@@ -97,3 +97,25 @@
 
 **機能・データのゲート**: `npm run check` 通過（単体 72 ファイル 720 件・契約 4 ファイル 29 件）。`npm run build` 通過（「見本で試す」と受信の見本の文言は本番のビルドに入らない）。`npm run build-storybook` 通過（311 ストーリー）。e2e（Chromium、desktop-chromium・mobile-chromium、別ポート 4392）149 件合格・5 件は既存の条件付きスキップ・失敗 0（`e2e/tools2.spec.ts` は 11 件 × 2。未読のバッジとタブ名が、受け渡しを置いていなくても・再読み込みのあとも出る、を足した）。WebKit（Playwright）・実機 Safari は未確認。
 
+
+## 2026-11-30 P2e ローカルAI（ブランチ `feat/lgd-p2e-ai`）
+
+結果: **210 / 210 合格**（既存 172 ＋ P2e 38）。本実装は開発用のサーバー（`npx vite --host 127.0.0.1 --port 4399 --strictPort`）を `npm run vrt -- --url http://127.0.0.1:4399/` で撮影。撮影の Chromium は `chromium_headless_shell` 157.0.8103.78（基準と同じ）。P2e の基準画像はプロトタイプ現行版から作った（`npm run vrt:baseline -- -s p2e-…`）。
+
+| シナリオ | SSIM の最小 | 差分率の最大 | 判定 | メモ |
+| --- | --- | --- | --- | --- |
+| p2e-board | 0.9999 | 0.01% | 合格 | AIの帯（未準備）・言語の組・入力と訳文・例の依頼・定型ボタン |
+| p2e-translate-swap | 0.9999 | 0.01% | 合格 | |
+| p2e-chat-tool | 0.9999 | 0.01% | 合格 | 入力欄が 64px に伸びる |
+| p2e-translate-big | 0.9999 | 0.01% | 合格 | 前面表示（desktop は入力と訳文が左右） |
+| p2e-chat-front | 0.9999 | 0.00% | 合格 | mobile だけ |
+| p2e-translate-settings | 0.9999 | 0.02% | 合格 | |
+| p2e-chat-settings | 0.9999 | 0.02% | 合格 | |
+| p2e-settings-ai | 0.9999 | 0.02% | 合格 | 全体の設定の「ローカルAI」（状態・区分・動かし方・ボタン） |
+| p2e-nogpu | 0.9999 | 0.01% | 合格 | 表示テスト「AI: GPUなし」＋動かし方「GPU」 |
+| p2e-ai-err | 0.9999 | 0.02% | 合格 | 表示テスト「AI: 失敗」。プロトタイプは模擬のダウンロードと読み込みを経て、本実装はすぐ失敗の帯（終わりの画面を比べる） |
+
+- 覆いは無い。ダウンロード中・読み込み中・生成中・訳文・応答の画面は撮らない（本実装はダウンロード・生成をしない。`deferred.md`「P2e」、[vrt.md](./vrt.md)「P2e のシナリオ」）。見た目は Storybook（`TranslateWidget`・`ChatWidget` の見本の状態）とギャラリーの12章で確かめる。
+- 既存の 172 枚は前回と同じ（全体の設定の「ローカルAI」の節をつないだが、`settings` は節が閉じているので変わらない: desktop SSIM 0.9976〜0.9978、mobile 0.9999〜1.0000）。全体の最小は `dialog` desktop light（0.9770・0.84%。乱数の QR とコード）。
+
+**機能・データのゲート**（再現度とは別）: `npm run check` 通過（lint・型・単体 75 ファイル 770 件・契約 4 ファイル 29 件）。`npm run build` 通過（見本の訳文・応答、テスト用のエンジンは本番のビルドに入らない。表示テストの節は開発用のビルドだけで描かれ、`e2e/production.spec.ts` を `vite preview` に対して回して通過。「AI: GPUなし」「AI: 失敗」の文言は前の版から本番のバンドルに文字として残っている（描かれない）。表示テストの「AI: 失敗」の処理は `import.meta.env.DEV` で本番から消える）。`npm run build-storybook` 通過（334 ストーリー）。e2e（Chromium、desktop と mobile。別のポート 4398 の dev サーバー）164 件通過・6 件スキップ（`e2e/ai.spec.ts` 15 件＋mobile だけの1件が desktop でスキップ）。WebKit（Playwright）と実機 Safari は**未確認**。
