@@ -131,3 +131,10 @@
 - 既存の 172 枚は前回と同じ（`settings` desktop 0.9976〜0.9978、全体の最小は `dialog` desktop light 0.9770・0.84%）。
 
 **機能・データのゲート**: `npm run check` 通過（単体 75 ファイル 773 件・契約 4 ファイル 29 件）。`npm run build` 通過（帯とトーストの新しい文言は本番に入る。見本の訳文・応答・テスト用のエンジン・「ローカルAIは準備中」は入らない）。`npm run build-storybook` 通過（335 ストーリー）。e2e（Chromium、desktop と mobile、ポート 4398）164 件通過・6 件スキップ（`e2e/ai.spec.ts` 15 件＋mobile だけの1件が desktop でスキップ）。WebKit と実機 Safari は未確認。
+
+## 2026-12-02 P2f データ表示（ブランチ `feat/lgd-p2f-data`）
+
+- 新しいシナリオ: `p2f-board`（desktop・mobile）・`p2f-board-2`（mobile）の6枚。プロトタイプから基準画像を作り、**6枚とも SSIM 1.0000・差分率 0.00%**。覆い隠しなし。
+- 全体: **208 / 208 合格**（P2e の 202 ＋ 6）。
+- 同じとき: 単体 777・契約 29、e2e 164 合格（Chromium のデスクトップとスマホ）。WebKit と実機の Safari は未確認。
+
