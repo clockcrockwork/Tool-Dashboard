@@ -1,0 +1,69 @@
+# 自動で判定する決まり（lint・構造チェック）
+
+決まりは**人が読んで守る**のではなく、**道具が落とす**ようにする。ここに書いた決まりは `npm run check`（CI の `Check.yml` も同じ）で自動に判定され、破ると止まる。エラーの文に「どこを使えばよいか」が出る。
+
+```bash
+npm run rules    # 構造チェック（S1〜S8）。数秒
+npm run lint     # ESLint（型つき）。下の G1〜G4 を含む
+npm run check    # rules → lint → typecheck → 単体 → 契約（全部）
+```
+
+例外を足すときは、決まりを弱めずに**例外の一覧に理由つきで1行足す**（下の「例外の足し方」）。
+
+## 1. ESLint のガードレール（`eslint.config.mjs`、G1〜G4）
+
+| ID | 対象 | 禁止 | 代わりに使う（持ち主） |
+| --- | --- | --- | --- |
+| G1 | `src/**` すべて | `eval`、`new Function`、文字列の `setTimeout` など | 使わない。スクリプトの実行は境界 `src/widgets/script/engine.ts` の向こう（schema v0 R17、#16） |
+| G2 | `src/widgets/**`、`src/app/shell/**`、`src/app/parts/**`（テストを除く） | `localStorage`・`sessionStorage`・`indexedDB` | 設定・記録は `useWidget(id)` の `cfg`/`data`（保存は `src/app/store/persist.ts`）。大きな記録は `src/widgets/shared/record.ts`（`asyncRecord`）→ `src/app/store/records.ts`。保存しない状態は `d.ui` か `runtimeOf(d)` |
+| G2 | 同上 | `Notification` | `notify()`・`askPerm()`（`src/app/runtime/notify.ts`・`permission.ts`） |
+| G2 | 同上 | `fetch`・`XMLHttpRequest`・`WebSocket`・`EventSource`・`navigator.sendBeacon`・`window.fetch` | 通信は `adapter.ts` の境界（P4）。見本のデータは `src/widgets/shared/source.ts` |
+| G3 | 同上 | `navigator.clipboard` | 書き込みは `copyText()`（`src/app/store/copy.ts`。書けたときだけ成功と言う）。読み取りは `askPerm` ＋ 種類の `device.ts` |
+| G3 | 同上 | `Math.random` | `crypto.getRandomValues`（開発フロー 4章「時刻・乱数」）。音・見た目のノイズは `device.ts` に置く |
+| G4 | 同上 | `import 'dexie'`、`dashboard.css` の import | IndexedDB は `src/app/store/records.ts` だけ。`dashboard.css` はアプリの入口が1回だけ読む |
+
+既存の決まり（前から）: `src/core/**`・`src/tools/**` はブラウザのグローバル・Vue・Node・動的 import を使わない（`contracts/boundaries.test.ts` が確かめる）。
+
+**例外（ブラウザの API に直接触る唯一の場所）**: `src/widgets/clip/device.ts`（クリップボードを読む）、`src/widgets/mixer/device.ts`（ノイズの音）、`src/widgets/**/adapter.ts`（P4 の通信）。新しい例外は `eslint.config.mjs` の最後のブロックに足し、その種類の `device.ts`/`adapter.ts` に閉じ込める。
+
+## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S8）
+
+| ID | 決まり | 落ちたときにやること |
+| --- | --- | --- |
+| S1 | `src/app/styles/dashboard.css` はプロトタイプの CSS そのまま（sha256 を `scripts/rules/dashboard.css.sha256` に固定） | 見た目の調整は `src/app/styles/overrides.css` へ。プロトタイプを丸ごと取り込み直したときだけ、同じコミットでハッシュを更新し、コミットの文に書く |
+| S2 | 実装した種類（`src/widgets/index.ts` の `WIDGETS`）は、登録（`registry.ts`）にあり、Storybook（`src/gallery/stories/<Kind>Widget.stories.ts`）と再現度テストのシナリオ（`vrt/scenarios.ts` に名前が出る）を持つ | ストーリーとシナリオ（基準画像はプロトタイプから）を足す（スキル `lgd-add-widget`・`lgd-vrt`）。ホーム画面に最初から置かれる P1 の5種は、ホームのシナリオで写るので例外 |
+| S3 | `src/widgets/` のフォルダは登録の種類か、共有のフォルダ（`shared`・`localai`）だけ | 共有のコードは `src/widgets/shared/` へ |
+| S4 | `<種類>/runner.ts` は `WIDGET_RUNNERS` に、`<種類>/data.ts` は `WIDGET_DATA` に登録されている | `src/widgets/index.ts` に足す。`data.ts` は `src/widgets/saved.test.ts` の `SHAPE` にも足す（保存しないものが入らないことの単体テスト） |
+| S5 | ウィジェットの `.vue` にグローバルな `<style>` を書かない | `<style scoped>` か `overrides.css` |
+| S6 | Markdown の表は、どの行もヘッダーと同じ列の数 | 列を足す・`\|` をエスケープする（過去に R15a で崩れた） |
+| S7 | Markdown の相対リンクの先が存在する | パスを直す |
+| S8 | 追跡しているファイルに個人のメールアドレスとモデルの識別子を書かない | 消す（コミットの文・PR の本文も同じ決まり） |
+
+## 3. テストが守っている決まり（すでにあるもの）
+
+| 決まり | テスト |
+| --- | --- |
+| 記録に保存しないもの（画面の一時状態・録音・画像・現在地・スクリプトの結果・生成途中の応答・鍵）が入らない | `src/widgets/saved.test.ts` |
+| 登録の項目（`run`・`perm`・`states`・`refresh`・`keys`・`priv`）の整合。`run: watch/continuous` の種類と runner、通知を使う種類 | `src/app/registry/registry.test.ts` |
+| 実行管理（未配置でも止まらない・一度だけ完了・古い callback は何もしない・timer を放す） | `src/app/runtime/{scheduler,runtime,notify,permission}.test.ts` |
+| 未実装の種類を成功扱いにしない（「準備中」） | `src/app/store/pending.test.ts`、`e2e/privacy-pending.spec.ts` |
+| 本番ビルドに開発用の機能（表示テスト・見本で試す・テスト用エンジン）が出ない | `e2e/production.spec.ts`（`vite preview` に対して） |
+| 見た目の再現度（SSIM ≥ 0.95 かつ差分率 ≤ 5%、画面ごと） | `npm run vrt`（[vrt.md](./vrt.md)） |
+
+## 4. まだ人が見る決まり（自動にできていない）
+
+次のものは道具で判定できていない。レビューで見る。自動にできたらこの表から2章へ移す。
+
+| 決まり | 見るところ | 自動にするなら |
+| --- | --- | --- |
+| 見本・模擬を本物に見せない（送れた・ダウンロードした・答えた、と言わない） | 文言・トースト・帯 | 種類ごとの e2e で「成功の文が出ない」を足す（`e2e/tools2.spec.ts`・`ai.spec.ts` が見本） |
+| 許可のお願いは明示の操作からだけ | `askPerm` を呼ぶ場所 | `watch` の中から `askPerm` を呼ぶときは「設定パネルが開いていて、その配置が選ばれている」の判定を通す、を lint 化 |
+| モデルの状態とウィジェットの状態を混ぜない（P2e の指摘） | 状態の型と文言 | 状態の型を軸ごとに分ける（`localai/engine.ts` の `available` と、モデルの状態） |
+| プロトタイプと変えた所は `deferred.md` に理由つきで書く | PR の差分 | 再現度テストで覆い隠しを足したら `vrt.md` の該当節が変わっていること、を S 系のチェックにする |
+| コミットの末尾2行・PR の本文の決まり | コミット・PR | commit-msg のフックにする（今は無い） |
+
+## 例外の足し方
+
+1. まず、決まりを守る形（共有の層を使う）で書けないかを考える。
+2. どうしても要るときは、ESLint なら `eslint.config.mjs` の「Device seams」のブロック、構造チェックなら `scripts/check-rules.mjs` の `EXCEPTIONS` に**1行と理由**を足す。
+3. この文書の該当の表にも1行足す。
