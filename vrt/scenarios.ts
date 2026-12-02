@@ -849,3 +849,34 @@ export function selectScenarios(opts: { scenarios?: string[]; viewports?: Viewpo
   const want = opts.scenarios?.length ? new Set(opts.scenarios) : null;
   return scenarios.filter((s) => !want || want.has(s.name));
 }
+
+// ---------------------------------------------------------------- P2f（分類「データ表示」）
+
+/**
+ * P2f の6種（棒・ヒートマップ・折れ線・円・ドーナツ・メーター）だけを「ボード 1」に置いた seed。どれも見本の値で、設定・記録を持たない。
+ * ドーナツは TODO の記録（済み/全部）を読むので、TODO を並び順に入れて未配置（off）にし、両対象とも既定の TODO の見本を読ませる。
+ * 棒グラフの「今日」は固定の時刻（2026-11-19 木）で木曜の棒。実際の配置は docs/lgd/vrt.md の「P2f のシナリオ」。
+ */
+export const P2F_ORDER = ['bar', 'heat', 'line', 'pie', 'donut', 'meter'] as const;
+const P2F_BOARD = p2d1Board([...P2F_ORDER, 'todo'], { off: { todo: true } });
+const P2F_MOBILE_ONLY = 'desktop は p2f-board の1画面に6種がすべて写るので、mobile の続きのページだけを撮る';
+
+export const p2fScenarios: Scenario[] = [
+  {
+    name: 'p2f-board',
+    title: 'P2f: データ表示の6種を1枚のボードに置いた状態（mobile は1ページ目）',
+    seed: P2F_BOARD,
+    ready: w('bar'),
+  },
+  {
+    name: 'p2f-board-2',
+    title: 'P2f: 同じボードの2ページ目（mobile）',
+    seed: P2F_BOARD,
+    viewports: ['mobile'],
+    skipNote: P2F_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 2),
+    ready: w('meter'),
+  },
+];
+
+scenarios.push(...p2fScenarios);

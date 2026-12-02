@@ -84,6 +84,13 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   // 保存しない。会話は非同期の記録の保存先 `<配置ID>:chat`（「会話を保存」がオフなら空、生成途中の応答は入れない）.
   translate: defineAsyncComponent(() => import('./translate/TranslateWidget.vue')),
   chat: defineAsyncComponent(() => import('./chat/ChatWidget.vue')),
+  // P2f データ表示. どれも見本の値（記録・設定・通信なし。`shared/charts.ts`）。ドーナツは TODO の記録を読むだけ.
+  bar: defineAsyncComponent(() => import('./bar/BarWidget.vue')),
+  line: defineAsyncComponent(() => import('./line/LineWidget.vue')),
+  pie: defineAsyncComponent(() => import('./pie/PieWidget.vue')),
+  donut: defineAsyncComponent(() => import('./donut/DonutWidget.vue')),
+  heat: defineAsyncComponent(() => import('./heat/HeatWidget.vue')),
+  meter: defineAsyncComponent(() => import('./meter/MeterWidget.vue')),
 };
 
 /**
