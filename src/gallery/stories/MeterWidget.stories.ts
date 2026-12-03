@@ -4,7 +4,10 @@ import { widgetLgd } from '../storybook';
 
 type Args = { w: number; h: number; veil: boolean; edit: boolean };
 
-/** メーター（`meter`）。標準 2×1。バッテリー・ストレージ・メモリの3本。見本の値（端末の値は読まない）。 */
+/**
+ * メーター（`meter`）。標準 2×1。端末の状態（バッテリー・このサイトの保存領域・このページのメモリ）を、表示しているブラウザから読む。
+ * 読めない行は帯を空にして「—」（docs/lgd/data-feeds.md）。表示部品だけの状態は `MeterView` のストーリー。
+ */
 const meta = {
   title: 'Widgets/MeterWidget',
   component: MeterWidget,

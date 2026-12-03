@@ -68,6 +68,10 @@ export default withVueTs(
         { object: 'window', property: 'fetch', message: 'Network goes through an adapter.ts boundary.' },
         { object: 'Math', property: 'random', message: 'Use crypto.getRandomValues (dev flow ch.4 時刻・乱数); visual/audio noise lives in a device.ts.' },
         { object: 'navigator', property: 'sendBeacon', message: 'No outbound sends from widgets.' },
+        { object: 'navigator', property: 'getBattery', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'navigator', property: 'storage', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'navigator', property: 'deviceMemory', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'performance', property: 'memory', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
       ],
       'no-restricted-imports': ['error', { patterns: [
         { group: ['dexie'], message: 'IndexedDB is owned by src/app/store/records.ts.' },
@@ -77,7 +81,7 @@ export default withVueTs(
   },
   {
     // Device seams that legitimately touch the browser API (each is the single owner for its widget).
-    files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/**/adapter.ts'],
+    files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/meter/device.ts', 'src/widgets/**/adapter.ts'],
     rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
   },
 );
