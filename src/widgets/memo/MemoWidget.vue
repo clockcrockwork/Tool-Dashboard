@@ -14,6 +14,7 @@ import type { TodoData } from '../todo/data';
 import { AGENDA_ID, type AgendaData } from '../agenda/data';
 import { addFromMemo, undoFromMemo, type MemoTargets } from './transfer';
 import { sendFromWidget } from '../share/status';
+import { BY_DAY, useShownBy } from '../shared/time';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -26,7 +27,9 @@ const caret = ref(-1);
 const scrollY = ref(0);
 
 const memo = computed(() => w.data<MemoData>());
-const now = computed(() => new Date(d.ui.t));
+/** 候補の日付（「明日」など）は日の単位でしか変わらない（毎秒描き直さない、#30）. */
+const day = useShownBy(d, w.id, BY_DAY);
+const now = computed(() => new Date(day.value));
 const lines = computed(() => memo.value.text.split('\n'));
 const cands = computed(() => candidates(lines.value, memo.value.done, now.value));
 const isBig = computed(() => d.ui.big === w.id && (!d.g.off[w.id] || d.ui.temp === w.id));

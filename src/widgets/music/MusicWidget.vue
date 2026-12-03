@@ -4,7 +4,7 @@
  * Prototype: Main.dc.html section data-w="music"; `playing`, `playD`, `musicPct`, `musicCur`, `musicDur`, `togglePlay`,
  * `musicPrev`, `musicNext` in `xVals()`.
  * 音を出さない見本（実装ガイド 付録）。再生は継続実行で、外しても・閉じても「再生中」が続く（status.ts）。位置は始めた時刻から計算し、
- * 描き直しは表示中だけ（1秒、`useShownNow`）。再生中かどうか・位置は保存しない.
+ * 描き直しは表示中で再生中だけ（1秒、`useShownNow`）。再生中かどうか・位置は保存しない.
  */
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
@@ -19,7 +19,8 @@ const w = useWidget(props.id);
 const run = computed(() => musicOf(d, w.id));
 const now = useShownNow(d, w.id);
 /** After an operation the face follows at once (not on the next tick). */
-const v = computed(() => musicView(run.value, Math.max(now.value, run.value.at)));
+/** 止まっている間は位置が変わらないので時刻を読まない（毎秒描き直さない、#30）. */
+const v = computed(() => musicView(run.value, run.value.on ? Math.max(now.value, run.value.at) : run.value.at));
 </script>
 
 <template>

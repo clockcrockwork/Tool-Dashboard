@@ -5,11 +5,14 @@ import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { rainView } from './rain';
 import { rainSample } from './sample';
+import { BY_HOUR, useShownBy } from '../shared/time';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const wx = computed(() => rainView(rainSample(w.cfg('demo')), new Date(d.ui.t).getHours()));
+/** 時の単位でしか変わらない（毎秒描き直さない、#30）. */
+const hour = useShownBy(d, w.id, BY_HOUR);
+const wx = computed(() => rainView(rainSample(w.cfg('demo')), new Date(hour.value).getHours()));
 </script>
 
 <template>

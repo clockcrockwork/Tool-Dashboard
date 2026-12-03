@@ -3,7 +3,7 @@
  * 日の出・日の入り (sun) — 2×1. 一文＋時刻＋24時間の帯、縦2で太陽の通り道と3つの数、縦3以上・大きく表示で7日間（仕様書 11章）.
  * Prototype: Main.dc.html section data-w="sun" (markup 765–797), values `renderVals()` `sunV` and `sunAt()`, `pq.sun` in `xVals()`.
  *
- * - 端末の中の計算だけ（通信しない。接続の点を出さない、登録の `net` なし）。描き直しは表示中だけ（`useShownNow`、登録の `refresh`）。
+ * - 端末の中の計算だけ（通信しない。接続の点を出さない、登録の `net` なし）。描き直しは表示中だけ、分の単位（`useShownBy`、登録の `refresh`）。
  * - 場所は設定「場所」（`cfg.loc`）。「現在地」の位置は保存しない（`status.ts` の runtime）。許可のお願いは共通の仕組み（`askPerm`）で、
  *   共通の枠が中身の置き換えに出す（登録の `perm: ['geo']`）。
  * - 出ていない段（縦2・縦3）は要素を作らず、計算もしない（`sunTiers`）。
@@ -11,7 +11,7 @@
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { useShownNow } from '../shared/time';
+import { BY_MINUTE, useShownBy } from '../shared/time';
 import { sunTiers, sunView, sunWhere } from './sun';
 import { sunRuntime, useSunGeo } from './status';
 
@@ -19,7 +19,8 @@ const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
 const rt = sunRuntime(d);
-const now = useShownNow(d, w.id);
+/** 太陽の位置と「まで」は分の単位（`sunView` は時・分だけを読む。毎秒描き直さない、#30）. */
+const now = useShownBy(d, w.id, BY_MINUTE);
 const tiers = computed(() => {
   const temp = d.ui.temp === w.id;
   const big = d.ui.big === w.id && (!d.g.off[w.id] || temp);

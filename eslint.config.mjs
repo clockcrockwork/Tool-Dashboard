@@ -80,6 +80,18 @@ export default withVueTs(
     },
   },
   {
+    // G5 (#30 何も起きなければ何もしない): a widget does not read the 1-second clock directly, so it is not redrawn every
+    // second while it is on another screen, unplaced, in a background tab, or when it only changes by the minute/hour/day.
+    files: ['src/widgets/**/*.ts', 'src/widgets/**/*.vue'],
+    ignores: ['**/*.test.ts', 'src/widgets/shared/time.ts', 'src/widgets/clock/ClockFullScreen.vue', 'src/widgets/slides/status.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
+        message: 'Read the time through useShownNow / useShownBy(d, id, BY_MINUTE | BY_HOUR | BY_DAY) in src/widgets/shared/time.ts (docs/lgd/idle.md).',
+      }],
+    },
+  },
+  {
     // Device seams that legitimately touch the browser API (each is the single owner for its widget).
     files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/meter/device.ts', 'src/widgets/**/adapter.ts'],
     rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },

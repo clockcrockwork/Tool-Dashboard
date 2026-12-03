@@ -8,6 +8,9 @@
 import type { Dashboard } from '../../store/store';
 import type { ToastKind } from '../../store/types';
 
+/** 変化のあと見るまでの待ち（プロトタイプの見回りの間隔より短く、一瞬だけの状態は拾わない）. */
+export const SCAN_DELAY_MS = 300;
+
 export type WidgetNotice = { key: string; text: string; btn: HTMLElement | null; kind: ToastKind };
 
 export function noticeOf(w: HTMLElement, edit: boolean): WidgetNotice | null {
@@ -31,7 +34,12 @@ export function noticeToast(d: Dashboard, n: WidgetNotice): void {
   d.toast(n.text, n.kind, b ? { label: b.textContent?.trim() ?? '', fn: () => { b.click(); } } : null);
 }
 
-/** Starts the 1.2 s scan and the tap-to-repeat listener. Returns the cleanup. */
+/**
+ * Starts the scan and the tap-to-repeat listener. Returns the cleanup.
+ * プロトタイプは 1.2 秒ごとに見回っていた。ここでは**変わったときだけ**見る（#30 何も起きなければ何もしない）:
+ * ウィジェットの class・style・子要素が変わった（状態・許可のカード・画面の切り替え）、画面の大きさが変わった、タブが前面に戻った。
+ * 続けて起きた変化は 1 回にまとめ、少し待ってから見る（一瞬だけの状態で知らせない）。時計の数字のような文字の変化では見ない。
+ */
 export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
   let seen = new Set<string>();
   const scan = (): void => {
@@ -45,7 +53,19 @@ export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
     });
     seen = now;
   };
-  const iv = setInterval(scan, 1200);
+  let t: ReturnType<typeof setTimeout> | null = null;
+  const later = (): void => {
+    if (t !== null) return;
+    t = setTimeout(() => { t = null; scan(); }, SCAN_DELAY_MS);
+  };
+  // 文字だけの入れ替え（時計の秒など。Vue は1つの文字の子を丸ごと替える）では見ない
+  const elementChange = (m: MutationRecord): boolean => m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(n => n.nodeType === Node.ELEMENT_NODE);
+  const mo = new MutationObserver((list) => { if (list.some(elementChange)) later(); });
+  mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style'] });
+  const onVis = (): void => { if (!document.hidden) later(); };
+  window.addEventListener('resize', later);
+  document.addEventListener('visibilitychange', onVis);
+  later();
   const click = (e: MouseEvent): void => {
     const t = e.target;
     if (!(t instanceof Element)) return;
@@ -55,5 +75,11 @@ export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
     if (n) noticeToast(d, n);
   };
   document.addEventListener('click', click);
-  return () => { clearInterval(iv); document.removeEventListener('click', click); };
+  return () => {
+    mo.disconnect();
+    if (t !== null) clearTimeout(t);
+    window.removeEventListener('resize', later);
+    document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('click', click);
+  };
 }

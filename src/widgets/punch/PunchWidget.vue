@@ -13,7 +13,7 @@
 import { computed, ref } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { fm, useShownNow } from '../shared/time';
+import { BY_DAY, fm, useShownBy } from '../shared/time';
 import { timelogData, type TimelogData } from '../timelog/data';
 import { TYPE_MAX, TYPE_NAME_MAX, type PunchData } from './data';
 import { addType, breakOp, canRemoveType, curType, mainOp, openSession, punchTier, punchView, recentRows, removeType, renameType, restoreType, selectType, type PunchOp } from './punch';
@@ -28,8 +28,9 @@ const TIMELOG_ID = 'timelog';
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const now = useShownNow(d, w.id);
 const data = computed(() => w.data<PunchData>());
+/** 勤務中は経過の秒、それ以外は日の単位でしか変わらない（毎秒描き直さない、#30）. */
+const now = useShownBy(d, w.id, x => (openSession(data.value) ? Math.floor(x / 1000) : BY_DAY(x)));
 const v = computed(() => punchView(data.value, now.value));
 const tier = computed(() => {
   const pos = d.layout.value.pos[w.id];

@@ -52,6 +52,21 @@ export function useShownNow(d: Dashboard, id: string): ComputedRef<number> {
   });
 }
 
+/** 時刻の区切り: 分（UTC と地方時で同じ）・地方時の時・地方時の日. `useShownBy` に渡す. */
+export const BY_MINUTE = (t: number): number => Math.floor(t / 60000);
+export const BY_HOUR = (t: number): number => dayStart(t) + new Date(t).getHours();
+export const BY_DAY = dayStart;
+
+/**
+ * `useShownNow` を、`key(t)` が変わったときだけ変わる値にしたもの（#30 何も起きなければ何もしない）. 分・時・日の単位でしか
+ * 表示が変わらないウィジェットは、これを使うと毎秒の描き直しが起きない（値は区切りの中で最初に見た時刻のまま）。
+ * 中の computed は毎秒ふたたび計算されるが、値が同じなので、それを読む部品は描き直されない。
+ */
+export function useShownBy(d: Dashboard, id: string, key: (t: number) => number): ComputedRef<number> {
+  const now = useShownNow(d, id);
+  return computed<number>(old => (old !== undefined && key(old) === key(now.value) ? old : now.value));
+}
+
 /**
  * A fine redraw clock (ストップウォッチの 0.1 秒): an interval runs only while `active()` and the placement is drawn
  * (`drawnNow`); otherwise no timer exists. The value is set to the current time whenever that changes, and may be set by
