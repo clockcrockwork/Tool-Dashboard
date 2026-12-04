@@ -25,6 +25,7 @@ import { taxData } from './tax/data';
 import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
+import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -109,6 +110,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   // クリップボード履歴は保存した文字（最大20件）、環境音ミキサーは音量（実装ガイド 6章の `clips`・`mix`）.
   clip: clipData as WidgetDataDef<unknown>,
   mixer: mixerData as WidgetDataDef<unknown>,
+  // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
+  rss: rssData as WidgetDataDef<unknown>,
 };
 
 /**

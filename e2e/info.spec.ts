@@ -4,9 +4,10 @@ import { REGISTRY } from '../src/app/registry/registry';
 /**
  * P2c 情報の操作（機能・データのゲート、development-flow.md 5章）:
  * 日の出・日の入りの場所と現在地（共通の許可のお願い、断られたときの東京とトースト、「都市を選ぶ」の場所の選択メニューと
- * 閉じたあとのフォーカス、許可済みの現在地、現在地を保存しない）、RSS の選んでいるフィード（保存しない）、外部の情報の状態の覆い
+ * 閉じたあとのフォーカス、許可済みの現在地、現在地を保存しない）、RSS の選んでいるフィード（記録に保存する）、外部の情報の状態の覆い
  * （開発時だけの全体設定「表示テスト」で状態を変え、「もう一度」で読み込み中を経て通常に戻る）.
- * 位置は Playwright の geolocation のエミュレート（許可しない context では、ブラウザは位置を断る）.
+ * 位置は Playwright の geolocation のエミュレート。まだ尋ねていない状態は `geoAsks` で明示する（ブラウザの既定は環境で違い、
+ * 最初から「断った」になる環境がある。レビュー 2026-12-04 #26）.
  */
 const KINDS = ['sun', 'today', 'quote', 'github', 'rss', 'weather'];
 const GEO_FAIL = '現在地を使えません。東京で表示しています';
@@ -44,6 +45,23 @@ async function toWidget(page: Page, id: string): Promise<void> {
   }, id);
   await expect(w(page, id)).toBeInViewport();
 }
+/**
+ * Makes the browser report geolocation as not asked yet (`prompt`), and a request answered no.
+ * Active while `sessionStorage.geoAsk` is set, so a test can switch it on before a reload.
+ */
+async function geoAsks(page: Page, now = true): Promise<void> {
+  await page.addInitScript((on) => {
+    if (on) sessionStorage.setItem('geoAsk', '1');
+    if (!sessionStorage.getItem('geoAsk')) return;
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (d: PermissionDescriptor) => d.name === 'geolocation'
+      ? Promise.resolve({ state: 'prompt', name: 'geolocation', onchange: null, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false } as PermissionStatus)
+      : query(d);
+    navigator.geolocation.getCurrentPosition = (_ok, ng) => {
+      setTimeout(() => ng?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError), 0);
+    };
+  }, now);
+}
 const toast = (page: Page, text: string) => page.locator('.toast').filter({ hasText: text });
 const placeMenu = (page: Page) => page.locator('.mnuw.open .mnu[role="listbox"][aria-label="場所"]');
 /** Everything saved (global and every section). */
@@ -55,6 +73,7 @@ test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
 
 test.describe('日の出・日の入り: 場所と現在地', () => {
   test('設定の「場所」で「現在地」を選ぶと、共通の枠に許可のお願いのカードが出る', async ({ page }) => {
+    await geoAsks(page);
     await open(page);
     await toWidget(page, 'sun');
     const sun = w(page, 'sun');
@@ -76,6 +95,7 @@ test.describe('日の出・日の入り: 場所と現在地', () => {
   });
 
   test('位置の許可を断ると、断られたカードとトーストが出て東京で表示する。「都市を選ぶ」で選ぶとカードが消え、フォーカスはウィジェットへ', async ({ page }) => {
+    await geoAsks(page);
     await open(page, { sun: { cfg: { loc: '現在地' } } }, { sizes: { sun: [2, 2] } });
     await toWidget(page, 'sun');
     const sun = w(page, 'sun');
@@ -124,11 +144,13 @@ test.describe('日の出・日の入り: 場所と現在地', () => {
 
     test('再読み込みで現在地は消える（保存しないので、許可を外すと取得するまで東京に戻る）', async ({ page, context }) => {
       await grant(context);
+      await geoAsks(page, false);
       await open(page, { sun: { cfg: { loc: '現在地' } } }, { sizes: { sun: [2, 2] } });
       await toWidget(page, 'sun');
       const sun = w(page, 'sun');
       await expect(sun).toContainText('現在地・今日');
       await context.clearPermissions();
+      await page.evaluate(() => { sessionStorage.setItem('geoAsk', '1'); });
       await page.reload();
       await toWidget(page, 'sun');
       await expect(sun).toContainText('現在地（取得するまで東京）・今日');
@@ -160,7 +182,7 @@ test.describe('日の出・日の入り: 場所と現在地', () => {
 
 // ----- RSS -----
 
-test('RSS: 切替チップでフィードが変わり、再読み込みで最初のフィード（Dev）に戻る（選んでいるフィードは保存しない）', async ({ page }) => {
+test('RSS: 切替チップでフィードが変わり、選んだフィードは記録に名前で保存され再読み込みのあとも同じ（利用者の決定 U4）', async ({ page }) => {
   await open(page);
   await toWidget(page, 'rss');
   const rss = w(page, 'rss');
@@ -171,11 +193,11 @@ test('RSS: 切替チップでフィードが変わり、再読み込みで最初
   await expect(rss.getByRole('button', { name: 'Dev' })).toHaveAttribute('aria-pressed', 'false');
   await expect(rss).toContainText('ガラス表現と可読性');
   await expect(rss).not.toContainText('View Transitions 実践メモ');
-  expect(await saved(page)).not.toContain('Design');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lgd.v1:w:rss') ?? '')).toContain('"feed":"Design"');
   await page.reload();
   await toWidget(page, 'rss');
-  await expect(rss.getByRole('button', { name: 'Dev' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(rss).toContainText('View Transitions 実践メモ');
+  await expect(rss.getByRole('button', { name: 'Design' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(rss).toContainText('ガラス表現と可読性');
 });
 
 // ----- 状態の覆い（開発時だけの表示テスト） -----

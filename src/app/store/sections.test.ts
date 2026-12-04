@@ -174,12 +174,14 @@ describe('#1 版と読み込み', () => {
       d.setG('acc', 4);
       await nextTick();
       const before = bytes(store);
-      const exported = d.exportJson();
+      // The export carries when it was written (`at`); compare the rest.
+      const body = (j: string): string => j.replace(/"at":\d+,/, '');
+      const exported = body(d.exportJson());
       expect(d.importJson(text)).toEqual({ ok: false, reason });
       await nextTick();
       stop();
       expect(bytes(store)).toEqual(before);
-      expect(d.exportJson()).toBe(exported);
+      expect(body(d.exportJson())).toBe(exported);
       expect(d.dataOf<Memo>('memo').text).toBe('keep me');
     });
   }

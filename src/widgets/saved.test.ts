@@ -36,6 +36,7 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   color: [['hue', 'lit', 'sat'], '', []],
   clip: [['items'], 'items', ['id', 't']],
   mixer: [['levels'], '', []],
+  rss: [['feed'], '', []],
 };
 
 const saved = (kind: string, data: unknown): unknown => {

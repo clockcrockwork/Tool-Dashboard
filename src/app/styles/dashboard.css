@@ -449,6 +449,14 @@ a{color:#2f6f9f}a:hover{color:#1f4f75}
 .tmpbar.open{display:flex}
 .tmpbar .tx{margin-right:8px;font-size:var(--fs-m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bbar{position:absolute;left:50%;bottom:calc(72px + var(--sab,0px));translate:-50% 0;display:flex;padding:0 6px}
+/* 実行中の表示（利用者の決定 2026-12-04 U5）: above the bottom bar, only while something runs */
+.runbar{position:absolute;left:50%;bottom:calc(72px + var(--sab,0px));translate:-50% 0;z-index:7;display:none;align-items:center;gap:4px;max-width:calc(100% - 16px);padding:0 4px 0 12px;
+  min-height:var(--bh-r);border-radius:var(--rr);background:var(--sheet);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:var(--rim),var(--el2);overflow-x:auto}
+.runbar.open{display:flex}
+.runbar .run{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.runbar .run+.run{margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
+.runbar .rdot{width:8px;height:8px;border-radius:50%;background:var(--a2);flex:none}
+.runbar .rn{appearance:none;border:0;background:none;color:inherit;font-size:var(--fs-m);min-height:var(--bh);padding:0 4px;cursor:pointer}
 .dscrim{position:fixed;inset:0;z-index:59;display:none;background:light-dark(rgba(20,28,40,.38),rgba(0,0,0,.6))}
 .dscrim.open{display:block}
 .dlg{position:fixed;z-index:60;left:50%;top:50%;translate:-50% -50%;display:none;width:min(360px,calc(100% - 32px));padding:22px 22px 16px;border-radius:var(--r4);background:var(--sheet);
