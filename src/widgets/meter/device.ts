@@ -4,7 +4,9 @@
  *
  * ブラウザが読ませてくれる範囲だけを読み、名前にその範囲を書く（端末全体の値に見せない）。
  *  - バッテリー: `navigator.getBattery()`（Chromium 系だけ）。変化は `levelchange` で知らせる。
- *  - ストレージ: `navigator.storage.estimate()`。端末の空き容量ではなく、**このサイトが使える量のうちの使用中**。
+ *  - ストレージ（表示の名前は「大きな記録」）: `navigator.storage.estimate()`。端末の空き容量ではなく、**このサイトが使える量のうちの
+ *    使用中**。IndexedDB などの大きな記録の量で、ダッシュボードの設定の保存先（localStorage）は入らないことが多い。そちらは
+ *    `settings-store.ts` の「設定の保存先」（利用者の決定 2026-12-04 U7）。
  *  - メモリ: `performance.memory`（Chromium 系だけ・非標準）。端末のメモリではなく、**このページの JS が使える量のうちの使用中**。
  *    端末全体のメモリ使用率はブラウザから読めない。
  * API が無い環境（Safari・Firefox など）は `none`（「この環境では読めません」）。見本の値で埋めない。
@@ -67,7 +69,7 @@ export function storageFeed(nav: NavLike = navigator): Feed<Gauge> {
     if (typeof est !== 'function') return NONE;
     try {
       const e = await est.call(nav.storage);
-      return pctReading(e.usage, e.quota, 'このサイトが使える量のうち使用中');
+      return pctReading(e.usage, e.quota, '大きな記録（スケッチ・会話など）の保存先のうち使用中');
     } catch { return ERR; }
   };
   return { id: 'device.storage', origin: 'device', read, watch: onFront(read) };
