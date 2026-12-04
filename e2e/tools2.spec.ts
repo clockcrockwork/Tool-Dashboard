@@ -63,6 +63,16 @@ async function lo(page: Page, kind: string, label: string): Promise<void> {
   await page.locator('.mnuw.open .mnu [role="menuitem"]', { hasText: label }).click();
 }
 const allowClipboard = (context: BrowserContext): Promise<void> => context.grantPermissions(['clipboard-read', 'clipboard-write']);
+/**
+ * The browser reports reading the clipboard as not asked yet (`prompt`). The default differs between environments (some
+ * start as refused), so a test that expects the request card says so (レビュー 2026-12-04 #28).
+ */
+const clipAsks = (page: Page): Promise<void> => page.addInitScript(() => {
+  const query = navigator.permissions.query.bind(navigator.permissions);
+  navigator.permissions.query = (d: PermissionDescriptor) => (d.name as string) === 'clipboard-read'
+    ? Promise.resolve({ state: 'prompt', name: 'clipboard-read', onchange: null, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false } as unknown as PermissionStatus)
+    : query(d);
+});
 /** A 2×2 PNG (red). */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
 
@@ -167,6 +177,7 @@ test.describe('スクリプト', () => {
   });
 
   test('入力が「クリップボード」なら、実行の前に共通の許可のお願い（「手入力にする」も選べる）', async ({ page }) => {
+    await clipAsks(page);
     await open(page);
     await toWidget(page, 'script');
     const s = w(page, 'script');
