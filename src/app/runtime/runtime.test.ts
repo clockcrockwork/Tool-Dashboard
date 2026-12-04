@@ -54,7 +54,7 @@ describe('実行管理の基本', () => {
     expect(d.g.off.alarm).toBe(true);
     expect(d.g.off.pomo).toBe(true);
     expect(d.g.off.countdown).toBe(true);
-    expect(runtimeOf(d).started().sort()).toEqual(['agenda', 'alarm', 'countdown', 'pomo', 'share']);
+    expect(runtimeOf(d).started().sort()).toEqual(['agenda', 'alarm', 'chat', 'countdown', 'pomo', 'share']);
   });
   it('a placement dropped from the order (reading a file, undo) stops its handler and its deadline', () => {
     fakeNotify('granted');
@@ -62,7 +62,7 @@ describe('実行管理の基本', () => {
     const rt = runtimeOf(d);
     expect(rt.sched.has('alarm|')).toBe(true);
     d.g.order = d.g.order.filter(id => id !== 'alarm');
-    expect(rt.started().sort()).toEqual(['agenda', 'countdown', 'pomo', 'share']);
+    expect(rt.started().sort()).toEqual(['agenda', 'chat', 'countdown', 'pomo', 'share']);
     expect(rt.sched.has('alarm|')).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);

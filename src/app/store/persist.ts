@@ -84,6 +84,9 @@ function sanitizeSettings(raw: unknown, boards: ReadonlySet<string>): GlobalSett
   for (const k of ['wheel', 'autoq', 'keys1', 'veil'] as const) if (typeof raw[k] === 'boolean') gs[k] = raw[k];
   // ホーム: '' (= first board) or an existing board.
   if (typeof raw.home === 'string' && boards.has(raw.home)) gs.home = raw.home;
+  // ローカルAI（実装ガイド 6章 `aiCfg`）: 区分と動かし方. 保存済みのモデルの有無（`aiHave`）は保存先から読むので持たない.
+  if (raw.aiModel === '軽量' || raw.aiModel === '標準' || raw.aiModel === '高品質') gs.aiModel = raw.aiModel;
+  if (raw.aiEngine === '自動' || raw.aiEngine === 'GPU' || raw.aiEngine === 'CPU') gs.aiEngine = raw.aiEngine;
   return gs;
 }
 

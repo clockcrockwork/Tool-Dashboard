@@ -1,0 +1,146 @@
+# 引き継ぎ書（現在地・進め方・次にやること）
+
+最終更新: 2026-12-02。この文書だけ読めば、続きから着手できるようにしてある。細かな決まりはリンク先が正本で、ここは**地図と TODO**。
+
+## 0. 30秒で
+
+- 作っているもの: Claude Design のプロトタイプ「リキッドグラス・ツールダッシュボード」を、Vue 3 + Vite + TypeScript で本実装する。見た目は**プロトタイプの初期状態をそのまま**（画面ごとに SSIM ≥ 0.95 かつ差分率 ≤ 5%）。
+- 全51種のうち **45種まで実装済み**（P0・P1・P2a〜P2e）。残りは **P2f データ表示の6種**（棒・折れ線・円・ドーナツ・ヒートマップ・メーター）。その後 P3（仕上げ）・P4（外部とつなぐ）。
+- PR は段階ごとに**積み重ね**（下の PR の上に次の PR）。どれも draft、マージは利用者が判断する。
+- 次に着手: **P2f**（4章）。始める前に `npm run check` が通ることを確かめる。
+
+## 1. PR の積み重ね（現在地）
+
+| PR | 段階 | ブランチ（ベース） | 中身 | 最後に確かめたゲート |
+| --- | --- | --- | --- | --- |
+| #21 | 資料 | `docs/widget-schema-v0`（main） | widget schema v0（§0 の改訂が本文より優先） | — |
+| #22 | P0・P1 | `feat/liquid-glass-dashboard`（#21） | 土台・最初の7種・Storybook・Design Pattern Gallery・再現度テスト。レビュー #1〜#9 対応済み（[review-flow](./review-flow.md)） | 再現度 48/48（P0） |
+| #23 | P2a 時間 | `feat/lgd-p2a-time`（#22） | 世界時計・アラーム・ポモドーロ・ストップウォッチ・カウントダウン・タイムログ・打刻・タイムスケジュール。**実行管理・共通の通知・許可のお願い**の基盤 | 単体 385・契約 29 |
+| #25 | P2b 予定と記録 | `feat/lgd-p2b-records`（#23） | 予定・月間・週間・ハビット・カウンター・録音・スケッチ | 単体 491・e2e 83・再現度 84/84 |
+| #26 | P2c 情報 | `feat/lgd-p2c-info`（#25） | 日の出・日の入り・RSS・GitHub PR・今日は何の日・名言 | 単体 551・e2e 103・再現度 106/106 |
+| #27 | P2d-1 道具 | `feat/lgd-p2d1-tools`（#26） | 電卓・割り勘・税込税抜・単位換算・パスワード・カラーピッカー・サイコロ・クリップボード・トースト・スライド・ミュージック・環境音 | 単体 651・e2e 127・再現度 134/134 |
+| #28 | P2d-2 道具 | `feat/lgd-p2d2-tools`（#27） | 表・スクリプト・画像変換・受け渡し。未読バッジ・タブの「(N)」 | 単体 724・e2e 149・再現度 172/172 |
+| #29 | P2e ローカルAI | `feat/lgd-p2e-ai`（#28） | 翻訳・AIチャット・AI の境界。**この PR に自動の決まり（[rules](./rules.md)）とこの引き継ぎ書も入っている** | 単体 773・e2e 164・再現度 202/202 |
+
+- e2e は Chromium（デスクトップ・スマホ）。**WebKit と実機の Safari は未確認**（CI の `Check.yml` は WebKit も回す）。
+- 既知の不安定: #23・#25 のアラームの e2e（ページの時計が 07:00 を過ぎる）と、契約テストの型つき lint の 5 秒切れ。どちらも #26 で直っていて、上に積んだ PR では出ない。
+- 下の PR を直したら、**上の PR へ順に merge**（`git merge --no-edit <下のブランチ>`）してゲートを回し、push する。rebase・force push はしない。
+
+## 2. 進め方（1段階＝1PR）
+
+1. 下の PR のブランチから新しいブランチを作る（`git worktree add -b feat/lgd-p2f-data .worktrees/p2f feat/lgd-p2e-ai`、`npm ci`）。`node_modules` をシンボリックリンクで共有しない（フォントが 403 になり再現度が測れない）。
+2. 正本を読む（3章）→ 種類ごとに `src/widgets/<種類>/` を作る（スキル `lgd-add-widget`）。
+3. Storybook のストーリー、再現度テストのシナリオと**プロトタイプからの基準画像**（スキル `lgd-vrt`）、単体テスト、e2e を足す。
+4. プロトタイプと変えた所は [deferred.md](./deferred.md) に理由つきで書く。schema v0 と食い違ったら**デザインを優先**し、schema 側の §0 の表に理由つきで行を足す。
+5. ゲート（5章）を全部通す → コミット（末尾2行の決まり、6章）→ push → draft PR（ベースは下の PR のブランチ）。
+6. 利用者に決めてもらうことは「要判断」として PR の説明と報告に分けて書く。決まったら同じ PR に積む。
+
+各段階のゴール（共通の完了条件、[development-flow](./development-flow.md) 5章）:
+- その段階の全種類が登録・実装・ストーリー・シナリオを持つ（`npm run rules` の S2 が落とす）。
+- 再現度テストが全シナリオ合格。覆い隠しは最小で、理由を [vrt.md](./vrt.md) に書く。
+- 記録を持つ種類は、保存する・しない・壊れた記録・未来の版のテストがある（`saved.test.ts` と種類のテスト）。
+- 見本・模擬は本物に見せない（送れた・ダウンロードした・答えた、と言わない）。
+
+## 3. どこに何があるか
+
+### 正本（決めごとの元）
+
+| 知りたいこと | 正本 | 場所 |
+| --- | --- | --- |
+| 何をするか（振る舞い） | 仕様書 | `design/claude-design/Spec.dc.html`（データ表示は「データ表示」の節） |
+| 値・保存・作りの土台 | 実装ガイド | `design/claude-design/Impl.dc.html`（6章 保存する・しない、7章 保存と実行、8章 描画、9章 トークン） |
+| 部品の見た目と状態 | 部品シート | `design/claude-design/Parts.dc.html` |
+| 色・寸法・DOM | プロトタイプ | `design/claude-design/Main.dc.html`（CSS 10–685 行、マークアップ 686–2016 行、スクリプト 2017 行〜） |
+| 決めたこと（レビュー #22） | レビュー対応 | [review-flow.md](./review-flow.md) |
+| 決めたこと（実行・通知・打刻） | P2a の継続 | [p2a-followup.md](./p2a-followup.md) |
+| プロトタイプと変えた所 | 一覧 | [deferred.md](./deferred.md) |
+| 作り方の決まり | 開発フロー | [development-flow.md](./development-flow.md) 4章 |
+| 自動の決まり | lint・構造チェック | [rules.md](./rules.md) |
+| 旧スキーマとの差 | schema v0 §0（R1〜R18） | `docs/widget-schema-v0.md` |
+
+### コード
+
+| 場所 | 中身 |
+| --- | --- |
+| `src/app/registry/registry.ts` | 51種の登録（大きさ・設定の項目・`run`・`perm`・`states`・`refresh`・`keys`・`priv`） |
+| `src/app/store/` | Dashboard（`store.ts`）、保存（`persist.ts`、区画 `lgd.v1:global` と `lgd.v1:w:<配置ID>`）、大きな記録（`records.ts`、IndexedDB）、コピー（`copy.ts`）、シート（`sheets.ts`） |
+| `src/app/runtime/` | 実行管理（`runtime.ts`・`scheduler.ts`）、通知（`notify.ts`）、許可のお願い（`permission.ts`）、担当タブ（`owner.ts`、P3 まで stub） |
+| `src/app/shell/` | 枠（`WidgetFrame.vue`）・下部バー・シート・メニュー・トースト・ダイアログ・案内 |
+| `src/app/parts/` | 共通部品（`NumStepper`・`SegChoice`・`SwitchToggle`・`SelectButton`・`LineIcon` …） |
+| `src/app/styles/` | `dashboard.css`（プロトタイプそのまま、**編集禁止**、S1 が落とす）、`overrides.css`（足す CSS はここ） |
+| `src/widgets/<種類>/` | 部品（`*Widget.vue`）、記録（`data.ts`）、実行（`runner.ts`）、状態（`status.ts`）、外とつなぐ境界（`engine.ts`・`transport.ts`・`device.ts`・`adapter.ts`） |
+| `src/widgets/index.ts` | `WIDGETS`・`WIDGET_DATA`・`WIDGET_RUNNERS` の登録 |
+| `src/widgets/shared/` | 時刻（`time.ts`）、見本の取得（`source.ts`）、大きな記録（`record.ts`）、動きを減らす（`motion.ts`） |
+| `src/gallery/` | Storybook のストーリー（`stories/`）と Design Pattern Gallery（`chapters/`） |
+| `vrt/` | 再現度テスト（`scenarios.ts`、基準画像、比較） |
+| `e2e/` | Playwright の操作テスト |
+| `scripts/check-rules.mjs` | 構造チェック（S1〜S8） |
+| `.claude/agents/`・`.claude/skills/` | 4層の役割（判定・テスト実施・ウィジェット・UI）とスキル `lgd-add-widget`・`lgd-vrt` |
+
+## 4. TODO（次にやること、上から順）
+
+### 4.1 P2f データ表示（次の PR、#29 の上）
+
+- 対象: `bar`（棒）・`line`（折れ線）・`pie`（円）・`donut`（ドーナツ）・`heat`（ヒートマップ）・`meter`（メーター）。登録は済み（`registry.ts` の `m` = 複数置ける）。
+- 読むところ: 仕様書「データ表示」、プロトタイプのマークアップの該当部分（`data-w="bar"` などで検索）、部品シートのグラフの節。
+- 決めること（プロトタイプ・仕様に無ければ「要判断」に）: データの入れ方（手入力・貼り付け・表から）、記録の形（`data.ts`、版つき・壊れた記録を書き換えない）、空の状態。
+- グラフは SVG で描き、ライブラリを足すなら理由を PR に書く。描き直しは表示中だけ（`refresh`、開発フロー 4章）。
+- 終わったら [development-flow](./development-flow.md) 7章の進み具合の表に P2f の行を足す。
+
+### 4.2 #30 何も起きなければ何もしない（性能の証拠）
+
+- 利用者が 2026-12-01 に立てた課題。**調査と方針の記録**で、優先順位とマージの境界は変えない。
+- やること: アイドル時の処理・不要な通信や描き直し、1つのウィジェットの更新が他へ伝わらないこと、表示・配置を変えたときの実行の決まり、mount・unmount を繰り返したときの資源の漏れ（listener・timer・observer）を、代表の画面で測る。既にある仕組み（表示中だけの `refresh`、`Scheduler` の timer 1本、`onDispose`）は証拠で示し、足りない所だけ直す。
+- 新しい汎用の基盤・常時のポーリングは作らない。実測で要るときだけ。
+
+### 4.3 P3 本実装の仕上げ
+
+PWA（マニフェスト・Service Worker・新しい版の帯）、記録の IndexedDB 化の全面対応と書き出しへの大きな記録の追加、同じ種類を複数置く UI と記録の共有の選択、タブ間の同期と担当タブ（Web Locks、`owner.ts`）、ブラウザの戻る操作、`<dialog>`・popover への置き換え、直書きの `style` のトークン化（約440か所。再現度テストで見た目が変わらないことを確かめながら）。
+
+### 4.4 P4 外部とつなぐ（機能ごとに別の課題）
+
+天気 API・GitHub・RSS の中継（`adapter.ts` の境界は済み）、受け渡しの中継と WebRTC（`share/transport.ts`）、ローカルAI の実エンジン WebLLM / wllama（`localai/engine.ts`。保存の永続化・空き容量・整合性・10分で解放・オフライン・「答えは間違うことがあります」・Worker・COOP/COEP は P4 で）、スクリプトの実行環境（#16、`script/engine.ts`）。
+
+### 4.5 利用者の確認待ち
+
+- P1 のユーザー確認（#22）。
+- 各 PR の「要判断」は PR の説明と [deferred.md](./deferred.md) の日付つきの節にある。2026-11-30 までの分は決定済み。
+
+## 5. ゲートと環境の注意
+
+```bash
+npm run check                 # rules → lint → typecheck → 単体 → 契約
+npm run build
+npm run build-storybook
+npm run vrt                   # 再現度。4174 番を使う
+```
+
+```bash
+sed 's/4173/4398/g' playwright.config.ts > pw-tmp.config.ts
+```
+
+```bash
+PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium npx playwright test -c pw-tmp.config.ts --trace off --project=desktop-chromium --project=mobile-chromium
+```
+
+- 作業ツリーを複数使うときは**ポートがぶつかる**。e2e は上のように別の番号の設定を作って回し、終わったら消す。再現度テストは `npx vite --host 127.0.0.1 --port 4399 --strictPort` を別に起こして `npm run vrt -- --url http://127.0.0.1:4399/`。
+- この環境の Chromium は `/opt/pw-browsers/chromium`。Playwright を入れ直さない。
+- 再現度テストは時刻を 2026-11-19 10:24:36（JST）に固定している。値の決め方は [vrt.md](./vrt.md)。
+
+## 6. 決まりごと（コミット・PR・資料）
+
+- コミットの末尾は、作業するセッションが指定する2行（`Co-Authored-By:` と `Claude-Session:`）で終える。値はセッションの指示に従い、ここには書かない（モデルの識別子を資料に残さないため）。
+- PR は draft で作る。本文の最後は「🤖 Generated with [Claude Code](https://claude.com/claude-code)」とセッションのリンク。GitHub のコメントの最後は「Generated by Claude Code」の脚注。
+- モデルの識別子・個人のメールアドレスをファイル・コミット・PR に書かない（S8 が落とす）。
+- 資料は日本語。表の列の数を揃える（S6）、リンクを切らさない（S7）。
+
+## 7. 決めたことの記録（どこを見ればよいか）
+
+| いつ | 何を | どこに |
+| --- | --- | --- |
+| 2026-11-23〜24 | 見た目を変えない、PR の分け方、v0 からの移行はしない | [development-flow](./development-flow.md) 1・2章 |
+| 2026-11-24〜26 | レビュー #1〜#9 の方針 | [review-flow](./review-flow.md) |
+| 2026-11-27 | 配置・表示・実行を分ける、共通の通知、人前では隠すでも通知（伏せた文）、打刻はセッション | [p2a-followup](./p2a-followup.md) |
+| 2026-11-29 | アラームのスイッチ＝通知、カウントダウン・予定の通知、週間の点、スケッチの保存 | [deferred](./deferred.md)「PR #25」 |
+| 2026-11-30 | 予定の通知の既定は1時間前、カウントダウンは当日1回、割り勘の例文、受け渡しは空から、未読バッジとタブ、AI の状態は2つの軸（実行部分・モデル）、生成の上限は名前つきの既定値、スクリプト・受け渡しの「準備中」はそのまま | [deferred](./deferred.md) 各節 |
+| 2026-12-01 | 何も起きなければ何もしない（設計思想） | 課題 #30 |

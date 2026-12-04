@@ -2,8 +2,9 @@
 /**
  * 12章 空・処理中・失敗・復旧。部品シート #flows と同じ並びで、ウィジェットごとの状態の流れを左から並べる。
  * 天気（5状態、`setWeatherState`）、TODO の空、日の出・日の入りの許可（`setSunAsk`）、スクリプト・画像変換・受け渡し（P2d-2、
- * 見本の状態を `src/gallery/tool-samples.ts` から入れる。コードの実行・変換・送受信はしない）は本物のウィジェット。翻訳はまだ無い P2 の
- * ウィジェットなので、原本（Parts.dc.html）の見本のマークアップをそのまま描く（クラスだけ、src/gallery/proto.ts）。
+ * 見本の状態を `src/gallery/tool-samples.ts` から入れる。コードの実行・変換・送受信はしない）と翻訳（P2e、見本の状態を
+ * `src/gallery/ai-samples.ts` から入れる。ダウンロード・生成はしない）は本物のウィジェット。`real` の無い段は原本（Parts.dc.html）の
+ * 見本のマークアップをそのまま描く（クラスだけ、src/gallery/proto.ts。今はすべて本物）。
  */
 import { onMounted, ref } from 'vue';
 import { setWeatherState, type WxState } from '../../widgets/weather';
@@ -13,6 +14,7 @@ import { showItems } from '../../widgets/imgconv/status';
 import { shareRec } from '../../widgets/share/status';
 import { IMG_ROWS, SCRIPT_OF, SCRIPT_STATES, SHARE_LISTS, type ImgState, type ScriptState, type ShareState } from '../tool-samples';
 import { flowSnap } from '../proto';
+import { applyTranslate, type AiState } from '../ai-samples';
 import type { DashSetup } from '../dash';
 import GalleryControls from '../parts/GalleryControls.vue';
 import KindTag from '../parts/KindTag.vue';
@@ -42,6 +44,8 @@ const script = (st: ScriptState): Real => ({ id: 'script', cols: 3, rows: 3, pre
 /** 画像変換 2×2: 見本の行（変換はしない）. */
 const img = (st: ImgState): Real => ({ id: 'imgconv', cols: 2, rows: 2, prepare: (d) => { showItems(d, 'imgconv', IMG_ROWS[st]); } });
 /** 受け渡し 2×3: 見本の一覧（送受信はしない）. */
+/** 翻訳 2×2: 見本の AI の状態と訳文（ダウンロード・生成はしない）. */
+const tr = (st: AiState): Real => ({ id: 'translate', cols: 2, rows: 2, prepare: (d) => { applyTranslate(d, 'translate', st); } });
 const share = (st: ShareState): Real => ({ id: 'share', cols: 2, rows: 3, prepare: (d) => { shareRec.set(d, 'share', { items: SHARE_LISTS[st] }); } });
 
 const FLOWS: readonly Flow[] = [
@@ -52,12 +56,13 @@ const FLOWS: readonly Flow[] = [
     { kd: 'l', b: '更新中', w: 346, h: 153, p: '前の値を薄く残し、右上で回す。', arrow: '通信できない', real: wx('stale') },
     { kd: 'x', b: '失敗', w: 346, h: 153, p: '「もう一度」と最終更新の時刻。押すと読み込みへ戻る。', real: wx('err') },
   ] },
-  { n: 1, title: '翻訳（ローカルAI）', fl: 'AIの準備は上の細い帯で知らせる。翻訳とチャットで共通。', kind: 'markup', figs: [
-    { kd: 'e', b: '未準備', w: 346, h: 320, p: '容量と「準備する」。', arrow: '準備する' },
-    { kd: 'l', b: 'ダウンロード中', w: 346, h: 320, p: '進み具合の線と、止めるボタン。', arrow: '保存できた' },
-    { kd: 'l', b: '読み込み中', w: 346, h: 320, p: '回る印と「AIを読み込み中…」。', arrow: '使える' },
-    { kd: 'o', b: '通常', w: 346, h: 320, p: '帯が消える。', arrow: 'メモリ不足など' },
-    { kd: 'x', b: '失敗', w: 346, h: 320, p: '理由と「もう一度」。' },
+  { n: 1, title: '翻訳（ローカルAI）', fl: 'AIの準備は上の細い帯で知らせる。翻訳とチャットで共通。状態は2つの軸: 実行部分（この版に入っているか・GPU で動かせるか）とモデル（未ダウンロードから使えるまで）。この版（P2）には実行部分が無く、帯は最初から左端の「この版ではローカルAIを使えません」。未ダウンロードから先は実行部分がある場合の見本（ダウンロード・生成はしない）', kind: 'vue', figs: [
+    { kd: 'x', kdl: '使えない', b: 'この版（P2）', w: 346, h: 320, p: '実行部分が入っていない。ダウンロードを勧めない（ボタンなし）。', real: tr('noengine') },
+    { kd: 'e', b: '未ダウンロード', w: 346, h: 320, p: '容量と「準備する」。', arrow: '準備する', real: tr('idle') },
+    { kd: 'l', b: 'ダウンロード中', w: 346, h: 320, p: '進み具合の線と、止めるボタン。', arrow: '保存できた', real: tr('dl') },
+    { kd: 'l', b: '読み込み中', w: 346, h: 320, p: '回る印と「AIを読み込み中…」。', arrow: '使える', real: tr('load') },
+    { kd: 'o', b: '通常', w: 346, h: 320, p: '帯が消える。（見本の訳文）', arrow: 'メモリ不足など', real: tr('ready') },
+    { kd: 'x', b: '失敗', w: 346, h: 320, p: '理由と「もう一度」。', real: tr('err') },
   ] },
   { n: 2, title: 'スクリプト', fl: '結果の欄と下の状態の行で知らせる。エラーは行に印を付ける。', kind: 'vue', figs: [
     { kd: 'e', b: '待機', w: 526, h: 486, p: '結果の欄に、何が出るかを書く。', arrow: '▶ 実行', real: script('idle') },

@@ -80,7 +80,6 @@ export type SheetState = {
   /** DEV display test: environment override for 操作ヒント. */
   simEnv: '' | EnvKind;
   demo: 'ok' | 'load' | 'stale' | 'empty' | 'err';
-  ai: { model: '軽量' | '標準' | '高品質'; engine: '自動' | 'GPU' | 'CPU' };
   // 端末をつなぐ (見本。実通信は P4)
   myName: string;
   devices: PairedDevice[];
@@ -104,7 +103,7 @@ function newPairCode(): string {
 /** Sample data = prototype initial state (Main.dc.html 2245–2269). */
 export function initialSheetState(now: number): SheetState {
   return {
-    lastSel: null, pick: null, touched: {}, draft: {}, bulkTx: '', simEnv: '', demo: 'ok', ai: { model: '標準', engine: '自動' },
+    lastSel: null, pick: null, touched: {}, draft: {}, bulkTx: '', simEnv: '', demo: 'ok',
     myName: 'MacBook',
     devices: [
       { id: 'd1', n: 'iPhone', type: 'phone', on: true, last: now },
