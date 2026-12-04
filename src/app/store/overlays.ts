@@ -335,18 +335,44 @@ export function sampleNotice(d: Dashboard): NoticeBar {
   return { d: 'M5 6h14M5 10h14M5 14h9', text: 'iPhoneから文：' + text, al: 'コピー', act: () => { void copyText(d, text); d.ui.rcv = null; }, t: d.now() };
 }
 
+/** 未読の件数 of a placement (0: none). */
+export function unreadOf(d: Dashboard, id: string): number {
+  return d.ui.unread?.[id] ?? 0;
+}
+/** All unread items (the 一覧 button's badge and the tab title). */
+export function unreadTotal(d: Dashboard): number {
+  return Object.values(d.ui.unread ?? {}).reduce((a, n) => a + n, 0);
+}
+/** Sets (0 or less: clears) the unread count of a placement. */
+export function setUnread(d: Dashboard, id: string, n: number): void {
+  const cur = d.ui.unread ?? {};
+  if ((cur[id] ?? 0) === Math.max(0, n)) return;
+  const next = { ...cur };
+  if (n > 0) next[id] = n; else delete next[id];
+  d.ui.unread = next;
+}
+/** The badge text (「99+」 above 99). */
+export const badgeText = (n: number): string => (n > 99 ? '99+' : String(n));
+/** The tab title with unread items: 「(2) リキッドグラス・ダッシュボード」 (仕様書 9章「タブが裏にある」). */
+export function tabTitle(base: string, n: number): string {
+  const b = base.replace(/^\(\d+\+?\) /, '');
+  return n > 0 ? '(' + badgeText(n) + ') ' + b : b;
+}
+
 export const updOpen = (d: Dashboard): boolean => d.ui.upd && !d.ui.updLater && d.ui.tour < 0;
 export function updLater(d: Dashboard): void {
   d.ui.updLater = true;
   d.toast('次に開いたときに新しい版になります', 'info');
 }
 /**
- * What a reload stops (prototype `updGo` `busy`): the names of the running 継続実行 placements of the runtime (録音、ポモドーロ、
- * ストップウォッチ…; `runtimeOf(d).active()`), each name once, in board order. Their run state is not saved (実装ガイド 6章).
- * The prototype's スクリプトの実行・ローカルAI・画像の変換 join through the runtime when those kinds are made (P2d・P2e).
+ * What a reload stops (prototype `updGo` `busy`): the running 継続実行 placements (録音、ポモドーロ、ストップウォッチ…) and the
+ * 要求実行 placements with a run in progress (スクリプトの実行、画像の変換; 利用者の決定 2026-11-30), from the runtime
+ * (`runtimeOf(d).busy()`), each once, in board order. A run state may name itself (`label`, 「スクリプトの実行」); otherwise the
+ * kind name. Their run state is not saved (実装ガイド 6章).
  */
 export function reloadStops(d: Dashboard): string[] {
-  return [...new Set(runtimeOf(d).active().map(nameOf))];
+  const rt = runtimeOf(d);
+  return [...new Set(rt.busy().map(id => rt.busyLabel(id) ?? nameOf(id)))];
 }
 
 /** The confirmation of 「再読み込み」 while something runs (prototype `dlg: 'reload'`). */

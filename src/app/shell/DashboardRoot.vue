@@ -10,6 +10,7 @@ import { AUTO_FOCUS_KIND } from '../registry/registry';
 import { kindOf } from '../registry/instances';
 import { FULLSCREEN, WIDGETS, WIDGET_RUNNERS } from '../../widgets';
 import { runtimeOf, startRuntime } from '../runtime/runtime';
+import { tabTitle, unreadTotal } from '../store/overlays';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 import BottomNav from './BottomNav.vue';
@@ -186,6 +187,10 @@ onMounted(() => {
   d.ui.online = navigator.onLine;
   listen('online', () => { d.ui.online = true; });
   listen('offline', () => { d.ui.online = false; });
+  // 未読があるとタブ名に「(N)」（仕様書 9章「タブが裏にある」、利用者の決定 2026-11-30）. Counts only, never content.
+  const baseTitle = tabTitle(document.title, 0);
+  cleanups.push(watch(() => unreadTotal(d), (n) => { document.title = tabTitle(baseTitle, n); }, { immediate: true }));
+  cleanups.push(() => { document.title = baseTitle; });
   const iv = setInterval(() => { d.ui.t = d.now(); }, 1000);
   cleanups.push(() => { clearInterval(iv); });
   // #p=3 opens that screen in this tab only (仕様書 2章).

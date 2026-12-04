@@ -34,7 +34,7 @@ describe('登録の perm と、お願いを出せる種類・states の一致', 
     expect(by('geo')).toEqual(['rain', 'sun', 'weather']);
     expect(by('notify')).toEqual(['agenda', 'alarm', 'countdown', 'habit', 'pomo']);
     expect(by('mic')).toEqual(['recorder']);
-    expect(by('clipboard')).toEqual(['clip', 'share']);
+    expect(by('clipboard')).toEqual(['clip', 'script', 'share']);
     for (const r of Object.values(REGISTRY)) expect(r.states.includes('perm'), r.id).toBe(r.perm.length > 0);
   });
   it('a card is shown for exactly the kinds listing the permission (geo・mic・clipboard・notify)', () => {

@@ -3,7 +3,7 @@ import { Dashboard } from './store';
 import { memoryStore } from './persist';
 import {
   closeMenu, collapse, menuGeometry, menuHeight, menuKeyTarget, noticeOpen, placeTemp, selectMenuItems, tempSize, tipFor,
-  reloadStops, tourEnd, tourNext, tourView, TOUR_STEPS, updGo, updLater, updOpen, widgetMenuItems,
+  reloadStops, setUnread, tabTitle, unreadOf, unreadTotal, badgeText, tourEnd, tourNext, tourView, TOUR_STEPS, updGo, updLater, updOpen, widgetMenuItems,
 } from './overlays';
 import { runtimeOf } from '../runtime/runtime';
 import type { MenuAnchor } from './types';
@@ -210,6 +210,35 @@ describe('top bars', () => {
     expect(d.ui.dlg).toBeNull();
     expect(updOpen(d)).toBe(false);
     expect(d.ui.toasts.map(t => t.text)).toContain('新しい版にしました（見本）');
+  });
+  it('要求実行 with a run in progress is named too (利用者の決定 2026-11-30): its run state\'s label, else the kind name; board order', () => {
+    const d = dash();
+    const rt = runtimeOf(d);
+    rt.set('script', { phase: 'done', label: 'スクリプトの実行' });
+    rt.set('translate', { phase: 'run' });
+    expect(reloadStops(d)).toEqual(['翻訳']);
+    rt.set('script', { phase: 'run', label: 'スクリプトの実行' });
+    rt.set('imgconv', { phase: 'run', label: '画像の変換', items: [] });
+    rt.set('recorder', { on: true, start: T0, takes: [], play: null });
+    const order = d.g.order;
+    const want = (['script', 'translate', 'imgconv', 'recorder'] as const).slice().sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const names = { script: 'スクリプトの実行', translate: '翻訳', imgconv: '画像の変換', recorder: '録音' } as const;
+    expect(reloadStops(d)).toEqual(want.map(id => names[id]));
+    // A 継続実行 state shape on a 要求実行 kind (or the reverse) does not count.
+    rt.set('script', { on: true });
+    expect(reloadStops(d)).not.toContain('スクリプトの実行');
+  });
+  it('未読の件数 (badge, sheet, tab title): counts only, cleared at 0', () => {
+    const d = dash();
+    expect(unreadTotal(d)).toBe(0);
+    setUnread(d, 'share', 3);
+    expect([unreadOf(d, 'share'), unreadTotal(d)]).toEqual([3, 3]);
+    expect(tabTitle('ダッシュボード', 3)).toBe('(3) ダッシュボード');
+    expect(tabTitle('(3) ダッシュボード', 0)).toBe('ダッシュボード');
+    expect(tabTitle('ダッシュボード', 120)).toBe('(99+) ダッシュボード');
+    expect(badgeText(120)).toBe('99+');
+    setUnread(d, 'share', 0);
+    expect(d.ui.unread).toEqual({});
   });
   it('a placement dropped from the order is not named', () => {
     const d = dash();
