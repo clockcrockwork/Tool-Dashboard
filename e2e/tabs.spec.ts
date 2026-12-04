@@ -54,6 +54,11 @@ test('アラームは担当の1枚だけが知らせ、そのタブを閉じる�
   await expect(alarmToasts(a, '07:00')).toHaveCount(1);
   await expect(alarmToasts(b, '07:00')).toHaveCount(0);
   await a.close();
+  // The lock passes to B shortly after A closes (the browser releases it asynchronously); wait until nobody is queued.
+  await expect.poll(() => b.evaluate(async () => {
+    const q = await navigator.locks.query();
+    return [q.held?.filter(l => l.name === 'lgd:alarm').length, q.pending?.filter(l => l.name === 'lgd:alarm').length];
+  })).toEqual([1, 0]);
   await context.clock.pauseAt(new Date('2026-11-19T22:29:50+09:00'));
   await context.clock.runFor(11_000);
   await expect(alarmToasts(b, '22:30')).toHaveCount(1);
