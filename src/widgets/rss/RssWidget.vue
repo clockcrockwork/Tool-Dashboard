@@ -4,7 +4,7 @@
  * Prototype: Main.dc.html section data-w="rss" (markup 1021–1039), values `renderVals()` `feeds` `feedItems`.
  *
  * - 見本のデータ（接続の点で見本と示す）。取得・更新は表示中だけ（`status.ts`・`../shared/source.ts`、登録の `refresh`）。
- * - 5つの状態は共通の枠の覆い（`stateClass`）。選んでいるフィードは保存しない（プロトタイプと同じ。配置ごとの runtime）。
+ * - 5つの状態は共通の枠の覆い（`stateClass`）。選んでいるフィードは記録（`data.ts`）に名前で保存する（利用者の決定 2026-12-04 U4。プロトタイプは保存しない）。
  */
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';

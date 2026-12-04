@@ -11,7 +11,7 @@ import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { POMO_IDLE, pomoFinished } from './pomo';
-import { pomoRunOf, setPomoRun } from './status';
+import { pomoRunOf, pomoToggle, setPomoRun } from './status';
 
 export const pomoRunner: Runner = {
   start(ctx) {
@@ -19,6 +19,8 @@ export const pomoRunner: Runner = {
     const rt = runtimeOf(d);
     const plan = (): void => {
       const r = pomoRunOf(d, id);
+      // 実行中の表示 (U5): 「止める」 pauses (the rest stays; start again from the widget).
+      ctx.active(r.on ? { label: 'ポモドーロ', stop: () => { if (pomoRunOf(d, id).on) pomoToggle(d, id); } } : null);
       if (!r.on || r.endAt === null) { ctx.cancel(); return; }
       const rid = rt.rid(id);
       ctx.at(r.endAt, (now) => { finish(rid, now); });
@@ -27,7 +29,7 @@ export const pomoRunner: Runner = {
       if (rt.rid(id) !== rid) return;
       if (!pomoFinished(pomoRunOf(d, id), now)) { plan(); return; }
       setPomoRun(d, id, POMO_IDLE);
-      ctx.notify({ key: 'pomo:' + id + ':' + String(rid), text: 'ポモドーロ完了', body: '集中の時間が終わりました', kind: 'ok' });
+      ctx.notify({ key: 'pomo:' + id + ':' + String(rid), text: 'ポモドーロ完了', body: '集中の時間が終わりました', kind: 'ok', stay: true });
     }
     watch(() => rt.rid(id), plan, { immediate: true, flush: 'sync' });
   },

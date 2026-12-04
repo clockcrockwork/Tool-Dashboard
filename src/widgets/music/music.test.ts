@@ -57,6 +57,18 @@ describe('ミュージックの再生（継続実行・保存しない）', () =
     expect(runtimeOf(d).active()).not.toContain('music');
     r.stop();
   });
+  it('実行中の表示（U5）: 「ミュージック」 while playing; its 止める pauses', () => {
+    const r = runDash();
+    const { d } = r;
+    d.g.order = [...d.g.order.filter(x => x !== 'music'), 'music'];
+    musicToggle(d, 'music');
+    const a = runtimeOf(d).activities().find(x => x.id === 'music');
+    expect(a?.label).toBe('ミュージック');
+    a?.stop();
+    expect(musicOf(d, 'music').on).toBe(false);
+    expect(runtimeOf(d).activities()).toEqual([]);
+    r.stop();
+  });
   it('nothing is saved; a reload starts stopped at 1:12', async () => {
     const store = memoryStore();
     const r = runDash(store);

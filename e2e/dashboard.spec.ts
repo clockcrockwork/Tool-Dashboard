@@ -110,3 +110,27 @@ test('screens move with the bottom bar arrows on a phone', async ({ page, isMobi
   await page.locator('.nav button[aria-label="ホームへ"]').click();
   await expect(dots.nth(0)).toHaveAttribute('aria-current', 'page');
 });
+
+test('ファイルから読み込み: the picked file is read only after the confirmation (review 2026-12-04 #22)', async ({ page }) => {
+  await open(page);
+  const exported = JSON.stringify({
+    format: 'lgd-dashboard', v: 1, at: T0.getTime(),
+    global: { v: 1, gs: { acc: 4 } },
+    widgets: { memo: { v: 1, dv: 1, cfg: {}, data: { text: '# ファイルのメモ', done: {} } } },
+  });
+  await page.locator('.nav button[aria-label="全体の設定"]').click();
+  const sheet = page.locator('.sheet.open[aria-label="全体の設定"]');
+  await sheet.getByRole('button', { name: 'データ' }).click();
+  await sheet.locator('input[type=file]').setInputFiles({ name: 'dashboard.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
+  const dlg = page.locator('.dlg.open');
+  await expect(dlg).toContainText('読み込んで置き換えますか');
+  await expect(dlg).toContainText('2026/11/19 10:24に書き出したデータ');
+  await dlg.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(dlg).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem('lgd.v1:w:memo') ?? '')).not.toContain('ファイルのメモ');
+
+  await sheet.locator('input[type=file]').setInputFiles({ name: 'dashboard.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
+  await dlg.getByRole('button', { name: '置き換える' }).click();
+  await expect(page.locator('.toast').filter({ hasText: '読み込みました' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('lgd.v1:w:memo') ?? '')).toContain('ファイルのメモ');
+});

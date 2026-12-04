@@ -27,6 +27,7 @@ import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
 import { shareData } from './share/data';
+import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -119,6 +120,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   mixer: mixerData as WidgetDataDef<unknown>,
   // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先 `<配置ID>:items`）。表・スクリプトの記録は区画に入れず `<配置ID>:table`・`<配置ID>:scripts`.
   share: shareData as WidgetDataDef<unknown>,
+  // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
+  rss: rssData as WidgetDataDef<unknown>,
 };
 
 /**

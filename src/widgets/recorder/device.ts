@@ -16,9 +16,26 @@ export type RecHandle = Readonly<{
 /** A take being played. */
 export type Playback = Readonly<{ stop: () => void }>;
 
+/**
+ * Why the microphone could not be opened (review 2026-12-04 #25): `denied` = not allowed (the request card says how to allow
+ * it); `unavailable` = allowed or not asked, but there is no microphone or this browser cannot record its format.
+ */
+export class RecOpenError extends Error {
+  readonly kind: 'denied' | 'unavailable';
+  constructor(kind: 'denied' | 'unavailable') {
+    super(kind);
+    this.kind = kind;
+  }
+}
+
 export type RecDevice = Readonly<{
-  /** Asks the browser for the microphone (only from 「マイクを使う」/「もう一度」) and starts recording. Rejects when refused. */
-  open: () => Promise<RecHandle>;
+  /**
+   * Asks the browser for the microphone (only from 「マイクを使う」/「もう一度」) and starts recording. Rejects with
+   * `RecOpenError` (anything else counts as `unavailable`); the microphone is never left open after a rejection.
+   * `lost` is called once when the recording ends by itself (the microphone was unplugged, a Bluetooth headset went away, the
+   * system turned it off); `stop` then gives what was recorded until then.
+   */
+  open: (lost?: () => void) => Promise<RecHandle>;
   /** Plays `url`; `ended` is called when it finishes by itself. Rejects when it cannot play. */
   play: (url: string, ended: () => void) => Promise<Playback>;
   url: (b: Blob) => string;
@@ -38,14 +55,31 @@ function audioContext(): AudioCtx | null {
 }
 
 export const BROWSER_REC: RecDevice = {
-  open: async () => {
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new Error('no recorder');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mr = new MediaRecorder(stream);
+  open: async (lost) => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new RecOpenError('unavailable');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : '';
+      throw new RecOpenError(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'unavailable');
+    }
+    const ac = audioContext();
+    const release = (): void => {
+      stream.getTracks().forEach((t) => { t.stop(); });
+      try { void ac?.close(); } catch { /* closed */ }
+    };
+    let mr: MediaRecorder;
+    try {
+      mr = new MediaRecorder(stream);
+    } catch {
+      // The microphone is open but this browser cannot record it: close it at once (it stayed 「使用中」 before).
+      release();
+      throw new RecOpenError('unavailable');
+    }
     const chunks: Blob[] = [];
     let an: AnalyserNode | null = null;
     let buf: Uint8Array<ArrayBuffer> | null = null;
-    const ac = audioContext();
     try {
       if (ac) {
         an = ac.createAnalyser();
@@ -55,16 +89,30 @@ export const BROWSER_REC: RecDevice = {
       }
     } catch { an = null; }
     mr.ondataavailable = (ev) => { if (ev.data.size) chunks.push(ev.data); };
-    const release = (): void => {
-      stream.getTracks().forEach((t) => { t.stop(); });
-      try { void ac?.close(); } catch { /* closed */ }
+    // The recorder stops by itself when the microphone goes away: its stop event comes once, whoever stopped it.
+    let asked = false;
+    let done: (b: Blob | null) => void = () => {};
+    const ended = new Promise<Blob | null>((r) => { done = r; });
+    mr.onstop = () => {
+      release();
+      done(chunks.length ? new Blob(chunks, { type: mr.mimeType || 'audio/webm' }) : null);
+      if (!asked) lost?.();
     };
-    mr.start();
+    const halt = (): void => { try { if (mr.state !== 'inactive') mr.stop(); } catch { release(); done(null); } };
+    mr.onerror = halt;
+    for (const t of stream.getAudioTracks()) t.addEventListener('ended', halt);
+    try {
+      mr.start();
+    } catch {
+      release();
+      throw new RecOpenError('unavailable');
+    }
     return {
-      stop: () => new Promise<Blob | null>((resolve) => {
-        mr.onstop = () => { release(); resolve(chunks.length ? new Blob(chunks, { type: mr.mimeType || 'audio/webm' }) : null); };
-        try { mr.stop(); } catch { release(); resolve(null); }
-      }),
+      stop: () => {
+        asked = true;
+        halt();
+        return ended;
+      },
       level: () => {
         if (!an || !buf) return 0;
         an.getByteTimeDomainData(buf);

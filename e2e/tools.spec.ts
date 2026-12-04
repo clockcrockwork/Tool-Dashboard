@@ -250,6 +250,25 @@ test('ミュージック: 再生 → 別の画面へ移って戻ると、位置�
   expect(await saved(page)).not.toContain('"pos"');
 });
 
+test('実行中の表示（利用者の決定 U5）: ミュージックと環境音が鳴っている間は下部バーの上に出て、「止める」で止まる', async ({ page }) => {
+  await open(page);
+  const bar = page.locator('.runbar');
+  await expect(bar).not.toHaveClass(/open/);
+  await toWidget(page, 'music');
+  await w(page, 'music').getByRole('button', { name: '再生・一時停止' }).click();
+  await toWidget(page, 'mixer');
+  await w(page, 'mixer').getByRole('button', { name: '環境音を再生' }).click();
+  await expect(bar).toHaveClass(/open/);
+  await expect(bar.getByRole('button', { name: 'ミュージック（実行中）を開く' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: '環境音（実行中）を開く' })).toBeVisible();
+  await bar.locator('.run').filter({ hasText: 'ミュージック' }).getByRole('button', { name: '止める' }).click();
+  await expect(bar.getByRole('button', { name: 'ミュージック（実行中）を開く' })).toHaveCount(0);
+  await bar.locator('.run').filter({ hasText: '環境音' }).getByRole('button', { name: '止める' }).click();
+  await expect(bar).not.toHaveClass(/open/);
+  await toWidget(page, 'music');
+  await expect(w(page, 'music').getByRole('button', { name: '再生・一時停止' })).toHaveAttribute('aria-pressed', 'false');
+});
+
 // ----- スライドショー -----
 
 const slideStatus = (page: Page) => w(page, 'slides').locator('.vh[role="status"]');

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /** 全体の設定 (prototype markup Main.dc.html 1792–1872). */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useDash } from '../../context';
 import { ACCENTS } from '../../store/defaults';
 import {
-  detectEnv, exportCopy, homeBoardIndex, importFromClipboard, lastExportText, presetAll, presetMinimal, resetAll, sectionOpen,
+  detectEnv, exportCopy, homeBoardIndex, importFromClipboard, importFromFile, lastExportText, presetAll, presetMinimal, resetAll, sectionOpen,
   selectExpanded, selectLabel, setVeil, sheetState, toggleSection,
 } from '../../store/sheets';
 import { DIALOG_SAMPLES, install, installPrompt, pageLoading, tourStart } from '../../store/overlays';
@@ -86,6 +86,15 @@ function togOffline(): void { Object.assign(d.ui, { online: !d.ui.online, panel:
 /** 「アプリとして入れる」: only where the browser offers the install prompt and not already an app. */
 const canInstall = computed(() => !!installPrompt.value && (st.simEnv || detectEnv()) !== 'app');
 function notYet(): void { d.toast('この表示テストは未実装です', 'info'); }
+
+/** ファイルから読み込み (review 2026-12-04 #22): the picked file goes through the same check and confirmation. */
+const fileIn = ref<HTMLInputElement | null>(null);
+function pickFile(e: Event): void {
+  const el = e.target as HTMLInputElement;
+  const f = el.files?.[0];
+  el.value = '';
+  if (f) void importFromFile(d, f);
+}
 </script>
 
 <template>
@@ -156,13 +165,15 @@ function notYet(): void { d.toast('この表示テストは未実装です', 'in
       <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
         <button class="chip" @click="exportCopy(d)">書き出し（コピー）</button>
         <button class="chip" @click="d.exportFile()">ファイルに保存</button>
-        <button class="chip" @click="importFromClipboard(d)">読み込み</button>
+        <button class="chip" @click="importFromClipboard(d)">読み込み（貼り付け）</button>
+        <button class="chip" @click="fileIn?.click()">ファイルから読み込み</button>
         <button class="chip" @click="presetMinimal(d)">ミニマル構成</button>
         <button v-if="DEV" class="chip" @click="presetAll(d)">すべて並べる</button>
         <button class="chip" @click="resetAll(d)">初期状態に戻す</button>
       </div>
       <p class="cap" style="margin: 10px 0 0">{{ lastExportText(d) }}</p>
-      <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。書き出しはクリップボードへのコピー、読み込みはクリップボードからの貼り付けです。</p>
+      <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。</p>
+      <input ref="fileIn" type="file" accept="application/json,.json" hidden aria-hidden="true" tabindex="-1" @change="pickFile">
     </CollapseSection>
     <a v-if="DEV" href="/design/claude-design/Spec.dc.html" class="chip" style="width: 100%; margin-top: 12px; text-decoration: none; color: inherit">仕様書を開く</a>
   </aside>
