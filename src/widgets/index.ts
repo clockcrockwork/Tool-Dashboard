@@ -4,7 +4,8 @@
  * the catalog still lists them (see docs/lgd/development-flow.md).
  */
 import { defineAsyncComponent, type Component } from 'vue';
-import type { WidgetDataDef } from '../app/store/store';
+import type { Dashboard, WidgetDataDef } from '../app/store/store';
+import type { DialogSpec } from '../app/store/types';
 import type { Runner } from '../app/runtime/runtime';
 import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
@@ -28,6 +29,8 @@ import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
 import { shareData } from './share/data';
 import { translateData } from './translate/data';
+import { chatRunner } from './chat/runner';
+import { keepOffConfirm } from './chat/status';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -134,6 +137,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
  * Kinds whose run can be computed from a start time (stopwatch) need none.
  */
 export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
+  // AIチャットの「会話を保存」がオフになったら、閉じていても保存した会話を空にする（レビュー 2026-12-04 #29）.
+  chat: chatRunner,
   alarm: alarmRunner,
   pomo: pomoRunner,
   // P2b: 予定の通知（設定「通知」、未配置でも見張る）.
@@ -143,3 +148,13 @@ export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   // 受け渡しの未読の件数と上部の帯（利用者の決定 2026-11-30）。受信（P4）もここに入る.
   share: shareRunner,
 };
+
+/**
+ * 設定シートで設定を変える前の確かめ（種類ごと）. 確かめが要るときは `DialogSpec` を返し、シートは「OK」で書く。null ならそのまま書く。
+ * 読み込み・元に戻す・別のタブからの変更には出さない（そちらは runner が後始末をする）。
+ */
+export const WIDGET_CFG_CONFIRM: Readonly<Record<string, (d: Dashboard, id: string, k: string, v: unknown) => Promise<DialogSpec | null>>> = {
+  // 「会話を保存」をオフにすると保存した会話（N件）を消す（利用者の決定 2026-12-04 U6）.
+  chat: (d, id, k, v) => (k === 'keep' && v === false ? keepOffConfirm(d, id) : Promise.resolve(null)),
+};
+
