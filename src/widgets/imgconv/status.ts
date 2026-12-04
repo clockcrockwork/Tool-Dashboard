@@ -12,7 +12,7 @@
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { imgConverter } from './convert';
-import { ERR_TEXT, IMG_ADD_MAX, imgOpt, isImageFile, outName, type ImgItem, type ImgOpt } from './imgconv';
+import { ERR_TEXT, IMG_ADD_MAX, IMG_LIST_MAX, imgOpt, isImageFile, outName, type ImgItem, type ImgOpt } from './imgconv';
 import type { SampleSpec } from './sample';
 
 type Mem = { disposed: boolean; files: Map<string, Blob>; thumbs: Map<string, string>; outs: Map<string, string>; gen: Map<string, number>; specs: Map<string, SampleSpec>; busy: boolean; seq: number };
@@ -108,14 +108,17 @@ export function addFiles(d: Dashboard, id: string, files: readonly File[]): Prom
   const imgs = files.filter(isImageFile);
   if (files.length > imgs.length) d.toast('画像ではないファイルを除きました（' + String(files.length - imgs.length) + '件）', 'info');
   if (!imgs.length) return Promise.resolve();
+  const room = IMG_LIST_MAX - itemsOf(d, id).length;
+  if (room <= 0) { d.toast('一覧に置けるのは' + String(IMG_LIST_MAX) + '件までです。保存したものを消してから追加してください', 'warn'); return Promise.resolve(); }
   if (imgs.length > IMG_ADD_MAX) d.toast('一度に追加できるのは30件までです', 'info');
+  else if (imgs.length > room) d.toast('一覧に置けるのは' + String(IMG_LIST_MAX) + '件までです（' + String(room) + '件を追加）', 'info');
   const m = mem(d, id);
   if (!m.disposed) {
     // The placement leaves the order (reading a file, undo) or the runtime stops: the URLs are released.
     m.disposed = true;
     runtimeOf(d).onDispose(id, () => { releaseAll(d, id); m.disposed = false; });
   }
-  const add = imgs.slice(0, IMG_ADD_MAX).map((f): ImgItem => {
+  const add = imgs.slice(0, Math.min(IMG_ADD_MAX, room)).map((f): ImgItem => {
     const iid = 'i' + d.now().toString(36) + String(m.seq++);
     m.files.set(iid, f);
     let th = '';

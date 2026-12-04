@@ -41,6 +41,24 @@ test('reads the device through the feeds; a row it cannot read shows — and an 
   expect(local).not.toContain('lgd.v1:w:meter');
 });
 
+test('「大きな記録」と「設定の保存先」（利用者の決定 U7）: 設定の保存先は localStorage の文字数 ÷ 約500万文字', async ({ page }) => {
+  // 1,000,000 characters of another key on this origin (the same limit): about 20%.
+  await page.addInitScript(() => { if (!localStorage.getItem('other.app')) localStorage.setItem('other.app', 'x'.repeat(999_991)); });
+  await open(page);
+  await expect(row(page, 'storage')).toHaveAttribute('title', /^大きな記録：/);
+  const st = row(page, 'settings');
+  await expect(st).toHaveAttribute('data-state', 'ok');
+  await expect(st).toHaveAttribute('title', /^設定の保存先：\d+%（設定と記録の保存先（約5MB）のうち使用中）$/);
+  const n = Number(await st.locator('.num').textContent());
+  expect(n).toBeGreaterThanOrEqual(20);
+  expect(n).toBeLessThan(25);
+  // The four rows fit in the 2×1 widget (the prototype has three).
+  const box = await page.locator('.w[data-wid="meter"]').boundingBox();
+  const rows = await page.locator('.w[data-wid="meter"] [data-meter]').evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return [r.top, r.bottom]; }));
+  expect(rows).toHaveLength(4);
+  if (box) for (const [t, b] of rows) { expect(t).toBeGreaterThanOrEqual(box.y); expect(b).toBeLessThanOrEqual(box.y + box.height); }
+});
+
 test('without the battery API (Safari, Firefox) the row says it cannot be read', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'getBattery', { configurable: true, value: undefined });

@@ -248,3 +248,42 @@ describe('許可のお願い（共通の枠の cover、明示の操作から）'
     expect(d.cfg.alarm).toEqual({});
   });
 });
+
+describe('鳴っている知らせは止めるまで残る (review 2026-12-04 #23)', () => {
+  it('a stay notice keeps its toast with 止める; newer toasts do not push it out', () => {
+    fakeNotify('granted');
+    const d = make();
+    notify(d, 'alarm', { ...MSG, stay: true });
+    for (let i = 0; i < 5; i++) d.toast('ほかの知らせ ' + String(i));
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    const t = d.ui.toasts.find(x => x.text === 'アラーム 07:00');
+    expect(t).toMatchObject({ stay: true, act: { label: '止める' } });
+    expect(d.ui.toasts.filter(x => !x.stay)).toEqual([]);
+    d.dropToast(t?.id ?? -1);
+    expect(toastTexts(d)).toEqual([]);
+  });
+  it('an ordinary notice still fades', () => {
+    fakeNotify('granted');
+    const d = make();
+    notify(d, 'alarm', MSG);
+    vi.advanceTimersByTime(10_000);
+    expect(toastTexts(d)).toEqual([]);
+  });
+  it('a visible tab without the focus (another app in front) also gets the browser notification', () => {
+    const f = fakeNotify('granted');
+    f.tabFocused = false;
+    const d = make();
+    notify(d, 'alarm', { ...MSG, stay: true });
+    expect(f.shown).toEqual([{ title: 'アラーム', body: '07:00', tag: 'lgd-' + MSG.key }]);
+  });
+  it('hidden in public: the generic toast stays too, without the alarm\'s text', () => {
+    fakeNotify('granted');
+    const d = make();
+    d.setCfg('alarm', 'veil', true);
+    d.setG('veil', true);
+    expect(notify(d, 'alarm', { ...MSG, stay: true })).toBe('veiled');
+    vi.advanceTimersByTime(60_000);
+    expect(d.ui.toasts.map(x => [x.text, x.stay])).toEqual([[VEILED_TOAST, true]]);
+  });
+});
+

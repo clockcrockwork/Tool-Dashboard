@@ -93,7 +93,8 @@ const todoFeed: Feed<Gauge> = {
 | 行 | API | 読むもの | 読めない環境 | 変化の知らせ |
 | --- | --- | --- | --- | --- |
 | バッテリー | `navigator.getBattery()` | 残量と充電中かどうか | Safari・Firefox（`none`） | `levelchange`・`chargingchange` |
-| ストレージ | `navigator.storage.estimate()` | **このサイトが使える量のうちの使用中**（端末の空き容量はブラウザから読めない） | API が無いブラウザ（`none`） | 無い → タブが前面に戻ったら読み直す |
+| 大きな記録（ストレージ） | `navigator.storage.estimate()` | **このサイトが使える量のうちの使用中**（端末の空き容量はブラウザから読めない）。IndexedDB などの大きな記録の量で、設定の保存先（localStorage）は入らないことが多い | API が無いブラウザ（`none`） | 無い → タブが前面に戻ったら読み直す |
+| 設定の保存先 | `d.savedChars()`（localStorage のこのサイトのキーと値の文字数） | **目安の 500 万文字（約5MB）のうちの使用中**。「容量がいっぱいで保存できません」はこちらがいっぱいのとき（利用者の決定 2026-12-04 U7、`meter/settings-store.ts`） | 保存先を読めない（`err`） | 無い → タブが前面に戻ったら読み直す |
 | メモリ | `performance.memory`（Chromium 系・非標準） | **このページの JS が使える量のうちの使用中**（端末全体のメモリ使用率はブラウザから読めない） | Chromium 以外（`none`、note に理由） | 無い → タブが前面に戻ったら読み直す |
 
 - **許可を求めない。** どの API も許可が要らない。

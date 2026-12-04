@@ -69,6 +69,17 @@ export type SourceDef<T> = Readonly<{
 
 export function externalSource<T>(def: SourceDef<T>): Source<T> {
   const runtimes = new WeakMap<Dashboard, SourceRuntime<T>>();
+  /**
+   * The newest request of each placement (a shown fetch or 「もう一度」). Only its answer is used: an older one — a retry for
+   * the feed chosen before, a retry overtaken by a fetch for a new key — is dropped (review 2026-12-04 #26).
+   */
+  const gens = new WeakMap<SourcePlace<T>, number>();
+  const nextGen = (p: SourcePlace<T>): number => {
+    const g = (gens.get(p) ?? 0) + 1;
+    gens.set(p, g);
+    return g;
+  };
+  const latest = (p: SourcePlace<T>, g: number): boolean => gens.get(p) === g;
   const runtime = (d: Dashboard): SourceRuntime<T> => {
     let r = runtimes.get(d);
     if (!r) {
@@ -96,13 +107,15 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const r = runtime(d);
     const p = place(d, id, key);
     r.st = 'load';
+    const g = nextGen(p);
     const adapter = opts.adapter ?? def.adapter();
     adapter.fetch(key, new AbortController().signal).then((val) => {
-      if (r.st !== 'load') return;
+      // Only the newest request of this placement, while it is shown (the same rule as the shown fetch).
+      if (!latest(p, g) || !isShown(d, id) || r.st !== 'load') return;
       Object.assign(p, { key, val, at: d.now() });
       settle(r, val);
     }, () => {
-      if (r.st === 'load') r.st = 'err';
+      if (latest(p, g) && r.st === 'load') r.st = 'err';
     });
   };
 
@@ -111,7 +124,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const refreshMs = opts.refreshMs === undefined ? def.refreshMs : opts.refreshMs;
     const r = runtime(d);
     const p = place(d, id, key());
-    let running: { ac: AbortController; key: string } | null = null;
+    let running: { ac: AbortController; key: string; g: number } | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
 
@@ -127,14 +140,14 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const start = (k: string): void => {
       if (running?.key === k) return;
       cancel();
-      const run = { ac: new AbortController(), key: k };
+      const run = { ac: new AbortController(), key: k, g: nextGen(p) };
       running = run;
       p.busy = true;
       // 取り直す間は「更新中」（前の内容を薄く残す）. 表示テストで決めた状態（失敗など）は上書きしない.
       if (r.st === 'ok') r.st = 'stale';
       adapter.fetch(k, run.ac.signal).then((val) => {
         // 古い応答（止めた後・表示されなくなった後・取るものが変わった後に届いたもの）は捨てる.
-        if (stopped || running !== run || !isShown(d, id) || key() !== k) return;
+        if (stopped || running !== run || !latest(p, run.g) || !isShown(d, id) || key() !== k) return;
         running = null;
         Object.assign(p, { key: k, val, at: d.now(), busy: false });
         settle(r, val);

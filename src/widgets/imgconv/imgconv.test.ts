@@ -6,8 +6,9 @@ import { REGISTRY } from '../../app/registry/registry';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { toastTexts } from '../../app/runtime/test-fixtures';
 import { WIDGET_DATA } from '../index';
-import { errKind, fitSize, fixOf, fmtB, imgOpt, isImageFile, outName, pctF, rowView, summary, type ImgItem } from './imgconv';
-import { resetImgConverter, setImgConverter, type ConvResult } from './convert';
+import { ERR_TEXT, IMG_LIST_MAX, errKind, fitSize, fixOf, fmtB, imgOpt, isImageFile, outName, pctF, rowView, summary, type ImgItem } from './imgconv';
+import { BROWSER_CONVERTER, resetImgConverter, setImgConverter, type ConvResult } from './convert';
+import { IMG_PIXELS_MAX, dimsOf, imageDims, tooLarge } from './dims';
 import { addFiles, canRerun, clearItems, imgSample, itemsOf, removeItem, rerunChanged, retryWith, saveAll } from './status';
 
 const NOW = new Date(2026, 10, 19, 10, 24, 36).getTime();
@@ -131,6 +132,19 @@ describe('画像変換: 変換（要求実行、一覧と画像は保存しな�
     expect(itemsOf(d, 'imgconv')).toHaveLength(30);
     expect(toastTexts(d)).toContain('一度に追加できるのは30件までです');
   });
+  it('at most 100 in the list, even over several adds (レビュー 2026-12-04 #28)', async () => {
+    fakeConverter();
+    const { d } = dash();
+    const batch = (k: number, n: number): File[] => Array.from({ length: n }, (_, i) => file('p' + String(k) + '-' + String(i) + '.png', 'image/png'));
+    for (let k = 0; k < 3; k++) await addFiles(d, 'imgconv', batch(k, 30));
+    expect(itemsOf(d, 'imgconv')).toHaveLength(90);
+    await addFiles(d, 'imgconv', batch(3, 20));
+    expect(itemsOf(d, 'imgconv')).toHaveLength(IMG_LIST_MAX);
+    expect(toastTexts(d)).toContain('一覧に置けるのは100件までです（10件を追加）');
+    await addFiles(d, 'imgconv', batch(4, 1));
+    expect(itemsOf(d, 'imgconv')).toHaveLength(IMG_LIST_MAX);
+    expect(toastTexts(d)).toContain('一覧に置けるのは100件までです。保存したものを消してから追加してください');
+  });
   it('「すべて保存」 says the downloads were started, not that they were saved; samples cannot be saved', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) });
@@ -153,5 +167,43 @@ describe('画像変換: 変換（要求実行、一覧と画像は保存しな�
     expect(summary(itemsOf(d, 'imgconv'))).toMatchObject({ main: '7.1 MB → 2.0 MB', pct: '−71%', count: '4件・失敗1' });
     saveAll(d, 'imgconv');
     expect(toastTexts(d)).toContain('見本なので保存できません');
+  });
+});
+
+describe('画像変換: 読む前の縦横（レビュー 2026-12-04 #28）', () => {
+  const be32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const le16 = (n: number): number[] => [n & 255, (n >>> 8) & 255];
+  const le24 = (n: number): number[] => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255];
+  const le32 = (n: number): number[] => [...le16(n & 0xffff), ...le16((n >>> 16) & 0xffff)];
+  const asc = (t: string): number[] => [...t].map(c => c.charCodeAt(0));
+  const png = (w: number, h: number): Uint8Array => Uint8Array.from([0x89, ...asc('PNG'), 13, 10, 26, 10, 0, 0, 0, 13, ...asc('IHDR'), ...be32(w), ...be32(h), 8, 6, 0, 0, 0]);
+  const gif = (w: number, h: number): Uint8Array => Uint8Array.from([...asc('GIF89a'), ...le16(w), ...le16(h), 0, 0, 0]);
+  const bmp = (w: number, h: number): Uint8Array => Uint8Array.from([...asc('BM'), ...new Array<number>(16).fill(0), ...le32(w), ...le32(h), 0, 0, 0, 0]);
+  const webpX = (w: number, h: number): Uint8Array => Uint8Array.from([...asc('RIFF'), 0, 0, 0, 0, ...asc('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, ...le24(w - 1), ...le24(h - 1)]);
+  const webpL = (w: number, h: number): Uint8Array => {
+    const v = ((w - 1) & 0x3fff) | (((h - 1) & 0x3fff) << 14);
+    return Uint8Array.from([...asc('RIFF'), 0, 0, 0, 0, ...asc('WEBPVP8L'), 0, 0, 0, 0, 0x2f, v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255, 0, 0, 0, 0, 0]);
+  };
+  const jpeg = (w: number, h: number): Uint8Array => Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, (h >>> 8) & 255, h & 255, (w >>> 8) & 255, w & 255, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  it('reads the size of PNG, GIF, BMP, WebP (VP8X, VP8L) and JPEG from the header; unknown formats give null', () => {
+    expect(dimsOf(png(20000, 20000))).toEqual({ w: 20000, h: 20000 });
+    expect(dimsOf(gif(640, 480))).toEqual({ w: 640, h: 480 });
+    expect(dimsOf(bmp(800, -600))).toEqual({ w: 800, h: 600 });
+    expect(dimsOf(webpX(5000, 4000))).toEqual({ w: 5000, h: 4000 });
+    expect(dimsOf(webpL(1024, 768))).toEqual({ w: 1024, h: 768 });
+    expect(dimsOf(jpeg(4032, 3024))).toEqual({ w: 4032, h: 3024 });
+    expect(dimsOf(Uint8Array.from(asc('....ftypavif')))).toBeNull();
+  });
+  it('more than 40 million pixels or a side over 16384px is refused before decoding (no createImageBitmap)', async () => {
+    expect([tooLarge({ w: 8000, h: 5000 }), tooLarge({ w: 8000, h: 5001 }), tooLarge({ w: 16385, h: 10 }), tooLarge({ w: 4032, h: 3024 })]).toEqual([false, true, true, false]);
+    expect(IMG_PIXELS_MAX).toBe(40_000_000);
+    const decode = vi.fn(() => Promise.reject(new Error('should not decode')));
+    vi.stubGlobal('createImageBitmap', decode);
+    const r = await BROWSER_CONVERTER.convert(new Blob([png(20000, 20000).slice().buffer]), imgOpt('WebP', 80, '元のまま'), () => {});
+    expect(r).toEqual({ ok: false, ek: 'huge' });
+    expect(decode).not.toHaveBeenCalled();
+    expect(fixOf(item({ st: 'err', ek: 'huge' }), 'WebP', '元のまま')).toEqual({ l: '選び直す', kind: 'repick' });
+    expect(ERR_TEXT.huge('WebP')).toBe('画像が大きすぎるため読み込みません（4000万画素・一辺16384pxまで）');
+    expect(await imageDims(new Blob([gif(10, 20).slice().buffer]))).toEqual({ w: 10, h: 20 });
   });
 });

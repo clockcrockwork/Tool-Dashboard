@@ -4,8 +4,8 @@ import { Dashboard } from '../../app/store/store';
 import { memoryStore } from '../../app/store/persist';
 import { WIDGET_DATA } from '../index';
 import { REC_IDLE, TAKES_MAX, addTake, levelOf, levelScale, recView, restoreTake, takeRows, type Take } from './recorder';
-import { resetRecDevice, setRecDevice, type RecDevice } from './device';
-import { deleteTake, micOf, playTake, recAskOf, recLevel, recOf, recToggle } from './status';
+import { RecOpenError, resetRecDevice, setRecDevice, type RecDevice } from './device';
+import { REC_MAX_MS, deleteTake, micOf, playTake, recAskOf, recLevel, recOf, recToggle } from './status';
 import { permCover, resetPermBrowser } from '../../app/runtime/permission';
 import { fakePerms, runDash, type FakePerms } from '../../app/runtime/test-fixtures';
 import { runtimeOf } from '../../app/runtime/runtime';
@@ -14,17 +14,21 @@ import { MIC_ASK } from './recorder';
 const T0 = new Date(2026, 10, 19, 10, 24, 36).getTime();
 const make = (store = memoryStore()): Dashboard => new Dashboard({ store, dataDefs: WIDGET_DATA });
 
-type Fake = RecDevice & { allow: boolean; opened: number; stopped: number; urls: string[]; revoked: string[]; playing: string[]; ended: (() => void) | null };
+type Fake = RecDevice & { allow: boolean; fail: boolean; hold: boolean; release: () => void; lost: (() => void) | null; opened: number; stopped: number; urls: string[]; revoked: string[]; playing: string[]; ended: (() => void) | null };
 /** The browser side of the recorder; `mic` sets what the Permissions API says first (`granted`: allowed already). */
 function fakeDevice(mic: 'granted' | 'prompt' = 'prompt'): Fake & { perms: FakePerms } {
   let n = 0;
   const perms = fakePerms({ mic });
   const f: Fake & { perms: FakePerms } = {
-    allow: true, opened: 0, stopped: 0, urls: [], revoked: [], playing: [], ended: null, perms,
-    open: () => {
+    allow: true, fail: false, hold: false, release: () => {}, lost: null, opened: 0, stopped: 0, urls: [], revoked: [], playing: [], ended: null, perms,
+    open: (lost) => {
       f.opened++;
-      if (!f.allow) return Promise.reject(new Error('NotAllowedError'));
-      return Promise.resolve({ stop: () => { f.stopped++; return Promise.resolve(new Blob(['x'])); }, level: () => 0.42 });
+      f.lost = lost ?? null;
+      if (!f.allow) return Promise.reject(new RecOpenError('denied'));
+      if (f.fail) return Promise.reject(new RecOpenError('unavailable'));
+      const h = { stop: () => { f.stopped++; return Promise.resolve(new Blob(['x'])); }, level: () => 0.42 };
+      if (f.hold) return new Promise((r) => { f.release = () => { r(h); }; });
+      return Promise.resolve(h);
     },
     play: (url, ended) => { f.playing.push(url); f.ended = ended; return Promise.resolve({ stop: () => { f.playing.push('stop:' + url); } }); },
     url: () => { const u = 'blob:' + String(++n); f.urls.push(u); return u; },
@@ -227,6 +231,80 @@ describe('配置が並びから消えたときの後始末（runtime の onDispo
     expect(runtimeOf(d).active()).toEqual(['recorder']);
     recToggle(d, 'recorder'); await flush();
     expect(runtimeOf(d).active()).toEqual([]);
+    r.stop();
+  });
+});
+
+describe('マイクの異常系 (review 2026-12-04 #25)', () => {
+  it('the microphone goes away while recording: the take until then is kept and it says so; recording works again', async () => {
+    const f = fakeDevice('granted');
+    const r = runDash();
+    const { d } = r;
+    recToggle(d, 'recorder'); await flush();
+    vi.advanceTimersByTime(1_500);
+    f.lost?.();
+    await flush();
+    expect(recOf(d, 'recorder')).toMatchObject({ on: false, takes: [{ dur: 1_500 }] });
+    expect(d.ui.toasts.map(x => x.text)).toContain('マイクが切れました。それまでの分を録音しました');
+    expect(runtimeOf(d).activities()).toEqual([]);
+    recToggle(d, 'recorder'); await flush();
+    expect(recOf(d, 'recorder').on).toBe(true);
+    r.stop();
+  });
+  it('no microphone or a format it cannot record: says so, no 「許可」 card, the permission is not marked refused', async () => {
+    const f = fakeDevice();
+    const d = make();
+    f.fail = true;
+    recToggle(d, 'recorder');
+    permCover(d, 'recorder')?.ok?.fn();
+    await flush();
+    expect(recAskOf(d, 'recorder')).toBe(false);
+    expect(micOf(d)).not.toBe('no');
+    expect(d.ui.toasts.map(x => x.text)).toContain('この端末では録音できません（マイクが見つからないか、録音の形式に対応していません）');
+    expect(recOf(d, 'recorder').on).toBe(false);
+  });
+  it('the placement is removed while the browser is still asking: the microphone that comes is closed at once', async () => {
+    const f = fakeDevice('granted');
+    const r = runDash();
+    const { d } = r;
+    f.hold = true;
+    recToggle(d, 'recorder'); await flush();
+    expect(f.opened).toBe(1);
+    d.g.order = d.g.order.filter(id => id !== 'recorder');
+    await flush();
+    f.release();
+    await flush();
+    expect(f.stopped).toBe(1);
+    expect(recOf(d, 'recorder').on).toBe(false);
+    expect(runtimeOf(d).activities()).toEqual([]);
+    r.stop();
+  });
+  it('the runtime stops while asking: the microphone that comes is closed too', async () => {
+    const f = fakeDevice('granted');
+    const r = runDash();
+    f.hold = true;
+    recToggle(r.d, 'recorder'); await flush();
+    r.stop();
+    f.release();
+    await flush();
+    expect(f.stopped).toBe(1);
+  });
+  it('stops by itself at 60 minutes and keeps the take; listed in 実行中 with 止める until then', async () => {
+    const f = fakeDevice('granted');
+    const r = runDash();
+    const { d } = r;
+    recToggle(d, 'recorder'); await flush();
+    expect(runtimeOf(d).activities().map(a => a.label)).toEqual(['録音']);
+    vi.advanceTimersByTime(REC_MAX_MS);
+    await flush();
+    expect(f.stopped).toBe(1);
+    expect(recOf(d, 'recorder')).toMatchObject({ on: false, takes: [{ dur: REC_MAX_MS }] });
+    expect(d.ui.toasts.map(x => x.text)).toContain('録音は60分までです。ここまでを録音しました');
+    expect(runtimeOf(d).activities()).toEqual([]);
+    recToggle(d, 'recorder'); await flush();
+    runtimeOf(d).activities()[0]?.stop();
+    await flush();
+    expect(f.stopped).toBe(2);
     r.stop();
   });
 });

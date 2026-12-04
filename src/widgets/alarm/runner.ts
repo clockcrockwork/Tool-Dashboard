@@ -37,7 +37,7 @@ export const alarmRunner: Runner = {
         const at = occurrence(hm, now);
         if (at === null || rung.get(i) === at) continue;
         rung.set(i, at);
-        if (ctx.owns('alarm')) ctx.notify({ key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info' });
+        if (ctx.owns('alarm')) ctx.notify({ key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info', stay: true });
       }
       prev = now;
       plan();

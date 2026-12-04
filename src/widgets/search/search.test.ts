@@ -19,6 +19,12 @@ describe('search', () => {
     expect(isCustomUrl('https://example.com/?q=%s')).toBe(true);
     expect(isCustomUrl('ftp://example.com/?q=%s')).toBe(false);
     expect(isCustomUrl('https://example.com/')).toBe(false);
+    // review 2026-12-04 #22: the scheme in any case; the words never in the host.
+    expect(isCustomUrl('HTTPS://example.com/?q=%s')).toBe(true);
+    expect(isCustomUrl('https://example.com/search/%s#%s')).toBe(true);
+    expect(isCustomUrl('https://%s.example.com/')).toBe(false);
+    expect(isCustomUrl('https://example.%s/')).toBe(false);
+    expect(isCustomUrl('https://%s@example.com/')).toBe(false);
     expect(buildSearchUrl({ eng: 'Bing', url: ' https://example.com/?q=%s ', scope: 2, q: 'x y' })).toBe('https://example.com/?q=x%20y');
   });
   it('empty query opens nothing', () => {
