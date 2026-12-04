@@ -9,6 +9,9 @@
  *   of `vd`), `states` the shared states the frame may show, `refresh` how the widget updates, `keys` keys used only inside
  *   the widget, `lazy` do not render until shown. `icon` and `share` stay undefined until decided (実装ガイド 7.6).
  *   `store` (record name and version) is not duplicated here: see `storeOf()` in `./store-ref.ts` (from `WIDGET_DATA`).
+ * - `run` the run lifetime and how a run starts (`RunLife`, p2a-followup.md 1章). Display updates stay in `refresh` only.
+ *   Kinds with `perm: ['notify']` notify through `src/app/runtime/notify.ts`; their 通知の設定 is the `tg` field `notify`
+ *   when the kind has one (ポモドーロ「完了を通知」、ハビット「達成を通知」、カウントダウン「当日に通知」), else always on (アラーム: the switches are the setting).
  * - `REGISTRY_ORDER` is the catalog order (5 categories + local AI); `DEFAULT_ORDER` is the board order.
  */
 export type FieldType = 'tg' | 'sg' | 'st' | 'rg' | 'tx' | 'tm' | 'dt';
@@ -45,6 +48,25 @@ export const OVERLAY_STATES: readonly WidgetState[] = ['load', 'stale', 'empty',
  * (true for every kind: 未配置・表示中でない画面では更新しない).
  */
 export type Refresh = Readonly<{ every: number | null; visible: boolean }>;
+/**
+ * 実行の寿命と開始の条件 (p2a-followup.md 1章「登録に足す『実行の分類』」). 表示の更新は `refresh` だけで表し、ここに重ねない
+ * （ポモドーロは残りの描き直しが `refresh`、完了の判定が `continuous`）。実行状態は保存しない（実装ガイド 6章）。
+ *
+ * | 値 | 分類 | 始まり → 終わり | 配置・表示との関係 |
+ * | --- | --- | --- | --- |
+ * | `none` | 受動（`refresh` があれば表示更新） | 入力・操作のときだけ変わる | 表示更新は見えている間だけ（`refresh.visible`） |
+ * | `continuous` | 継続実行 | 明示して始める → 止める・一時停止・完了 | 関係しない（外しても・閉じても続く） |
+ * | `watch` | 時刻・イベントの監視 | 設定でオン・接続 → オフ・解除。期限やイベントを待つ | 関係しない（未配置でも見張る） |
+ * | `request` | 要求実行 | 明示した Run → 終了・失敗・取消・上限 | 表示や配置で勝手に Run しない |
+ *
+ * 期限を Dashboard が見張る種類（アラーム・ポモドーロ）は、`src/widgets/index.ts` の `WIDGET_RUNNERS` に処理を登録する
+ * （`src/app/runtime/runtime.ts`）。開始時刻から計算できるもの（ストップウォッチ）は処理を登録せず、見えない間は時を刻まない。
+ */
+export type RunLife = 'none' | 'continuous' | 'watch' | 'request';
+/** Names of the classes (p2a-followup.md 1章の表). `none` is 受動, or 表示更新 when the kind has `refresh`. */
+export const RUN_CLASS: Readonly<Record<RunLife, string>> = {
+  none: '受動', continuous: '継続実行', watch: '時刻・イベントの監視', request: '要求実行',
+};
 
 export type WidgetDef = Readonly<{
   id: string;
@@ -66,6 +88,8 @@ export type WidgetDef = Readonly<{
   states: readonly WidgetState[];
   /** Undefined: the widget does not update by itself. */
   refresh?: Refresh;
+  /** 実行の寿命と開始の条件 (`RunLife`). */
+  run: RunLife;
   /** Keys handled inside the widget only (`Mod` = Ctrl/⌘). Checked against the shell keys; shown in 操作ヒント later. */
   keys: readonly string[];
   /**
@@ -123,7 +147,8 @@ function base(y: number): Record<string, Base> {
     pass: { n: 'パスワード生成', s: [2, 2], f: [] },
     line: { n: '折れ線グラフ', s: [2, 1], f: [] },
     meter: { n: 'メーター', s: [2, 1], f: [] },
-    countdown: { n: 'カウントダウン', s: [2, 1], f: [{ k: 'label', t: 'tx', l: '名前', d: '年末まで' }, { k: 'date', t: 'dt', l: '日付', d: String(y) + '-12-31' }] },
+    // 「当日に通知」は利用者の決定（2026-11-29、p2a-followup.md 7章）でプロトタイプに足した.
+    countdown: { n: 'カウントダウン', s: [2, 1], f: [{ k: 'label', t: 'tx', l: '名前', d: '年末まで' }, { k: 'date', t: 'dt', l: '日付', d: String(y) + '-12-31' }, { k: 'notify', t: 'tg', l: '当日に通知', d: true }] },
     dice: { n: 'サイコロ', s: [1, 1], f: [{ k: 'sides', t: 'sg', l: '面の数', o: ['6', '10', '20'], d: '6' }] },
     timelog: { n: 'タイムログ', vd: true, s: [2, 3], f: [{ k: 'sec', t: 'tg', l: '秒まで記録', d: false }, { k: 'bar', t: 'tg', l: '定型ボタンを表示', d: true }] },
     punch: { n: '打刻', s: [2, 2], f: [{ k: 'log', t: 'tg', l: 'タイムログにも記録', d: true }] },
@@ -143,7 +168,7 @@ function base(y: number): Record<string, Base> {
 
 /** Catalog metadata: [category, minCols, minRows, flags, search keywords]. Order = catalog order. */
 const META: Readonly<Record<string, Meta>> = {
-  clock: ['時間', 1, 1, 'm', 'とけい クロック 時刻 じかん'], world: ['時間', 2, 1, 'm', 'せかいどけい タイムゾーン 時差'], alarm: ['時間', 1, 1, 'p:notify', 'あらーむ 目覚まし'], pomo: ['時間', 1, 1, 'p:notify', 'ぽもどーろ 集中 タイマー'], stopwatch: ['時間', 1, 1, '', 'すとっぷうぉっち 計測 タイマー'], countdown: ['時間', 1, 1, 'm', 'かうんとだうん 残り日数 記念日'], timelog: ['時間', 2, 2, '', 'たいむろぐ 記録 作業'], punch: ['時間', 2, 1, '', 'だこく 出勤 勤怠'], gantt: ['時間', 3, 1, '', 'たいむすけじゅーる ガント 予定'],
+  clock: ['時間', 1, 1, 'm', 'とけい クロック 時刻 じかん'], world: ['時間', 2, 1, 'm', 'せかいどけい タイムゾーン 時差'], alarm: ['時間', 1, 1, 'p:notify', 'あらーむ 目覚まし'], pomo: ['時間', 1, 1, 'p:notify', 'ぽもどーろ 集中 タイマー'], stopwatch: ['時間', 1, 1, '', 'すとっぷうぉっち 計測 タイマー'], countdown: ['時間', 1, 1, 'm p:notify', 'かうんとだうん 残り日数 記念日'], timelog: ['時間', 2, 2, '', 'たいむろぐ 記録 作業'], punch: ['時間', 2, 1, '', 'だこく 出勤 勤怠'], gantt: ['時間', 3, 1, '', 'たいむすけじゅーる ガント 予定'],
   todo: ['予定と記録', 2, 2, '', 'とぅどぅ やること タスク'], agenda: ['予定と記録', 2, 1, '', 'よてい 予定表 カレンダー'], month: ['予定と記録', 2, 2, '', 'げっかん カレンダー 月'], week: ['予定と記録', 3, 1, '', 'しゅうかん カレンダー 週'], habit: ['予定と記録', 1, 1, 'm p:notify', 'はびっと 習慣'], memo: ['予定と記録', 2, 1, 'm', 'めも ノート'], counter: ['予定と記録', 2, 1, 'm', 'かうんたー 数える'], recorder: ['予定と記録', 2, 1, 'p:mic', 'ろくおん 録音 マイク ボイスメモ'], sketch: ['予定と記録', 2, 2, '', 'すけっち 手書き お絵かき'],
   search: ['情報', 2, 1, '', 'けんさく 検索 グーグル'], weather: ['情報', 1, 1, 'n p:geo', 'てんき 気温'], rain: ['情報', 2, 1, 'n p:geo', 'かさ 雨 降水'], sun: ['情報', 2, 1, 'm p:geo', 'ひので ひのいり 日の出'], links: ['情報', 2, 1, 'm', 'くいっくりんく ブックマーク リンク'], rss: ['情報', 2, 2, 'n m', 'あーるえすえす フィード ニュース'], github: ['情報', 2, 2, 'n', 'ぎっとはぶ プルリクエスト PR'], today: ['情報', 2, 1, 'n', 'きょうはなんのひ 記念日'], quote: ['情報', 2, 1, '', 'めいげん ことば'],
   share: ['道具', 2, 2, 'n:own p:clipboard', 'うけわたし 送る 共有 端末'], calc: ['道具', 2, 2, '', 'でんたく 計算'], split: ['道具', 2, 2, '', 'わりかん 割り勘 精算'], tax: ['道具', 2, 2, '', 'ぜいこみ 消費税 税抜'], table: ['道具', 2, 2, 'm', 'ひょう 表計算 テーブル'], script: ['道具', 2, 2, 'm', 'すくりぷと JavaScript ブックマークレット'], imgconv: ['道具', 2, 2, '', 'がぞうへんかん 画像 WebP 圧縮'], convert: ['道具', 2, 2, '', 'たんいかんさん 単位 換算'], pass: ['道具', 2, 2, '', 'ぱすわーど 生成'], color: ['道具', 2, 2, '', 'からーぴっかー 色'], clip: ['道具', 2, 2, 'p:clipboard', 'くりっぷぼーど コピー 履歴'], dice: ['道具', 1, 1, '', 'さいころ ダイス 乱数'], mixer: ['道具', 2, 1, '', 'かんきょうおん 環境音 ホワイトノイズ'], music: ['道具', 2, 1, '', 'みゅーじっく 音楽 再生'], slides: ['道具', 2, 1, '', 'すらいどしょー 写真'], toast: ['道具', 2, 1, '', 'とーすと 通知'],
@@ -163,7 +188,7 @@ const EXTERNAL: readonly WidgetState[] = ['load', 'stale', 'empty', 'err', 'old'
 const STATES: Readonly<Record<string, readonly WidgetState[]>> = {
   weather: [...EXTERNAL, 'perm'], github: EXTERNAL, rss: EXTERNAL,
   rain: ['old', 'perm'], today: ['old'],
-  sun: ['perm'], alarm: ['perm'], pomo: ['perm'], habit: ['perm'], recorder: ['perm'], share: ['perm'], clip: ['perm'],
+  sun: ['perm'], alarm: ['perm'], pomo: ['perm'], countdown: ['perm'], habit: ['perm'], recorder: ['perm'], share: ['perm'], clip: ['perm'],
 };
 
 const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true });
@@ -174,6 +199,20 @@ const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true 
 const REFRESH: Readonly<Record<string, Refresh>> = {
   clock: VISIBLE_ONLY(1), world: VISIBLE_ONLY(1), gantt: VISIBLE_ONLY(60), countdown: VISIBLE_ONLY(60),
   weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(null), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(null), today: VISIBLE_ONLY(null),
+  // P2a: 残り・経過・勤務時間・今の位置の描き直し（計算は終わる時刻・始めた時刻から。鳴る・終わるは表示に関係なく時刻どおり）.
+  pomo: VISIBLE_ONLY(1), stopwatch: VISIBLE_ONLY(0.1), punch: VISIBLE_ONLY(1), timelog: VISIBLE_ONLY(60),
+};
+
+/**
+ * `run` per kind (p2a-followup.md 1章の表と仕様書の各ウィジェットの説明). Kinds not listed are `none` (受動、`refresh` が
+ * あれば表示更新): 時計・世界時計・タイムスケジュール・天気・傘・RSS・GitHub PR・今日は何の日・タイムログ・
+ * 打刻（勤務中かどうかは記録から時刻の差で出す）・ハビット（「達成を通知」は押したときの知らせ）・スライドショーなど.
+ * カウントダウンは残り日数の描き直しが `refresh`、当日の知らせ（利用者の決定 2026-11-29）が `watch`.
+ */
+const RUN: Readonly<Partial<Record<string, RunLife>>> = {
+  pomo: 'continuous', stopwatch: 'continuous', recorder: 'continuous', music: 'continuous', mixer: 'continuous',
+  alarm: 'watch', countdown: 'watch', share: 'watch',
+  script: 'request', imgconv: 'request', translate: 'request', chat: 'request',
 };
 
 /** `keys` per kind (仕様書 10章「表」, 12章「キー操作」). Inputs that only use Enter need no entry. */
@@ -203,6 +242,7 @@ export function buildRegistry(year: number): Readonly<Record<string, WidgetDef>>
       states: STATES[id] ?? [],
       keys: KEYS[id] ?? [],
       lazy: LAZY.includes(id),
+      run: RUN[id] ?? 'none',
       ...(REFRESH[id] ? { refresh: REFRESH[id] } : {}),
       ...(r.ts ? { ts: r.ts } : {}),
     };

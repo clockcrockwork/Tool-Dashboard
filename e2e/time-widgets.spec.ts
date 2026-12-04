@@ -1,0 +1,281 @@
+import { expect, test, type Page } from '@playwright/test';
+import { REGISTRY } from '../src/app/registry/registry';
+
+/**
+ * P2a 時間のウィジェットの操作（機能・データのゲート）: 打刻→タイムログと個別の元に戻す、ポモドーロの許可のお願いと終わり、
+ * アラームが鳴る、ストップウォッチは始めた時刻から計算する。時刻は page.clock で進める.
+ * 実行管理（p2a-followup.md 1章）: 未配置のアラームが鳴る、一時利用で始めたポモドーロが閉じても一度だけ終わる・開き直しても
+ * 二重に始まらない、人前では隠すの伏せた通知、設定パネルの「開いている間だけ」の一文、再読み込みで進行は消え設定は残る、
+ * カウントダウンの当日の知らせ（未配置でも一度だけ）.
+ */
+const KINDS = ['gantt', 'world', 'alarm', 'pomo', 'countdown', 'stopwatch', 'punch', 'timelog'];
+const VEILED_TOAST = '通知があります。人前では隠すがオンなので、内容はウィジェットで確認してください';
+
+type Seed = { gs?: Record<string, unknown>; unplaced?: string[] };
+
+async function open(page: Page, at: string, widgets: Record<string, Record<string, unknown>> = {}, seed: Seed = {}): Promise<void> {
+  await page.clock.install({ time: new Date(at) });
+  const placed = KINDS.filter(k => !(seed.unplaced ?? []).includes(k));
+  const items: Record<string, string> = {
+    'lgd.v1:global': JSON.stringify({
+      v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: Object.keys(REGISTRY),
+      off: Object.fromEntries(Object.keys(REGISTRY).filter(k => !placed.includes(k)).map(k => [k, true])),
+      place: Object.fromEntries(KINDS.map(k => [k, 'g0'])),
+      ...(seed.gs ? { gs: seed.gs } : {}),
+    }),
+  };
+  for (const [id, sec] of Object.entries(widgets)) items['lgd.v1:w:' + id] = JSON.stringify({ v: 1, ...sec });
+  await page.addInitScript((s) => {
+    if (sessionStorage.getItem('seeded')) return;
+    for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
+    sessionStorage.setItem('seeded', '1');
+  }, items);
+  await page.goto('/');
+  await expect(page.locator('.w[data-w="gantt"]')).toBeVisible();
+}
+const w = (page: Page, kind: string) => page.locator('.w[data-wid="' + kind + '"]');
+const toWidget = async (page: Page, kind: string): Promise<void> => {
+  await page.evaluate((k) => {
+    const d = (window as unknown as { __lgdDash?: { layout: { value: { pos: Record<string, { page: number }> } }; go: (p: number, s: boolean) => void } }).__lgdDash;
+    const p = d?.layout.value.pos[k];
+    if (d && p) d.go(p.page, false);
+  }, kind);
+};
+
+test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
+
+test('打刻: 出勤でタイムログにも記録し、元に戻すはその行だけを消す（あとの記入は残る）', async ({ page }) => {
+  await open(page, '2026-11-19T10:24:36+09:00');
+  await toWidget(page, 'punch');
+  await w(page, 'punch').getByRole('button', { name: '出勤' }).click();
+  const toast = page.locator('.toast').filter({ hasText: '出勤 10:24' });
+  await expect(toast).toBeVisible();
+  await expect(w(page, 'punch')).toContainText('勤務中');
+  await toWidget(page, 'timelog');
+  await expect(w(page, 'timelog').locator('li.tl').first()).toContainText('10:24出勤');
+  await w(page, 'timelog').getByRole('textbox', { name: 'タイムログに記録' }).fill('会議');
+  await w(page, 'timelog').getByRole('textbox', { name: 'タイムログに記録' }).press('Enter');
+  await toast.getByRole('button', { name: '元に戻す' }).click();
+  await expect(w(page, 'timelog').locator('li.tl')).toHaveCount(4);
+  await expect(w(page, 'timelog')).not.toContainText('出勤');
+  await expect(w(page, 'timelog').locator('li.tl').first()).toContainText('会議');
+  await expect(w(page, 'punch')).toContainText('未出勤');
+  const saved = await page.evaluate(() => [localStorage.getItem('lgd.v1:w:timelog') ?? '', localStorage.getItem('lgd.v1:w:punch') ?? '']);
+  expect(saved[0]).toContain('会議');
+  expect(saved[0]).not.toContain('出勤');
+  expect(saved[1]).toContain('"sessions":[]');
+});
+
+test('ポモドーロ: 通知の許否がまだなら共通の枠の許可のお願い。「通知しない」で設定を切って始める', async ({ page }) => {
+  await open(page, '2026-11-19T10:24:36+09:00');
+  const pomo = w(page, 'pomo');
+  const perm = await page.evaluate(() => Notification.permission);
+  test.skip(perm !== 'default', 'この環境の通知の許可が ' + perm);
+  await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
+  await expect(pomo.locator('.pmw .perm')).toContainText('終わったら通知しますか？');
+  await pomo.getByRole('button', { name: '通知しない' }).click();
+  await expect(pomo.locator('.pmw')).toHaveCount(0);
+  await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('lgd.v1:w:pomo') ?? '')).toContain('"notify":false');
+});
+
+test('ポモドーロ: 終わる時刻で終わり、完了を知らせる。計測は保存しない', async ({ page, context }) => {
+  await context.grantPermissions(['notifications']);
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } });
+  const pomo = w(page, 'pomo');
+  await expect(pomo).toContainText('05:00');
+  await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
+  await expect(pomo.locator('.pmw')).toHaveCount(0);
+  await page.clock.runFor(61_000);
+  await expect(pomo).toContainText('03:59');
+  expect(await page.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k) ?? '').join())).not.toContain('endAt');
+  await expect(page.locator('.runbar.open')).toContainText('ポモドーロ');
+  await page.clock.runFor(4 * 60_000);
+  await expect(page.locator('.toast').filter({ hasText: 'ポモドーロ完了' })).toBeVisible();
+  await expect(pomo).toContainText('05:00');
+});
+
+test('実行中の表示: 「止める」でポモドーロが止まり、名前で開ける (利用者の決定 U5)', async ({ page }) => {
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5, notify: false } } });
+  const pomo = w(page, 'pomo');
+  await toWidget(page, 'pomo');
+  await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
+  const bar = page.locator('.runbar.open');
+  await expect(bar).toContainText('ポモドーロ');
+  // The grid keeps room for the bar: it covers no widget on the screen (the last row gets a little shorter).
+  const box = await bar.boundingBox();
+  const cards = await page.locator('.w:not(.off)').evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.left < innerWidth && r.right > 0).map(r => ({ t: r.top, b: r.bottom, l: r.left, r: r.right })));
+  expect(box).not.toBeNull();
+  if (box) for (const c of cards) expect(c.b <= box.y || c.t >= box.y + box.height || c.r <= box.x || c.l >= box.x + box.width).toBe(true);
+  await bar.getByRole('button', { name: '止める' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('アラーム: オンの時刻の分に入ると鳴る。スイッチは保存される', async ({ page }) => {
+  await open(page, '2026-11-19T06:59:20+09:00');
+  const alarm = w(page, 'alarm');
+  await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
+  await expect(page.locator('.toast').filter({ hasText: '22:30 オン' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('lgd.v1:w:alarm') ?? '')).toContain('"on":[true,true]');
+  // Rings at 07:00:00, and the notice stays until 止める (review 2026-12-04 #23). The clock is stopped first: an installed
+  // clock also follows real time, so slow steps above could pass 07:00 before the check (the failure seen in review #23).
+  await page.clock.pauseAt(new Date('2026-11-19T06:59:50+09:00'));
+  const ring = page.locator('.toast').filter({ hasText: 'アラーム 07:00' });
+  await page.clock.runFor(9_000);
+  await expect(ring).toHaveCount(0);
+  await page.clock.runFor(2_000);
+  await expect(ring).toBeVisible();
+  await page.clock.runFor(5 * 60_000);
+  await expect(ring).toBeVisible();
+  await ring.getByRole('button', { name: '止める' }).click();
+  await expect(ring).toHaveCount(0);
+});
+
+test('ストップウォッチ: 経過は始めた時刻から。ラップ', async ({ page }) => {
+  await open(page, '2026-11-19T10:24:36+09:00');
+  await toWidget(page, 'stopwatch');
+  const sw = w(page, 'stopwatch');
+  await sw.getByRole('button', { name: 'スタート・ストップ' }).click();
+  await page.clock.runFor(2_500);
+  const face = sw.locator('.num').first();
+  await expect(face).toHaveText(/^00:0[23]\.\d$/);
+  await sw.getByRole('button', { name: 'ラップ' }).click();
+  await expect(sw).toContainText('L1');
+  await sw.getByRole('button', { name: 'スタート・ストップ' }).click();
+  const stopped = await face.textContent();
+  await page.clock.runFor(5_000);
+  await expect(face).toHaveText(stopped ?? '');
+  await sw.getByRole('button', { name: 'リセット' }).click();
+  await expect(face).toHaveText('00:00.0');
+});
+
+async function openAdd(page: Page): Promise<void> {
+  await page.locator('.nav button[aria-label^="ウィジェット一覧"]').click();
+  await page.locator('.sheet.open[aria-label="ウィジェット一覧"]').getByRole('button', { name: 'ウィジェットを追加' }).click();
+  await expect(page.locator('.sheet.open[aria-label="ウィジェットを追加"]')).toBeVisible();
+}
+/** ▶ 置かずに使う from 「ウィジェットを追加」 (closing temporary use returns to that sheet, so it may be open already). */
+async function useWithoutPlacing(page: Page, name: string): Promise<void> {
+  if (!await page.locator('.sheet.open[aria-label="ウィジェットを追加"]').isVisible()) await openAdd(page);
+  await page.locator('.sheet.open[aria-label="ウィジェットを追加"]').getByRole('button', { name: name + 'を置かずに使う' }).click();
+}
+const closeTemp = async (page: Page): Promise<void> => { await page.locator('.tmpbar.open').getByRole('button', { name: '戻る' }).click(); };
+
+test.describe('実行管理（Dashboard が持つ。配置・表示と分ける）', () => {
+  test('アラーム: 未配置で部品が無くても、オンの時刻に鳴る', async ({ page }) => {
+    await open(page, '2026-11-19T06:59:50+09:00', {}, { unplaced: ['alarm'] });
+    await expect(page.locator('.w[data-wid="alarm"]')).toHaveCount(0);
+    await page.clock.runFor(11_000);
+    await expect(page.locator('.toast').filter({ hasText: 'アラーム 07:00' })).toBeVisible();
+  });
+
+  test('アラーム: 人前では隠すがオンでも鳴り、伏せた文だけを出す（時刻を出さない）', async ({ page }) => {
+    await open(page, '2026-11-19T06:59:50+09:00', { alarm: { cfg: { veil: true }, dv: 1, data: { on: [true, false] } } }, { gs: { veil: true } });
+    await expect(w(page, 'alarm')).toHaveClass(/\bveil\b/);
+    await page.clock.runFor(11_000);
+    await expect(page.locator('.toast').filter({ hasText: VEILED_TOAST })).toBeVisible();
+    await expect(page.locator('.toasts')).not.toContainText('07:00');
+    await expect(page.locator('.toasts')).not.toContainText('アラーム');
+  });
+
+  test('アラーム: スイッチをオンにしたとき、通知の許否がまだなら共通の枠の許可のお願い（オンのまま）', async ({ page }) => {
+    await open(page, '2026-11-19T10:24:36+09:00');
+    const perm = await page.evaluate(() => Notification.permission);
+    test.skip(perm !== 'default', 'この環境の通知の許可が ' + perm);
+    const alarm = w(page, 'alarm');
+    await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
+    await expect(alarm.locator('.pmw .perm')).toContainText('鳴ったら通知しますか？');
+    await alarm.getByRole('button', { name: '通知しない' }).click();
+    await expect(alarm.locator('.pmw')).toHaveCount(0);
+    await expect(alarm.getByRole('switch', { name: 'アラーム 22:30' })).toHaveAttribute('aria-checked', 'true');
+    // Not asked again for this placement in this session.
+    await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
+    await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
+    await expect(alarm.locator('.pmw')).toHaveCount(0);
+  });
+
+  test('ポモドーロ: 一時利用で始めて閉じても一度だけ終わる。開き直しても二重に始まらない', async ({ page, context }) => {
+    await context.grantPermissions(['notifications']);
+    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } }, { unplaced: ['pomo'] });
+    await useWithoutPlacing(page, 'ポモドーロ');
+    const pomo = w(page, 'pomo');
+    await expect(pomo).toHaveClass(/\btmp\b/);
+    await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
+    await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'true');
+    await closeTemp(page);
+    await expect(page.locator('.w[data-wid="pomo"]')).toHaveCount(0);
+    // 実行中の表示 (U5): still running after it was closed.
+    const bar = page.locator('.runbar.open');
+    await expect(bar).toContainText('ポモドーロ');
+    await page.clock.runFor(2 * 60_000);
+    // Reopened: the same run goes on (not started again from 05:00).
+    await useWithoutPlacing(page, 'ポモドーロ');
+    await expect(pomo).toContainText('03:00');
+    await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'true');
+    await closeTemp(page);
+    const done = page.locator('.toast').filter({ hasText: 'ポモドーロ完了' });
+    await page.clock.runFor(3 * 60_000);
+    await expect(done).toHaveCount(1);
+    await expect(bar).toHaveCount(0);
+    // The finished notice stays until 止める (review 2026-12-04 #23).
+    await page.clock.runFor(10 * 60_000);
+    await expect(done).toHaveCount(1);
+    await done.getByRole('button', { name: '止める' }).click();
+    await expect(done).toHaveCount(0);
+    await useWithoutPlacing(page, 'ポモドーロ');
+    await expect(pomo).toContainText('05:00');
+    await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('再読み込み: ポモドーロの進行は消え、アラームの設定とスイッチは残る', async ({ page, context }) => {
+    await context.grantPermissions(['notifications']);
+    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } });
+    await w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' }).click();
+    await w(page, 'alarm').getByRole('switch', { name: 'アラーム 22:30' }).click();
+    await page.clock.runFor(61_000);
+    await expect(w(page, 'pomo')).toContainText('03:59');
+    await page.reload();
+    await expect(w(page, 'pomo')).toContainText('05:00');
+    await expect(w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(w(page, 'alarm').getByRole('switch', { name: 'アラーム 22:30' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('設定パネル: 通知を使う種類には「開いている間だけ知らせます」の一文（共通の部品）', async ({ page }) => {
+    await open(page, '2026-11-19T10:24:36+09:00');
+    await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+    const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+    const settingsOf = async (kind: string): Promise<void> => {
+      await w(page, kind).click();
+      await expect(sheet.locator('.sh .st')).toHaveText(REGISTRY[kind]?.n ?? '');
+    };
+    const closeSheet = async (): Promise<void> => { await sheet.getByRole('button', { name: '設定を閉じる' }).click(); await expect(sheet).toHaveCount(0); };
+    await settingsOf('pomo');
+    await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
+    await closeSheet();
+    await settingsOf('alarm');
+    await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
+    await closeSheet();
+    await settingsOf('countdown');
+    await expect(sheet.getByRole('switch', { name: '当日に通知' })).toHaveAttribute('aria-checked', 'true');
+    await expect(sheet).toContainText('ダッシュボードを開いている間だけ知らせます');
+    await closeSheet();
+    await settingsOf('world');
+    await expect(sheet).not.toContainText('開いている間だけ');
+  });
+
+  test('カウントダウン: 当日に開くと、未配置でも一度だけ知らせる（利用者の決定 2026-11-29）', async ({ page }) => {
+    await open(page, '2026-11-19T10:24:36+09:00', { countdown: { cfg: { label: '締め切り', date: '2026-11-19' } } }, { unplaced: ['countdown'] });
+    await expect(page.locator('.w[data-wid="countdown"]')).toHaveCount(0);
+    const toast = page.locator('.toast').filter({ hasText: '「締め切り」の日になりました' });
+    await expect(toast).toHaveCount(1);
+    await page.clock.runFor(10 * 60_000);
+    await expect(toast).toHaveCount(0);
+    await page.clock.runFor(60 * 60_000);
+    await expect(toast).toHaveCount(0);
+    // 知らせた日付は保存する（利用者の決定 2026-11-30「当日一回」）: 同じ日に開き直しても、もう知らせない.
+    await page.reload();
+    await page.clock.runFor(60_000);
+    await expect(toast).toHaveCount(0);
+  });
+});

@@ -105,6 +105,15 @@ const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lo
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
 
+/** Toasts shown at once: 3 ordinary ones, plus up to `STAY_MAX` that stay until pressed. */
+const TOAST_MAX = 3;
+const STAY_MAX = 3;
+function keepToasts(list: readonly Toast[]): Toast[] {
+  const stay = list.filter(x => x.stay).slice(-STAY_MAX);
+  const rest = list.filter(x => !x.stay).slice(-TOAST_MAX);
+  return list.filter(x => stay.includes(x) || rest.includes(x));
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 type ImportPlan = { ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null } | { ok: false; reason: string };
@@ -357,9 +366,15 @@ export class Dashboard {
   }
 
   // ---------- toasts (仕様書 5章) ----------
-  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null): number {
+  /**
+   * Shows a toast. At most 3 at a time, the oldest going first; a `stay` toast (with its action, e.g. 「止める」) stays until
+   * the action is pressed and is not pushed out (at most `STAY_MAX` of them; review 2026-12-04 #23).
+   */
+  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean } = {}): number {
     const id = ++this.toastSeq;
-    this.ui.toasts = [...this.ui.toasts, { id, text, kind, act }].slice(-3);
+    const t: Toast = { id, text, kind, act, ...(opts.stay ? { stay: true } : {}) };
+    this.ui.toasts = keepToasts([...this.ui.toasts, t]);
+    if (opts.stay) return id;
     const fade = (): void => {
       if (this.toastHold) { this.later(fade, 800); return; }
       this.ui.toasts = this.ui.toasts.map(x => (x.id === id ? { ...x, out: true } : x));
@@ -372,7 +387,7 @@ export class Dashboard {
   /** Progress toast replaced by a completion toast in place. */
   busy(text: string, ms: number, doneText: string): void {
     const id = ++this.toastSeq;
-    this.ui.toasts = [...this.ui.toasts, { id, text, kind: 'info' as const, act: null, spin: true } satisfies Toast].slice(-3);
+    this.ui.toasts = keepToasts([...this.ui.toasts, { id, text, kind: 'info' as const, act: null, spin: true } satisfies Toast]);
     this.later(() => { this.dropToast(id); this.toast(doneText, 'ok'); }, ms);
   }
   dropToast(id: number): void {
