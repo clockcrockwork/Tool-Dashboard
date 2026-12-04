@@ -102,6 +102,11 @@ test('実行中の表示: 「止める」でポモドーロが止まり、名前
   await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
   const bar = page.locator('.runbar.open');
   await expect(bar).toContainText('ポモドーロ');
+  // The grid keeps room for the bar: it covers no widget on the screen (the last row gets a little shorter).
+  const box = await bar.boundingBox();
+  const cards = await page.locator('.w:not(.off)').evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.left < innerWidth && r.right > 0).map(r => ({ t: r.top, b: r.bottom, l: r.left, r: r.right })));
+  expect(box).not.toBeNull();
+  if (box) for (const c of cards) expect(c.b <= box.y || c.t >= box.y + box.height || c.r <= box.x || c.l >= box.x + box.width).toBe(true);
   await bar.getByRole('button', { name: '止める' }).click();
   await expect(bar).toHaveCount(0);
   await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
