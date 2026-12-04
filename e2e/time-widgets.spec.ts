@@ -89,22 +89,42 @@ test('ポモドーロ: 終わる時刻で終わり、完了を知らせる。計
   await page.clock.runFor(61_000);
   await expect(pomo).toContainText('03:59');
   expect(await page.evaluate(() => Object.keys(localStorage).map(k => localStorage.getItem(k) ?? '').join())).not.toContain('endAt');
+  await expect(page.locator('.runbar.open')).toContainText('ポモドーロ');
   await page.clock.runFor(4 * 60_000);
   await expect(page.locator('.toast').filter({ hasText: 'ポモドーロ完了' })).toBeVisible();
   await expect(pomo).toContainText('05:00');
 });
 
+test('実行中の表示: 「止める」でポモドーロが止まり、名前で開ける (利用者の決定 U5)', async ({ page }) => {
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5, notify: false } } });
+  const pomo = w(page, 'pomo');
+  await toWidget(page, 'pomo');
+  await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
+  const bar = page.locator('.runbar.open');
+  await expect(bar).toContainText('ポモドーロ');
+  await bar.getByRole('button', { name: '止める' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('アラーム: オンの時刻の分に入ると鳴る。スイッチは保存される', async ({ page }) => {
-  await open(page, '2026-11-19T06:59:50+09:00');
+  await open(page, '2026-11-19T06:59:20+09:00');
   const alarm = w(page, 'alarm');
   await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
   await expect(page.locator('.toast').filter({ hasText: '22:30 オン' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('lgd.v1:w:alarm') ?? '')).toContain('"on":[true,true]');
-  // Rings at 07:00:00 (the toast stays 3 s, so stop just after).
+  // Rings at 07:00:00, and the notice stays until 止める (review 2026-12-04 #23). The clock is stopped first: an installed
+  // clock also follows real time, so slow steps above could pass 07:00 before the check (the failure seen in review #23).
+  await page.clock.pauseAt(new Date('2026-11-19T06:59:50+09:00'));
+  const ring = page.locator('.toast').filter({ hasText: 'アラーム 07:00' });
   await page.clock.runFor(9_000);
-  await expect(page.locator('.toast').filter({ hasText: 'アラーム 07:00' })).toHaveCount(0);
+  await expect(ring).toHaveCount(0);
   await page.clock.runFor(2_000);
-  await expect(page.locator('.toast').filter({ hasText: 'アラーム 07:00' })).toBeVisible();
+  await expect(ring).toBeVisible();
+  await page.clock.runFor(5 * 60_000);
+  await expect(ring).toBeVisible();
+  await ring.getByRole('button', { name: '止める' }).click();
+  await expect(ring).toHaveCount(0);
 });
 
 test('ストップウォッチ: 経過は始めた時刻から。ラップ', async ({ page }) => {
@@ -180,6 +200,9 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
     await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'true');
     await closeTemp(page);
     await expect(page.locator('.w[data-wid="pomo"]')).toHaveCount(0);
+    // 実行中の表示 (U5): still running after it was closed.
+    const bar = page.locator('.runbar.open');
+    await expect(bar).toContainText('ポモドーロ');
     await page.clock.runFor(2 * 60_000);
     // Reopened: the same run goes on (not started again from 05:00).
     await useWithoutPlacing(page, 'ポモドーロ');
@@ -189,7 +212,11 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
     const done = page.locator('.toast').filter({ hasText: 'ポモドーロ完了' });
     await page.clock.runFor(3 * 60_000);
     await expect(done).toHaveCount(1);
+    await expect(bar).toHaveCount(0);
+    // The finished notice stays until 止める (review 2026-12-04 #23).
     await page.clock.runFor(10 * 60_000);
+    await expect(done).toHaveCount(1);
+    await done.getByRole('button', { name: '止める' }).click();
     await expect(done).toHaveCount(0);
     await useWithoutPlacing(page, 'ポモドーロ');
     await expect(pomo).toContainText('05:00');

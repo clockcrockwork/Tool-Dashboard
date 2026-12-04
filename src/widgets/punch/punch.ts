@@ -263,21 +263,37 @@ function sessionLine(s: Session, now: number): string {
   return ev.slice(-4).join('　');
 }
 
+/**
+ * The day the big number shows when off duty: today when this type has a session that started today, else the day of its
+ * last 出勤 (Monday morning shows Friday's hours, not 0:00 — 利用者の決定 2026-12-04 U3). Null when nothing was punched.
+ */
+export function shownDay(d: PunchData, ty: number, now: number): { from: number; to: number; today: boolean } | null {
+  const [d0, d1] = dayRange(now);
+  const last = d.sessions.filter(x => x.ty === ty && x.st < d1).at(-1);
+  if (!last) return null;
+  if (last.st >= d0) return { from: d0, to: d1, today: true };
+  const [l0, l1] = dayRange(last.st);
+  return { from: l0, to: l1, today: false };
+}
+
 export function punchView(d: PunchData, now: number): PunchView {
   const s = openSession(d);
   const ty = curType(d);
   const tid = ty?.id ?? 0;
   const t = totals(d, tid, now);
   const [d0] = dayRange(now);
+  const day = s ? null : shownDay(d, tid, now);
+  const past = day && !day.today ? day : null;
+  const dayTotal = past ? sumSecs(d.sessions, tid, past.from, past.to, now) : t.today;
   const done = d.sessions.filter(x => x.en !== null);
   const prev = done.filter(x => x.ty === tid).at(-1);
   const brk = onBreak(s);
   const b = breakOp(d);
   return {
     state: s ? (brk ? '休憩中' : '勤務中') : done.some(x => (x.en ?? 0) >= d0) ? '退勤済み' : '未出勤',
-    worked: hms(s ? sessionSecs(s, now) : t.today),
+    worked: hms(s ? sessionSecs(s, now) : dayTotal),
     line: s ? sessionLine(s, now) : prev ? '前回 ' + md(prev.st) + ' ' + span(prev) : '打刻なし',
-    sum: '今日 ' + hm(t.today) + '　今月 ' + hm(t.month),
+    sum: (past ? md(past.from) + ' ' + hm(dayTotal) : '今日 ' + hm(t.today)) + '　今月 ' + hm(t.month),
     typeName: ty?.n ?? '',
     mainLabel: s ? '退勤' : '出勤',
     mainCls: s ? '' : 'on',

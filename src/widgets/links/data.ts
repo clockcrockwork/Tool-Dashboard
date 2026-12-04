@@ -13,6 +13,9 @@ export type LinkPatch = Partial<Omit<LinkItem, 'id' | 'img'>> & { img?: string |
 export const LINKS_MAX = 24;
 /** Image data URLs are cut to 96px squares; anything larger than this is rejected on load. */
 export const LINK_IMG_MAX = 200_000;
+/** Longest name / address kept on load (a crafted file cannot store 100,000 characters in a label; review 2026-12-04 #22). */
+export const LINK_LABEL_MAX = 100;
+export const LINK_URL_MAX = 2048;
 
 export function initialLinks(): LinksData {
   return {
@@ -28,7 +31,7 @@ export function initialLinks(): LinksData {
 
 function pickItem(x: unknown): LinkItem | null {
   if (!isObj(x) || !isNum(x.id) || !isStr(x.label) || !isStr(x.ic) || !isStr(x.url)) return null;
-  const it: LinkItem = { id: x.id, label: x.label, ic: x.ic, url: x.url };
+  const it: LinkItem = { id: x.id, label: x.label.slice(0, LINK_LABEL_MAX), ic: x.ic, url: x.url.slice(0, LINK_URL_MAX) };
   if (isStr(x.img) && x.img.startsWith('data:image/') && x.img.length <= LINK_IMG_MAX) it.img = x.img;
   return it;
 }
