@@ -3,7 +3,7 @@
  * 実行中の表示（利用者の決定 2026-12-04 U5、review #25・#27）: what keeps running after its widget was closed — ポモドーロ,
  * 録音, ミュージック, 環境音 — is listed above the bottom bar with 「止める」. The name opens the widget (moves to it, or uses
  * it without placing). Hidden while nothing runs, in edit mode and while the front view or a dialog is open (an open sheet
- * covers it).
+ * covers it). While anything runs the grid keeps room for it (`DashboardRoot.vue` `RUNBAR_ROOM`): the bar never covers a widget.
  */
 import { computed } from 'vue';
 import { useDash } from '../context';
