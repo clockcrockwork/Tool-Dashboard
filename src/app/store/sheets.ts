@@ -7,7 +7,7 @@ import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { defOf, kindOf, nameOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
-import { IMPORT_REASONS, type Dashboard } from './store';
+import { IMPORT_LIMIT_REASON, IMPORT_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
 
 // ---------------------------------------------------------------- search (仕様書 2章「ウィジェットを探す」)
@@ -274,33 +274,80 @@ export async function exportCopy(d: Dashboard): Promise<boolean> {
   return true;
 }
 
+/** `2026/12/04 10:24` (local). */
+function stamp(t: number): string {
+  const x = new Date(t);
+  const p2 = (n: number): string => String(n).padStart(2, '0');
+  return String(x.getFullYear()) + '/' + p2(x.getMonth() + 1) + '/' + p2(x.getDate()) + ' ' + p2(x.getHours()) + ':' + p2(x.getMinutes());
+}
+
 /**
- * 読み込み. The whole text is checked before anything changes (`Dashboard.importJson`); a refusal says why.
- * 「元に戻す」 on the toast puts back every section as it was before (settings, layout and records such as TODO, メモ,
- * 予定, and the bytes of sections this build could not read), and that restored state is what stays saved (review #3).
+ * Reads a whole export (from the clipboard or a file). The text is checked first without changing anything; a refusal says
+ * why. A usable file is read only after a confirmation that says what it brings (review 2026-12-04 #22: an old export left
+ * on the clipboard must not replace a week of notes with one tap). Returns whether the confirmation was shown.
+ *
+ * 「元に戻す」 on the toast puts back every section as it was before (settings, layout and records such as TODO, メモ, 予定,
+ * and the bytes of sections this build could not read), and that restored state is what stays saved (review #3). When
+ * something was changed after the reading, it asks first, because those changes are undone too.
  */
+export function importText(d: Dashboard, txt: string, emptyText = '読み込めるデータがクリップボードにありません'): boolean {
+  const pv = d.previewImport(txt);
+  if (!pv.ok) {
+    d.toast(pv.reason === IMPORT_REASONS.format ? emptyText : pv.reason, 'warn');
+    return false;
+  }
+  const what = '画面' + String(pv.boards) + '・ウィジェット' + String(pv.placements) + (pv.at ? '、' + stamp(pv.at) + 'に書き出したデータ' : 'のデータ');
+  d.confirm({
+    title: '読み込んで置き換えますか',
+    msg: '今の設定と記録（メモ・TODO・予定など）を、読み込むデータ（' + what + '）で置き換えます。',
+    two: true, bad: true, okLabel: '置き換える',
+    onOk: () => { applyImport(d, txt); },
+  });
+  return true;
+}
+
+function applyImport(d: Dashboard, txt: string): void {
+  const before = d.snapshot();
+  const r = d.importJson(txt);
+  if (!r.ok) { d.toast(r.reason, 'warn'); return; }
+  d.go(0, false);
+  const after = d.stateSignature();
+  let done = false;
+  const undo = (): void => {
+    if (done) return;
+    done = true;
+    d.restoreSnapshot(before);
+    d.toast('元に戻しました', 'info');
+  };
+  d.toast('読み込みました', 'info', { label: '元に戻す', fn: () => {
+    if (done) return;
+    if (d.stateSignature() === after) { undo(); return; }
+    d.confirm({
+      title: '読み込む前に戻しますか',
+      msg: '読み込んだあとに変えた内容も、読み込む前の状態に戻ります。',
+      two: true, bad: true, okLabel: '戻す', onOk: undo,
+    });
+  } });
+}
+
+/** 読み込み（貼り付け）: from the clipboard (see `importText`). */
 export async function importFromClipboard(d: Dashboard): Promise<boolean> {
   const empty = (): false => { d.toast('読み込めるデータがクリップボードにありません', 'warn'); return false; };
   const c = clip();
   if (!c || typeof c.readText !== 'function') return empty();
   let txt: string;
   try { txt = await c.readText(); } catch { return empty(); }
-  const before = d.snapshot();
-  const r = d.importJson(txt);
-  if (!r.ok) {
-    if (r.reason === IMPORT_REASONS.format) return empty();
-    d.toast(r.reason, 'warn');
-    return false;
-  }
-  d.go(0, false);
-  let done = false;
-  d.toast('読み込みました', 'info', { label: '元に戻す', fn: () => {
-    if (done) return;
-    done = true;
-    d.restoreSnapshot(before);
-    d.toast('元に戻しました', 'info');
-  } });
-  return true;
+  return importText(d, txt);
+}
+
+/** ファイルから読み込み: a file the user picked (see `importText`). Too large files are refused before being read. */
+export async function importFromFile(d: Dashboard, file: Pick<File, 'size' | 'text'>): Promise<boolean> {
+  const bad = (): false => { d.toast('このファイルは読み込めません', 'warn'); return false; };
+  // UTF-8 bytes ≥ characters, so a file over twice the limit cannot fit.
+  if (file.size > IMPORT_LIMITS.chars * 2) { d.toast(IMPORT_LIMIT_REASON, 'warn'); return false; }
+  let txt: string;
+  try { txt = await file.text(); } catch { return bad(); }
+  return importText(d, txt, 'このファイルは読み込めるデータではありません');
 }
 
 export function lastExportText(d: Dashboard): string {

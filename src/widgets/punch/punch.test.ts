@@ -55,6 +55,18 @@ describe('punch: sessions', () => {
     expect(punch(d, 'break', T + 10 * H)).toBeNull();
   });
 
+  it('off duty with nothing today: the big number is the day last punched, named in the sum (利用者の決定 U3)', () => {
+    const fri = at(2026, 11, 20, 9, 0);
+    let d = go(go(initialPunch(), 'in', fri), 'out', fri + 8 * H);
+    const mon = at(2026, 11, 23, 8, 30);
+    expect(punchView(d, mon)).toMatchObject({ state: '未出勤', worked: '8:00:00', sum: '11/20(金) 8:00　今月 8:00' });
+    // Once today has a session, today is shown again.
+    d = go(go(d, 'in', mon), 'out', mon + H);
+    expect(punchView(d, mon + 2 * H)).toMatchObject({ state: '退勤済み', worked: '1:00:00', sum: '今日 1:00　今月 9:00' });
+    // The last day of last month: its hours, and 今月 is 0.
+    expect(punchView(go(go(initialPunch(), 'in', at(2026, 10, 30, 9)), 'out', at(2026, 10, 30, 12)), at(2026, 11, 2, 8))).toMatchObject({ worked: '3:00:00', sum: '10/30(金) 3:00　今月 0:00' });
+  });
+
   it('退勤 during a break closes the break with the session', () => {
     const T = at(2026, 11, 19, 9, 0);
     const d = go(go(go(initialPunch(), 'in', T), 'break', T + H), 'out', T + 2 * H);

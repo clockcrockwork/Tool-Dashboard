@@ -13,6 +13,7 @@ import { startRuntime } from '../runtime/runtime';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 import BottomNav from './BottomNav.vue';
+import RunningBar from './RunningBar.vue';
 import ToastStack from './ToastStack.vue';
 import SheetsHost from './sheets/SheetsHost.vue';
 import OverlaysHost from './overlays/OverlaysHost.vue';
@@ -253,6 +254,7 @@ watch(() => d.ui.page, p => {
     <SheetsHost />
     <ToastStack />
     <OverlaysHost />
+    <RunningBar />
     <BottomNav />
   </div>
 </template>
