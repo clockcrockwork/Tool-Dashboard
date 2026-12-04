@@ -860,6 +860,9 @@ export function selectScenarios(opts: { scenarios?: string[]; viewports?: Viewpo
 export const P2F_ORDER = ['bar', 'heat', 'line', 'pie', 'donut', 'meter'] as const;
 const P2F_BOARD = p2d1Board([...P2F_ORDER, 'todo'], { off: { todo: true } });
 const P2F_MOBILE_ONLY = 'desktop は p2f-board の1画面に6種がすべて写るので、mobile の続きのページだけを撮る';
+/** メーターの行（利用者の決定 2026-12-04 U7 で「設定の保存先」の行を足し、ストレージの行を「大きな記録」にした。プロトタイプは3行）. */
+const METER_MASK = ['.w[data-w="meter"] .in'];
+const METER_MASK_NOTE = 'メーターは利用者の決定（2026-12-04 U7）で「設定の保存先」の行を足して4行にしたため、行の範囲を両対象で覆い隠して比べる';
 
 export const p2fScenarios: Scenario[] = [
   {
@@ -867,6 +870,8 @@ export const p2fScenarios: Scenario[] = [
     title: 'P2f: データ表示の6種を1枚のボードに置いた状態（mobile は1ページ目）',
     seed: P2F_BOARD,
     ready: w('bar'),
+    mask: METER_MASK,
+    maskNote: METER_MASK_NOTE,
   },
   {
     name: 'p2f-board-2',
@@ -876,6 +881,8 @@ export const p2fScenarios: Scenario[] = [
     skipNote: P2F_MOBILE_ONLY,
     steps: (vp) => goPageOnMobile(vp, 2),
     ready: w('meter'),
+    mask: METER_MASK,
+    maskNote: METER_MASK_NOTE,
   },
 ];
 
