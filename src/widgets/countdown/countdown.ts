@@ -7,20 +7,19 @@ import type { AskText, NotifyMsg } from '../../app/runtime/notify';
 /** The permission request (shown by the frame through the shared notification) after an explicit operation in the settings. */
 export const COUNTDOWN_ASK: AskText = { title: '当日に通知しますか？', text: 'このタブを見ていないときも、カウントダウンの日になったことを知らせます。' };
 
-/** Local midnight of `YYYY-MM-DD` (the `dt` setting), or NaN when it cannot be read. */
-function dayStart(date: string): number {
+/** `YYYY-MM-DD` (the `dt` setting) as a day number on the calendar (UTC days, no time zone), or NaN when it cannot be read. */
+function dayNo(date: string): number {
   const p = date.split('-').map(Number);
-  return new Date(p[0] ?? NaN, (p[1] ?? NaN) - 1, p[2] ?? NaN).getTime();
+  return Date.UTC(p[0] ?? NaN, (p[1] ?? NaN) - 1, p[2] ?? NaN) / 864e5;
 }
 
 /**
  * Days from today (local) to `date` (`YYYY-MM-DD`, the `dt` setting): 「–」 when it cannot be read, 0 on and after the day.
- * Counted between local midnights, so summer-time shifts do not change the result.
+ * Counted as calendar dates, not hours: a day of 23 or 25 hours (summer time) is still one day (review 2026-12-04 #23).
  */
 export function countdownDays(date: string, now: Date): string {
-  const target = dayStart(date);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const n = Math.ceil((target - today) / 864e5);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5;
+  const n = dayNo(date) - today;
   return Number.isNaN(n) ? '–' : String(Math.max(0, n));
 }
 

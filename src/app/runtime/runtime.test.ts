@@ -439,3 +439,25 @@ describe('ストップウォッチ（継続実行、期限なし）と見えな�
     scope.stop();
   });
 });
+
+describe('実行中の表示（利用者の決定 2026-12-04 U5）', () => {
+  it('a running pomodoro is listed with 止める (pauses); it leaves the list when paused, finished or removed', () => {
+    fakeNotify('granted');
+    const { d } = boot(at(10, 24, 36));
+    const rt = runtimeOf(d);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    expect(rt.activities().map(a => [a.id, a.label])).toEqual([['pomo', 'ポモドーロ']]);
+    rt.activities()[0]?.stop();
+    expect(pomoRunOf(d, 'pomo').on).toBe(false);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    vi.advanceTimersByTime(25 * MIN);
+    expect(pomoRunOf(d, 'pomo')).toBe(POMO_IDLE);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    rt.setActivity('pomo', null);
+    d.g.order = d.g.order.filter(id => id !== 'pomo');
+    expect(rt.activities()).toEqual([]);
+  });
+});

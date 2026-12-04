@@ -44,6 +44,11 @@ export type NotifyMsg = Readonly<{
   body?: string;
   /** Weight (toast kind). */
   kind?: ToastKind;
+  /**
+   * The toast stays with 「止める」 until pressed (an alarm that rings: someone away from the desk must still see it when
+   * back; review 2026-12-04 #23). Otherwise it fades like any toast.
+   */
+  stay?: boolean;
 }>;
 /** `off` 通知の設定がオフ・通知を使わない種類, `dup` 同じ key を送り済み, `shown` 種類の文で出した, `veiled` 伏せた文で出した. */
 export type NotifySent = 'off' | 'dup' | 'shown' | 'veiled';
@@ -59,6 +64,11 @@ export type NotifyApi = Readonly<{
   show: (title: string, body: string, tag: string) => void;
   /** The page is not being looked at (`document.hidden`). */
   hidden: () => boolean;
+  /**
+   * The page has the focus (`document.hasFocus()`). A visible tab without it (another app in front of the browser) also gets
+   * the browser notification (review 2026-12-04 #23). Missing = focused.
+   */
+  focused?: () => boolean;
   /** Permissions API: calls `fn` when the permission changes. Returns the cleanup. */
   onChange: (fn: () => void) => () => void;
 }>;
@@ -91,6 +101,7 @@ export const BROWSER_NOTIFY: NotifyApi = {
     }
   },
   hidden: () => typeof document !== 'undefined' && document.hidden,
+  focused: () => typeof document === 'undefined' || document.hasFocus(),
   onChange: (fn) => {
     let st: PermissionStatus | null = null;
     let dead = false;
@@ -256,13 +267,15 @@ export function notify(d: Dashboard, id: string, msg: NotifyMsg): NotifySent {
   if (n.sent.has(msg.key)) return 'dup';
   n.sent.set(msg.key, d.now());
   if (n.sent.size > SENT_MAX) n.sent.delete(n.sent.keys().next().value ?? '');
-  const system = n.s.perm === 'ok' && api.permission() === 'granted' && api.hidden();
+  const away = api.hidden() || !(api.focused?.() ?? true);
+  const system = n.s.perm === 'ok' && api.permission() === 'granted' && away;
+  const stop = msg.stay ? { label: '止める', fn: () => {} } : null;
   if (d.veiled(id)) {
-    if (!veilToastShown(d, n)) n.veilToast = d.toast(VEILED_TOAST, 'info');
+    if (!veilToastShown(d, n)) n.veilToast = d.toast(VEILED_TOAST, 'info', stop, { stay: !!msg.stay });
     if (system) api.show(VEILED_TITLE, VEILED_BODY, VEILED_TAG);
     return 'veiled';
   }
-  d.toast(msg.text, msg.kind ?? 'info');
+  d.toast(msg.text, msg.kind ?? 'info', stop, { stay: !!msg.stay });
   if (system) api.show(msg.title ?? msg.text, msg.body ?? '', 'lgd-' + msg.key);
   return 'shown';
 }

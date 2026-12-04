@@ -43,7 +43,17 @@ export type RunCtx = Readonly<{
   owns: (task: string) => boolean;
   /** The shared notification (`notify.ts`) for this placement. */
   notify: (msg: NotifyMsg) => NotifySent;
+  /** Shows (or with null, clears) this placement in the 実行中 bar (see `Activity`). Cleared when the handler stops. */
+  active: (a: ActivityText | null) => void;
 }>;
+
+/**
+ * 実行中の表示（利用者の決定 2026-12-04 U5）: something that keeps going after its widget is closed or unplaced and makes
+ * itself noticed (sound, microphone, a timer that will notify) is listed in the bar above the bottom bar with 「止める」, so
+ * the user can find and stop it without hunting for the widget. Kinds set it while running: ポモドーロ, 録音, ミュージック, 環境音.
+ */
+export type ActivityText = Readonly<{ label: string; stop: () => void }>;
+export type Activity = ActivityText & Readonly<{ id: string }>;
 
 /**
  * A kind's handler. `start` runs once per placement inside its own effect scope while the Dashboard runs: it may use
@@ -75,6 +85,7 @@ export class Runtime {
   private owner: OwnerLock = THIS_TAB;
   private stopFn: (() => void) | null = null;
   private readonly scopes = new Map<string, EffectScope>();
+  private readonly acts = shallowReactive<Record<string, Activity>>({});
 
   constructor(d: Dashboard) {
     this.d = d;
@@ -96,6 +107,16 @@ export class Runtime {
     const rid = ++this.seq;
     this.slots[id] = { rid, v };
     return rid;
+  }
+  // ---------- 実行中の表示 ----------
+  /** What is running now (in the order it started). */
+  activities(): Activity[] {
+    return Object.values(this.acts);
+  }
+  /** Sets or clears a placement's entry (kinds without a `Runner`, e.g. 録音, call this directly). */
+  setActivity(id: string, a: ActivityText | null): void {
+    if (a) this.acts[id] = { id, label: a.label, stop: a.stop };
+    else if (id in this.acts) delete this.acts[id];
   }
   // ---------- 動かす ----------
   get running(): boolean {
@@ -123,6 +144,7 @@ export class Runtime {
       sc.run(() => { r.start(this.ctx(id)); });
     };
     const end = (id: string): void => {
+      this.setActivity(id, null);
       this.scopes.get(id)?.stop();
       this.scopes.delete(id);
       this.sched.cancelPrefix(id + '|');
@@ -133,6 +155,10 @@ export class Runtime {
         for (const id of [...this.scopes.keys()]) if (!ids.includes(id)) end(id);
         for (const id of ids) begin(id);
       }, { immediate: true, flush: 'sync' });
+      // A placement that left the order (読み込み・元に戻す) is no longer running.
+      watch(() => [...this.d.g.order], (ids) => {
+        for (const id of Object.keys(this.acts)) if (!ids.includes(id)) this.setActivity(id, null);
+      }, { flush: 'sync' });
     });
     // A tab coming back from the background: deadlines whose timer was held back are judged now, by the clock.
     const offPage = page.onChange(() => {
@@ -159,6 +185,7 @@ export class Runtime {
       cancel: (sub) => { this.sched.cancel(key(sub)); },
       owns: task => this.owner.owns(task),
       notify: msg => notify(this.d, id, msg),
+      active: (a) => { this.setActivity(id, a); },
     };
   }
 }

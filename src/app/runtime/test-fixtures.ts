@@ -14,6 +14,8 @@ export type FakeNotify = NotifyApi & {
   /** What 「許可」 in the browser prompt answers. */
   answer: NotificationPermission;
   tabHidden: boolean;
+  /** The page has the focus (false: another app is in front of the browser). */
+  tabFocused: boolean;
   shown: { title: string; body: string; tag: string }[];
   requests: number;
   /** Simulates a change in the browser settings (Permissions API `change`). */
@@ -23,11 +25,12 @@ export type FakeNotify = NotifyApi & {
 export function fakeNotify(perm: NotificationPermission | null = 'default'): FakeNotify {
   const listeners = new Set<() => void>();
   const f: FakeNotify = {
-    perm, answer: 'granted', tabHidden: false, shown: [], requests: 0,
+    perm, answer: 'granted', tabHidden: false, tabFocused: true, shown: [], requests: 0,
     permission: () => f.perm,
     request: () => { f.requests++; f.perm = f.answer; return Promise.resolve(f.answer); },
     show: (title, body, tag) => { f.shown.push({ title, body, tag }); },
     hidden: () => f.tabHidden,
+    focused: () => f.tabFocused,
     onChange: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     change: (p) => { f.perm = p; listeners.forEach(fn => { fn(); }); },
   };
