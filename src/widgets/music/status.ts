@@ -7,6 +7,8 @@
  * - 音を出さない見本なので、持つ資源（音の要素）は無い。位置は始めた時刻から計算し、決まった時刻にすることも無いので `Runner` は
  *   持たない。描き直しは表示中だけ（`useShownNow`、登録の `refresh`）。
  * - 配置が並びから消えたとき（読み込み・元に戻す）と実行管理を止めたときは、後始末（`onDispose`）で再生を止める。
+ * - 再生中は実行中の表示（下部バーの上の「ミュージック　止める」、`Runtime.setActivity`、利用者の決定 2026-12-04 U5）に出す。
+ *   閉じたあとも鳴っているものを、ボードを探さずに止められる。「止める」は一時停止.
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf } from '../../app/runtime/runtime';
@@ -43,6 +45,7 @@ function guard(d: Dashboard, id: string, on: boolean): void {
 export function setMusic(d: Dashboard, id: string, r: MusicRun): void {
   runtimeOf(d).set(id, r);
   guard(d, id, r.on);
+  runtimeOf(d).setActivity(id, r.on ? { label: 'ミュージック', stop: () => { if (musicOf(d, id).on) musicToggle(d, id); } } : null);
 }
 
 /** 「再生・一時停止」 (prototype `togglePlay`). */

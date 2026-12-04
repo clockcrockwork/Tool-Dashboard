@@ -9,6 +9,7 @@
  *   後始末では AudioContext を閉じる。
  * - 音量（`levels`）は記録（data.ts）。鳴っている間に動かせばすぐ反映する。
  * - 決まった時刻にすることは無いので `Runner` は持たない。描き直しも無い。
+ * - 鳴っている間は実行中の表示（下部バーの上の「環境音　止める」、`Runtime.setActivity`、利用者の決定 2026-12-04 U5）に出す.
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf } from '../../app/runtime/runtime';
@@ -36,6 +37,11 @@ function liveOf(d: Dashboard, id: string): Live {
 export function mixOf(d: Dashboard, id: string): MixRun {
   return runtimeOf(d).state(id, MIX_IDLE);
 }
+/** The run state and its entry in 実行中の表示 together. */
+function setRun(d: Dashboard, id: string, r: MixRun): void {
+  runtimeOf(d).set(id, r);
+  runtimeOf(d).setActivity(id, r.on ? { label: '環境音', stop: () => { if (mixOf(d, id).on) mixToggle(d, id); } } : null);
+}
 export function mixLevels(d: Dashboard, id: string): MixerData['levels'] {
   return d.dataOf<MixerData>(id).levels;
 }
@@ -47,7 +53,7 @@ function guard(d: Dashboard, id: string, l: Live): void {
     l.off = null;
     l.eng?.close();
     l.eng = null;
-    if (mixOf(d, id).on) runtimeOf(d).set(id, MIX_IDLE);
+    if (mixOf(d, id).on) setRun(d, id, MIX_IDLE);
   });
 }
 
@@ -58,7 +64,7 @@ export function mixToggle(d: Dashboard, id: string): void {
   const l = liveOf(d, id);
   if (mixOf(d, id).on) {
     l.eng?.apply(mixLevels(d, id), false);
-    runtimeOf(d).set(id, MIX_IDLE);
+    setRun(d, id, MIX_IDLE);
     return;
   }
   try {
@@ -69,12 +75,12 @@ export function mixToggle(d: Dashboard, id: string): void {
   }
   const eng = l.eng;
   guard(d, id, l);
-  runtimeOf(d).set(id, { on: true });
+  setRun(d, id, { on: true });
   eng.apply(mixLevels(d, id), true);
   eng.resume().catch(() => {
     if (l.eng !== eng || !mixOf(d, id).on) return;
     eng.apply(mixLevels(d, id), false);
-    runtimeOf(d).set(id, MIX_IDLE);
+    setRun(d, id, MIX_IDLE);
     cannot(d);
   });
 }
@@ -88,5 +94,5 @@ export function setMixLevel(d: Dashboard, id: string, i: number, v: unknown): vo
 
 /** Stories and tests: put a run state as is (no sound). */
 export function setMixRun(d: Dashboard, id: string, r: MixRun): void {
-  runtimeOf(d).set(id, r);
+  setRun(d, id, r);
 }
