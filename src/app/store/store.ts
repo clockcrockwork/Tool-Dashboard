@@ -220,6 +220,20 @@ export class Dashboard {
   setData<T>(id: string, v: T): void {
     this.data[id] = v;
   }
+  /**
+   * Writes a placement's section now instead of on the next tick, and says whether the store took it, so a widget that
+   * reports 「保存しました」 can say it only after the write (レビュー 2026-12-04 #27). The shared 「容量がいっぱい」 toast is
+   * left to the caller, which says what happened to its own change. A refused section stays pending and is retried on the
+   * next write, as any other.
+   */
+  saveNow(id: string): boolean {
+    const key = widgetKey(id);
+    if (!this.g.order.includes(id) || this.locked.has(key)) return false;
+    this.saveFailing = true; // the flush below does not toast; it sets the flag back from what it wrote
+    this.write(key, this.serializeWidget(id));
+    if (!this.pending.size) this.saveFailing = false;
+    return !this.pending.has(key);
+  }
   accent(): readonly [string, string, string] {
     return ACCENTS[this.g.gs.acc] ?? ACCENTS[0] ?? ['#2f6f9f', '#82b8de', 'ブルー'];
   }
