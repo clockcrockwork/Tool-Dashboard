@@ -107,9 +107,11 @@ export type AskOpts = Readonly<{
   /**
    * The operation asks the browser itself (opening the microphone starts recording; reading the clipboard is the input):
    * called instead of the permission's own request and `then`, from 「許可」「もう一度」 or at once when allowed already.
-   * Resolves whether it got the permission (false: refused or failed, shown as refused).
+   * Resolves whether it got the permission (false: refused, shown as refused). `'fail'`: the permission was not the problem
+   * (no microphone, a format the browser cannot record; review 2026-12-04 #25) — the card closes, the state is not
+   * changed, and the operation tells why itself.
    */
-  request?: () => Promise<boolean>;
+  request?: () => Promise<boolean | 'fail'>;
   /** 「やめる」 or the alternative on the request card (「都市を選ぶ」「手入力にする」「通知しない」). The card closes first. */
   alt?: () => void;
   /** The alternative on the refused card (「都市を選ぶ」「手入力にする」). Default: only close. */
@@ -262,10 +264,10 @@ export async function requestPerm(d: Dashboard, p: Permission): Promise<'ok' | '
   return settle(d, p, r === 'granted') === 'ok' ? 'ok' : 'no';
 }
 
-async function runRequest(d: Dashboard, p: Permission, fn: () => Promise<boolean>): Promise<boolean> {
-  let ok = false;
+async function runRequest(d: Dashboard, p: Permission, fn: () => Promise<boolean | 'fail'>): Promise<boolean | 'fail'> {
+  let ok: boolean | 'fail' = false;
   try { ok = await fn(); } catch { ok = false; }
-  settle(d, p, ok);
+  if (ok !== 'fail') settle(d, p, ok);
   return ok;
 }
 
@@ -283,7 +285,7 @@ export function closePermAsk(d: Dashboard, id: string): void {
 function proceed(d: Dashboard, id: string, perm: Permission, opts: AskOpts): void {
   const req = opts.request;
   if (!req) { opts.then?.(); return; }
-  void runRequest(d, perm, req).then((ok) => { if (!ok) open(d, id, perm, 'no', opts); });
+  void runRequest(d, perm, req).then((ok) => { if (ok === false) open(d, id, perm, 'no', opts); });
 }
 
 /**
@@ -321,7 +323,7 @@ async function allow(d: Dashboard, id: string): Promise<void> {
   if (s.asks[id] !== a) return;
   if (ok) {
     delete s.asks[id];
-    if (!req) a.opts.then?.();
+    if (!req && ok === true) a.opts.then?.();
     return;
   }
   s.asks[id] = { ...a, st: 'no', busy: false };

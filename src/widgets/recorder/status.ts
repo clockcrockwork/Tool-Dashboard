@@ -15,17 +15,23 @@ import type { Dashboard } from '../../app/store/store';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { askPerm, permAskOf, permOf, setPermAsk, type AskOpts, type PermState } from '../../app/runtime/permission';
 import { MIC_ASK, REC_IDLE, TAKES_MAX, addTake, restoreTake, type RecRun, type Take } from './recorder';
-import { recDevice, type Playback, type RecHandle } from './device';
+import { RecOpenError, recDevice, type Playback, type RecHandle } from './device';
+
+/** The longest recording: it is stopped and kept at this length (review 2026-12-04 #25: a night left open would fill memory). */
+export const REC_MAX_MS = 60 * 60 * 1000;
+const UNAVAILABLE = 'この端末では録音できません（マイクが見つからないか、録音の形式に対応していません）';
 
 type Live = {
   rec: RecHandle | null;
   /** The microphone being opened (a second press waits for the same one). */
-  opening: Promise<boolean> | null;
+  opening: Promise<boolean | 'fail'> | null;
   stopping: boolean;
   playback: Playback | null;
   bin: Take[];
   /** Unregisters the cleanup (`onDispose`) while one is registered. */
   off: (() => void) | null;
+  /** The placement left the order (or the runtime stopped) while the microphone was being opened: close it when it comes. */
+  dropped: boolean;
 };
 
 const lives = new WeakMap<Dashboard, Map<string, Live>>();
@@ -38,7 +44,7 @@ function liveOf(d: Dashboard, id: string): Live {
   }
   let l = m.get(id);
   if (!l) {
-    l = { rec: null, opening: null, stopping: false, playback: null, bin: [], off: null };
+    l = { rec: null, opening: null, stopping: false, playback: null, bin: [], off: null, dropped: false };
     m.set(id, l);
   }
   return l;
@@ -74,6 +80,7 @@ function guard(d: Dashboard, id: string, l: Live): void {
   if (l.off) return;
   l.off = runtimeOf(d).onDispose(id, () => {
     l.off = null;
+    if (l.opening) l.dropped = true;
     recStop(d, id);
     stopPlayback(d, id);
     const cur = recOf(d, id);
@@ -85,22 +92,50 @@ function guard(d: Dashboard, id: string, l: Live): void {
  * Opens the microphone and starts recording (the browser asks here, from 「マイクを使う」「もう一度」, or at once when allowed).
  * Resolves false when refused or failed. Already recording or opening: nothing new (resolves true / the same answer).
  */
-function recOpen(d: Dashboard, id: string): Promise<boolean> {
+function recOpen(d: Dashboard, id: string): Promise<boolean | 'fail'> {
   const l = liveOf(d, id);
   if (l.rec || recOf(d, id).on) return Promise.resolve(true);
   if (l.opening) return l.opening;
-  l.opening = recDevice().open().then((h) => {
+  // Registered before asking: a placement removed while the browser asks still gets its microphone closed (review #25).
+  l.dropped = false;
+  guard(d, id, l);
+  const opening = recDevice().open(() => { recLost(d, id); }).then((h) => {
     l.opening = null;
+    if (l.dropped) {
+      l.dropped = false;
+      void h.stop();
+      return true;
+    }
     l.rec = h;
     stopPlayback(d, id);
-    setRec(d, id, { ...recOf(d, id), on: true, start: d.now(), play: null });
+    const start = d.now();
+    setRec(d, id, { ...recOf(d, id), on: true, start, play: null });
     guard(d, id, l);
+    runtimeOf(d).sched.at(id + '|recmax', start + REC_MAX_MS, () => {
+      if (liveOf(d, id).rec !== h) return;
+      d.toast('録音は60分までです。ここまでを録音しました', 'info');
+      recStop(d, id);
+    });
+    // 実行中の表示 (U5).
+    runtimeOf(d).setActivity(id, { label: '録音', stop: () => { recStop(d, id); } });
     return true;
-  }, () => {
+  }, (e: unknown) => {
     l.opening = null;
-    return false;
+    l.dropped = false;
+    if (!l.playback) { l.off?.(); l.off = null; }
+    if (e instanceof RecOpenError && e.kind === 'denied') return false;
+    d.toast(UNAVAILABLE, 'warn');
+    return 'fail' as const;
   });
-  return l.opening;
+  l.opening = opening;
+  return opening;
+}
+
+/** The microphone went away during a recording: keep what was recorded until then and say so (review 2026-12-04 #25). */
+function recLost(d: Dashboard, id: string): void {
+  if (!liveOf(d, id).rec) return;
+  d.toast('マイクが切れました。それまでの分を録音しました', 'warn');
+  recStop(d, id);
 }
 
 /** The request of this placement (stories pass the same, so 「マイクを使う」 works there too). */
@@ -113,6 +148,8 @@ export function recStop(d: Dashboard, id: string): void {
   if (!h || l.stopping) return;
   l.stopping = true;
   const start = recOf(d, id).start;
+  runtimeOf(d).sched.cancel(id + '|recmax');
+  runtimeOf(d).setActivity(id, null);
   void h.stop().then((blob) => {
     l.stopping = false;
     l.rec = null;
