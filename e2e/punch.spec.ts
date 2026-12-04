@@ -135,7 +135,8 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
     const punch = w(page, 'punch');
     await expect(page.locator('.toast').filter({ hasText: LOCKED_TOAST })).toHaveCount(0);
     await expect(punch).toContainText('前回 11/18(水) 09:00–18:00');
-    await expect(punch).toContainText('今日 0:00　今月 8:00');
+    // Nothing today: the day last punched (利用者の決定 2026-12-04 U3).
+    await expect(punch).toContainText('11/18(水) 8:00　今月 8:00');
     await expect(chip(page, '本業')).toHaveAttribute('aria-pressed', 'true');
     // 読んだだけでは書かない（読んだ形が保存の基準）。変更すると移した形で書く.
     expect(await savedPunch(page)).toBe(raw);
@@ -153,7 +154,7 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
     await toWidget(page, 'punch');
     await expect(w(page, 'punch')).toContainText('今日 0:00　今月 0:00');
     await chip(page, '本業').click();
-    await expect(w(page, 'punch')).toContainText('今日 0:00　今月 8:00');
+    await expect(w(page, 'punch')).toContainText('11/18(水) 8:00　今月 8:00');
   });
 
   test('組にできない v1（勤務中の出勤）は区画をロックし、操作しても保存 bytes を変えない', async ({ page }) => {
@@ -196,7 +197,8 @@ test.describe('(d) 集計は出勤の時刻で決める', () => {
     await punch.getByRole('button', { name: '退勤', exact: true }).click();
     await expect(punch).toContainText('退勤済み');
     await expect(punch).toContainText('前回 11/18(水) 22:00–翌06:00');
-    await expect(punch).toContainText('今日 0:00　今月 8:00');
+    // Off duty: the day of its 出勤 (U3).
+    await expect(punch).toContainText('11/18(水) 8:00　今月 8:00');
     const s = parse(await savedPunch(page));
     expect(s.data.sessions).toHaveLength(1);
     near(s.data.sessions[0]?.st, '2026-11-18T22:00:00+09:00');
@@ -210,6 +212,6 @@ test.describe('(d) 集計は出勤の時刻で決める', () => {
     await toWidget(page, 'punch');
     const punch = w(page, 'punch');
     await expect(punch).toContainText('前回 10/31(土) 22:00–翌06:00');
-    await expect(punch).toContainText('今日 0:00　今月 0:00');
+    await expect(punch).toContainText('10/31(土) 8:00　今月 0:00');
   });
 });

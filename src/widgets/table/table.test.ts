@@ -5,7 +5,7 @@ import { createRecords, memoryBackend } from '../../app/store/records';
 import { WIDGET_DATA } from '../index';
 import {
   TABLE_MAX_COLS, TABLE_MAX_ROWS, addCol, addRow, cellView, colName, cycFixC, cycFixR, cycFmt, delCol, delRow, initialTable, moveTarget,
-  readTable, tableFile, tableRecord, tableText,
+  readTable, safeCell, tableFile, tableRecord, tableText,
 } from './table';
 import { editCell, select, tableAddRow, tableDelCol, tableDelRow, tableKey, tableOf, tableRec } from './status';
 
@@ -25,9 +25,19 @@ describe('表: 計算', () => {
   });
   it('writes CSV (quoted cells, CRLF), TSV (tabs and breaks to spaces) and Markdown (escaped bars)', () => {
     const rows = [['a,b', 'say "hi"', 'x'], ['1\n2', 'p|q', '\t']];
-    expect(tableText(rows, 'CSV')).toBe('"a,b","say ""hi""",x\r\n"1\n2",p|q,\t');
+    expect(tableText(rows, 'CSV')).toBe('"a,b","say ""hi""",x\r\n"1\n2",p|q,\'\t');
     expect(tableText(rows, 'TSV')).toBe('a,b\tsay "hi"\tx\n1 2\tp|q\t ');
     expect(tableText(rows, 'MD')).toBe('| a,b | say "hi" | x |\n| --- | --- | --- |\n| 1 2 | p\\|q | \t |');
+  });
+  it('cells a spreadsheet would run as a formula get a quote mark in front (CSV injection, レビュー 2026-12-04 #28); numbers stay', () => {
+    const rows = [['=HYPERLINK("https://example.invalid","click")', '+1+1', '@SUM(1)', '-cmd', '-5', '+3.5', 'a=b']];
+    expect(tableText(rows, 'CSV')).toBe(`"'=HYPERLINK(""https://example.invalid"",""click"")",'+1+1,'@SUM(1),'-cmd,-5,+3.5,a=b`);
+    expect(tableText(rows, 'TSV')).toBe(`'=HYPERLINK("https://example.invalid","click")\t'+1+1\t'@SUM(1)\t'-cmd\t-5\t+3.5\ta=b`);
+    expect(tableText([['\r=1']], 'CSV')).toBe(`"'\r=1"`);
+    expect(safeCell('=1')).toBe("'=1");
+    expect(safeCell('ふつう')).toBe('ふつう');
+    // The file is the same text (with the BOM).
+    expect(tableFile({ ...initialTable(), rows }).body).toContain("'+1+1");
   });
   it('adds a BOM to the CSV file only', () => {
     expect(tableFile(initialTable()).body.startsWith('﻿品目,')).toBe(true);

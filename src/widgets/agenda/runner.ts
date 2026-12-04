@@ -48,7 +48,7 @@ export const agendaRunner: Runner = {
         sent.add(n.key);
         if (sent.size > SENT_MAX) sent.delete(sent.values().next().value ?? '');
         const text = agendaNoticeText(n.ev, now);
-        if (ctx.owns('agenda')) ctx.notify({ key: n.key, text, title: '予定', body: text, kind: 'info' });
+        if (ctx.owns('agenda')) ctx.notify({ key: n.key, text, title: '予定', body: text, kind: 'info', stay: true });
       }
       plan();
     }

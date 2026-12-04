@@ -54,6 +54,9 @@ export function setTo(d: Dashboard, id: string, to: string): void {
   d.setData<ShareData>(id, { to });
 }
 
+/** The chosen device left the list: nothing is sent, the input stays, and the person picks a target again. */
+export const SHARE_PICK_AGAIN = '選んでいた送り先が一覧にありません。送り先を選び直してください';
+
 let seq = 0;
 const newId = (d: Dashboard): number => d.now() + (++seq % 1000) / 1000;
 
@@ -65,8 +68,13 @@ const newId = (d: Dashboard): number => d.now() + (++seq % 1000) / 1000;
  */
 export async function shareSend(d: Dashboard, id: string, kind: ShareKind, text: string, img?: string, name?: string): Promise<boolean> {
   const st = sheetState(d);
-  const targets = sendTargets(toOf(d, id), st.devices, st.nearby);
-  if (!targets.length) { d.toast('送り先の端末がありません（「端末をつなぐ」で追加）', 'warn'); return false; }
+  const to = toOf(d, id);
+  const targets = sendTargets(to, st.devices, st.nearby);
+  if (!targets.length) {
+    if (to === 'all') d.toast('送り先の端末がありません（「端末をつなぐ」で追加）', 'warn');
+    else d.toast(SHARE_PICK_AGAIN, 'warn', { label: '選び直す', fn: () => { d.openWidget(id); } });
+    return false;
+  }
   const ensure = shareRec.ensure(d, id);
   if (ensure.loading) await shareRec.ready(d, id);
   const r = await shareTransport().send({ kind, text, ...(img ? { img } : {}) }, targets.map(x => x.n));

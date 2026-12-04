@@ -4,6 +4,8 @@
  * - 会話は非同期の記録の保存先 `<配置ID>:chat`（`shared/record.ts`）。保存するのは**できあがった発言**だけ。
  *   **「会話を保存」がオフなら空で保存する**（実装ガイド 6章「「会話を保存」がオフなら空で保存」）: オフにした時点で保存した会話を空にし、
  *   この画面の中の会話は残る（再読み込みで消える。仕様書 8章）。オフのまま開いたときに残っていた会話も、読んだ時点で空にする。
+ *   見張りは部品ではなく実行管理の `runner.ts`（閉じている間・読み込み・元に戻す・別のタブでオフになっても消す。レビュー 2026-12-04 #29）。
+ *   設定シートでオフにするときは、保存した会話があれば先に確かめる（`keepOffConfirm`、利用者の決定 U6）。
  *   保存する場合も最大60件。
  * - **生成途中の応答は保存しない**: 実行状態（`runtimeOf(d)`、`live`）にだけ持つ。できあがったとき・止めたとき（それまでの文）に
  *   会話に足す（プロトタイプ `aiStop` と同じく、止めた応答は短いまま残る）。失敗・中止・準備できなかったときは何も足さない。
@@ -13,6 +15,7 @@
  * - P2 の版には実行部分が無いので、送った発言は残り、応答は出ない（段階 `noengine`。待つ状態を経ず、見本の応答を流さない）。
  */
 import type { Dashboard } from '../../app/store/store';
+import type { DialogSpec } from '../../app/store/types';
 import { runtimeOf, type RequestPhase } from '../../app/runtime/runtime';
 import { copyText } from '../../app/store/copy';
 import { asyncRecord } from '../shared/record';
@@ -22,7 +25,7 @@ import { appendToMemo } from '../memo/append';
 import { AI_LABEL } from '../localai/localai';
 import { NO_ENGINE_TEXT } from '../localai/engine';
 import { aiAvailable, aiForget, aiGenLimitMs, aiGenerate, aiOf, aiPrepare, aiStopGen } from '../localai/status';
-import { CHAT_LOCKED, CHAT_MSG_LEN, addMsg, againFrom, chatRecord, readChat, restoreBefore, type ChatMsg, type ChatRec } from './chat';
+import { CHAT_KEEP, CHAT_LOCKED, CHAT_MSG_LEN, addMsg, againFrom, chatRecord, readChat, restoreBefore, type ChatMsg, type ChatRec } from './chat';
 
 export const chatKey = (id: string): string => id + ':chat';
 
@@ -64,6 +67,37 @@ export function ensureChat(d: Dashboard, id: string): ReturnType<typeof chatRec.
 /** 「会話を保存」を変えた（設定）: on writes the conversation, off writes it empty (this session keeps it on screen). */
 export function keepChanged(d: Dashboard, id: string): void {
   put(d, id, msgsOf(d, id));
+}
+
+/**
+ * Makes the stored conversation follow 「会話を保存」 wherever the setting came from (the runner, `runner.ts`): off reads the
+ * record first when it has not been read, then writes it empty; on writes what this session has (nothing to read).
+ */
+export function syncKeep(d: Dashboard, id: string): void {
+  if (keepOf(d, id)) {
+    if (msgsOf(d, id).length) keepChanged(d, id);
+    return;
+  }
+  const slot = chatRec.ensure(d, id);
+  void chatRec.ready(d, id).then(() => {
+    if (!keepOf(d, id) && !slot.locked) put(d, id, slot.value.msgs);
+  });
+}
+
+/**
+ * 「会話を保存」をオフにする前の確かめ（利用者の決定 2026-12-04 U6）: the number of saved messages, read first. Null when
+ * nothing is saved (turned off at once).
+ */
+export async function keepOffConfirm(d: Dashboard, id: string): Promise<DialogSpec | null> {
+  const slot = chatRec.ensure(d, id);
+  await chatRec.ready(d, id);
+  const n = !keepOf(d, id) || slot.locked ? 0 : Math.min(CHAT_KEEP, slot.value.msgs.length);
+  if (!n) return null;
+  return {
+    title: '保存した会話を消しますか',
+    msg: '「会話を保存」をオフにすると、保存済みの会話（' + String(n) + '件）を消します。この画面の会話は再読み込みまで残ります。',
+    two: true, okLabel: '消してオフにする', bad: true,
+  };
 }
 
 // ---------------------------------------------------------------- 入力（保存しない）

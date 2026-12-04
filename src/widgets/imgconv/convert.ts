@@ -5,9 +5,13 @@
  * - JPEG は透明な部分を白で埋める。長辺の上限は縮めるときだけ。
  * - `toBlob` は書き出せない形式を頼まれると PNG で返すので、返ってきた形式を確かめ、違えば `fmt`（「このブラウザはAVIFで書き出せません」）。
  * - 読めない形式（HEIC など）は `dec`、Blob が作れない（大きすぎる）ときは `big`。
+ * - 縦横が上限（`dims.ts`、4000万画素・一辺 16384px）を超える画像は、読み込む前にファイルの先頭で縦横を読んで `huge` で断る
+ *   （展開すると巨大な画像で画面が固まらないように。レビュー 2026-12-04 #28）。先頭で読めない形式は読み込んだあとで確かめる。
+ * - canvas を通して書き出すので、EXIF（撮影の位置など）は出力に残らない。
  * - 仕様書の「本実装では Worker の OffscreenCanvas に移す」は P3（docs/lgd/deferred.md）。いまは画面の側で1件ずつ。
  */
 import { fitSize, type ImgErr, type ImgOpt } from './imgconv';
+import { imageDims, tooLarge } from './dims';
 
 export type ConvStep = Readonly<{ w: number; h: number; ow: number; oh: number }>;
 export type ConvResult = Readonly<{ ok: true; blob: Blob }> | Readonly<{ ok: false; ek: Exclude<ImgErr, '' | 'gone'> }>;
@@ -19,9 +23,12 @@ export type ImgConverter = Readonly<{
 
 export const BROWSER_CONVERTER: ImgConverter = {
   convert: async (file, opt, size) => {
+    const dim = await imageDims(file);
+    if (dim && tooLarge(dim)) return { ok: false, ek: 'huge' };
     let img: ImageBitmap;
     try { img = await createImageBitmap(file); } catch { return { ok: false, ek: 'dec' }; }
     try {
+      if (tooLarge({ w: img.width, h: img.height })) return { ok: false, ek: 'huge' };
       const { ow, oh } = fitSize(img.width, img.height, opt.max);
       size({ w: img.width, h: img.height, ow, oh });
       await new Promise(r => setTimeout(r, 30));

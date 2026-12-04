@@ -70,7 +70,8 @@ export type WidgetDataDef<T> = Readonly<{
 
 export type ToastKind = 'info' | 'ok' | 'warn';
 export type ToastAct = { label: string; fn: () => void };
-export type Toast = { id: number; text: string; kind: ToastKind; act: ToastAct | null; spin?: boolean; out?: boolean };
+/** `stay`: stays until its action is pressed (a ringing alarm; review 2026-12-04 #23) and is never pushed out by newer toasts. */
+export type Toast = { id: number; text: string; kind: ToastKind; act: ToastAct | null; spin?: boolean; out?: boolean; stay?: boolean };
 
 export type Panel = 'none' | 'global' | 'index' | 'add' | 'widget' | 'help' | 'devices';
 
