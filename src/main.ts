@@ -4,6 +4,7 @@ import './app/styles/fonts';
 import './app/styles/dashboard.css';
 import './app/styles/overrides.css';
 import { Dashboard, type SaveResult } from './app/store/store';
+import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { localStore } from './app/store/persist';
 import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -61,4 +62,6 @@ toastRecordErrors(records, dash);
 dash.onExport = saveFile;
 // Development only (removed from production builds): e2e tests and the display test reach the store.
 if (import.meta.env.DEV) (window as Window & { __lgdDash?: Dashboard }).__lgdDash = dash;
-createApp(App, { dash }).mount('#app');
+// 担当のタブ（P3a）: アラームなどの知らせは、開いているタブのうち1枚だけが出す（Web Locks）.
+const owner = webLockOwner(browserLocks());
+createApp(App, { dash }).provide(OWNER_KEY, owner).mount('#app');
