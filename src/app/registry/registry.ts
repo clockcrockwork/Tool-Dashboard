@@ -214,6 +214,8 @@ const REFRESH: Readonly<Record<string, Refresh>> = {
   month: VISIBLE_ONLY(60), week: VISIBLE_ONLY(60), agenda: VISIBLE_ONLY(60), recorder: VISIBLE_ONLY(0.12),
   // P2c: 日の出・日の入りは「日の入りまで」と今の位置を1分ごとに描き直す（端末の中の計算だけ）.
   sun: VISIBLE_ONLY(60),
+  // P2d-1: ミュージックは再生中の位置を1秒ごとに描き直す（位置は始めた時刻から）。スライドショーは表示中だけ1秒ごとに数え、設定の間隔（2〜10秒）で送る.
+  music: VISIBLE_ONLY(1), slides: VISIBLE_ONLY(1),
 };
 
 /**
@@ -234,6 +236,7 @@ const RUN: Readonly<Partial<Record<string, RunLife>>> = {
  */
 const KEYS: Readonly<Record<string, readonly KeyName[]>> = {
   counter: ['PageUp', 'PageDown'],
+  split: ['PageUp', 'PageDown'],
   table: ['Tab', 'Shift+Tab', 'Enter', 'Shift+Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'],
   script: ['Mod+Enter', 'Tab', 'Shift+Tab', 'Enter', 'Escape', 'Alt+Digit1-9'],
 };

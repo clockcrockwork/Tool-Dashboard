@@ -31,6 +31,11 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   punch: [['last', 'sessions', 'types'], 'types', ['id', 'n']],
   habit: [['items'], 'items', ['ic', 'id', 'img', 'label', 'on']],
   counter: [['items'], 'items', ['id', 'n', 'v']],
+  split: [['n', 'total', 'unit'], '', []],
+  tax: [['dir', 'rate', 'v'], '', []],
+  color: [['hue', 'lit', 'sat'], '', []],
+  clip: [['items'], 'items', ['id', 't']],
+  mixer: [['levels'], '', []],
   rss: [['feed'], '', []],
 };
 

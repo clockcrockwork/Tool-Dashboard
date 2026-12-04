@@ -11,6 +11,7 @@ import { runtimeOf } from '../runtime/runtime';
 import type { Dashboard } from './store';
 import { STORE_NOTE, detectEnv, envGuide, pendingToast, placeAt, selectOptions, sheetState, targetBoard, type EnvGuide, type SelectKey, type SelectOption } from './sheets';
 import type { DialogSpec, MenuAnchor, MenuSpec, NoticeBar } from './types';
+import { copyText } from './copy';
 
 // ---------------------------------------------------------------- icons (prototype `IX()`)
 export const MI = {
@@ -284,11 +285,6 @@ export function setupGuide(d: Dashboard): EnvGuide {
   return envGuide(d, kind, !!installPrompt.value && kind !== 'app', () => { install(d); });
 }
 
-export function copyText(d: Dashboard, text: string, label = 'コピーしました'): void {
-  try { void navigator.clipboard.writeText(text).catch(() => undefined); } catch { /* no clipboard */ }
-  d.toast(label, 'ok');
-}
-
 /** Card contents for the current tour step. */
 export function tourView(d: Dashboard, env: EnvGuide): { text: string; sub: string; count: string; nextLabel: string; canSkip: boolean; actLabel: string; act: (() => void) | null } {
   const i = Math.max(0, Math.min(d.ui.tour, TOUR_STEPS.length - 1));
@@ -336,7 +332,7 @@ export function closeNotice(d: Dashboard): void {
 /** Sample notice for display tests (the share widget provides real ones in P2). */
 export function sampleNotice(d: Dashboard): NoticeBar {
   const text = '駅前の店、19時に集合';
-  return { d: 'M5 6h14M5 10h14M5 14h9', text: 'iPhoneから文：' + text, al: 'コピー', act: () => { copyText(d, text); d.ui.rcv = null; }, t: d.now() };
+  return { d: 'M5 6h14M5 10h14M5 14h9', text: 'iPhoneから文：' + text, al: 'コピー', act: () => { void copyText(d, text); d.ui.rcv = null; }, t: d.now() };
 }
 
 export const updOpen = (d: Dashboard): boolean => d.ui.upd && !d.ui.updLater && d.ui.tour < 0;

@@ -439,6 +439,147 @@ export const p2cScenarios: Scenario[] = [
 
 scenarios.push(...p2cScenarios);
 
+// ---------------------------------------------------------------- P2d-1（分類「道具」の前半）
+
+/**
+ * P2d-1 の12種は合わせて 47 マス（desktop 8列×5行 = 40 マスに入らない）なので、6種ずつ2枚のボードに分ける。
+ * 2枚は別の seed にする（どちらも「ボード 1」だけ）。1つの seed に g0・g1 の2ボードで入れると、mobile は合わせて5ページ以上になり、
+ * 下部バーが点ではなく「1 / 5」の数字表示になる（プロトタイプの showDots は mobile で4ページまで）ので、点で移れなくなるため。
+ * place は12種とも g0 を明示する（電卓・割り勘・税込・税抜・カラーピッカーの既定は g1、単位換算・パスワード生成・スライドショー・
+ * クリップボードの既定は g2、環境音ミキサー・サイコロ・トースト通知の既定は g3 のため）。
+ * 実際の配置は docs/lgd/vrt.md の「P2d-1 のシナリオ」の表。
+ */
+export const P2D1_ORDER_A = ['calc', 'split', 'tax', 'convert', 'pass', 'color'] as const;
+export const P2D1_ORDER_B = ['dice', 'clip', 'toast', 'slides', 'music', 'mixer'] as const;
+const p2d1Board = (order: readonly string[], extra: Record<string, unknown> = {}) => ({
+  ...DONE,
+  groups: [{ id: 'g0', n: 'ボード 1' }],
+  order: [...order],
+  off: {},
+  place: Object.fromEntries(order.map((id) => [id, 'g0'])),
+  ...extra,
+});
+/** ボード A: 計算の道具（電卓・割り勘・税込・税抜・単位換算・パスワード生成・カラーピッカー） */
+const P2D1_BOARD_A = p2d1Board(P2D1_ORDER_A);
+/**
+ * ボード B: サイコロ・クリップボード・トースト通知・スライドショー・ミュージック・環境音ミキサー。
+ * スライドショーは設定「自動再生」の既定がオンで、4 秒ごとに次のスライドへ送る（tick の回数で数えるので時刻固定でも進む）。
+ * 撮るたびに写るスライドが変わらないよう、seed の cfg で自動再生をオフにした「止まった状態」で撮る
+ * （右下のボタンは「スライドを自動再生」＝再生の印になる）。
+ */
+const P2D1_BOARD_B = p2d1Board(P2D1_ORDER_B, { cfg: { slides: { auto: false } } });
+
+/**
+ * パスワード生成は起動のたびに crypto.getRandomValues で 16 文字を作る（プロトタイプの gen()）。Math.random と違って
+ * 撮影の仕組みで種を固定しておらず、本実装と同じ文字列にする方法も無いので、生成した文字列の欄（output）だけを覆う。
+ * 長さのスライダー・数字／記号のチェック・再生成のボタンは比べる。
+ */
+const PASS_MASK = [`${w('pass')} output`];
+const PASS_MASK_NOTE = 'パスワード生成の文字列は crypto.getRandomValues の乱数で毎回変わり、両対象で同じにできないため、文字列の欄（output）だけを覆う';
+
+const P2D1_MOBILE_ONLY = 'desktop はボードの1画面に6種がすべて写るので、mobile の2・3ページ目だけを撮る';
+
+export const p2d1Scenarios: Scenario[] = [
+  {
+    name: 'p2d1-board-a',
+    title: 'P2d-1: 電卓・割り勘・税込・税抜・単位換算・パスワード生成・カラーピッカーを置いたボード（mobile は1ページ目）',
+    seed: P2D1_BOARD_A,
+    ready: w('calc'),
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+  {
+    name: 'p2d1-board-a-2',
+    title: 'P2d-1: ボード A の2ページ目（mobile。税込・税抜・単位換算）',
+    seed: P2D1_BOARD_A,
+    viewports: ['mobile'],
+    skipNote: P2D1_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 2),
+    ready: w('tax'),
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+  {
+    name: 'p2d1-board-a-3',
+    title: 'P2d-1: ボード A の3ページ目（mobile。パスワード生成・カラーピッカー）',
+    seed: P2D1_BOARD_A,
+    viewports: ['mobile'],
+    skipNote: P2D1_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 3),
+    ready: w('color'),
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+  {
+    name: 'p2d1-board-b',
+    title: 'P2d-1: サイコロ・クリップボード・トースト通知・スライドショー・ミュージック・環境音ミキサーを置いたボード（mobile は1ページ目）',
+    seed: P2D1_BOARD_B,
+    ready: w('clip'),
+  },
+  {
+    name: 'p2d1-board-b-2',
+    title: 'P2d-1: ボード B の2ページ目（mobile）',
+    seed: P2D1_BOARD_B,
+    viewports: ['mobile'],
+    skipNote: P2D1_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 2),
+    ready: w('slides'),
+  },
+  {
+    name: 'p2d1-board-b-3',
+    title: 'P2d-1: ボード B の3ページ目（mobile）',
+    seed: P2D1_BOARD_B,
+    viewports: ['mobile'],
+    skipNote: P2D1_MOBILE_ONLY,
+    steps: (vp) => goPageOnMobile(vp, 3),
+    ready: w('mixer'),
+  },
+  {
+    name: 'p2d1-calc',
+    title: 'P2d-1: 電卓で 1280 ÷ 3 = を押した状態（426.6666667。10 桁に丸めて 11 文字まで）',
+    seed: P2D1_BOARD_A,
+    steps: [
+      ...['1', '2', '8', '0', '割る', '3', 'イコール'].map(
+        (k): Step => ({ do: 'click', sel: `${w('calc')} button[aria-label="${k}"]`, note: `キー「${k}」` }),
+      ),
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('calc')} :text("426.6666667")`,
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+  {
+    name: 'p2d1-split-host',
+    title: 'P2d-1: 割り勘の端数の扱いを「幹事が払う」にして、人数を 4 → 3 人に減らした状態（1人 4,200 円、幹事は 4,400 円）',
+    seed: { ...P2D1_BOARD_A, cfg: { split: { mode: '幹事が払う' } } },
+    steps: [
+      { do: 'click', sel: `${w('split')} button[aria-label="人数を減らす"]`, note: '1回だけ（押し続けると 0.5 秒後から連続で減る）' },
+      { do: 'waitFor', sel: `${w('split')} :text("幹事は4,400円")` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('split')} :text("幹事は4,400円")`,
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+  {
+    name: 'p2d1-tax-dir',
+    title: 'P2d-1: 税込・税抜の計算の向きを「税抜 → 税込」に替え、税率 8% を選んだ状態（1,980 円 → 税込 2,138 円）',
+    seed: P2D1_BOARD_A,
+    steps: (vp) => [
+      ...goPageOnMobile(vp, 2),
+      { do: 'click', sel: `${w('tax')} button[aria-pressed]:has-text("税抜 → 税込")`, note: '計算の向きの切替（既定は「税込 → 税抜」）' },
+      { do: 'click', sel: `${w('tax')} button[aria-pressed]:has-text("8%")`, note: '下の帯の税率（既定は 10%）' },
+      { do: 'waitFor', sel: `${w('tax')} button[aria-pressed="true"]:has-text("税抜 → 税込")` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('tax')} button[aria-pressed="true"]:has-text("8%")`,
+    mask: PASS_MASK,
+    maskNote: PASS_MASK_NOTE,
+  },
+];
+
+scenarios.push(...p2d1Scenarios);
+
 export function selectScenarios(opts: { scenarios?: string[]; viewports?: ViewportName[] }): Scenario[] {
   const want = opts.scenarios?.length ? new Set(opts.scenarios) : null;
   return scenarios.filter((s) => !want || want.has(s.name));
