@@ -194,6 +194,22 @@ describe('タブ間の同期 (storage event)', () => {
     stop();
   });
 
+  it('a saved global section that differs only in form (an older build, fewer keys) is not taken as another tab\'s change: undo still works', async () => {
+    const shared = memoryStore({ [GLOBAL_KEY]: JSON.stringify({ v: 1, tourDone: true }) });
+    let t = 1_000_000;
+    const d = new Dashboard({ store: shared, dataDefs: DEFS, now: () => (t += 1000), setTimeout: () => 0 });
+    const stop = d.start();
+    await nextTick();
+    d.unplace('todo');
+    await nextTick();
+    expect(d.canUndo).toBe(true);
+    d.undo();
+    await nextTick();
+    expect(d.g.off.todo).toBeUndefined();
+    expect(d.ui.toasts.at(-1)?.text).toBe('元に戻しました');
+    stop();
+  });
+
   it('keys of other apps and removals are ignored', async () => {
     const shared = memoryStore();
     const d = new Dashboard({ store: shared, dataDefs: DEFS, now: () => 1_000_000, setTimeout: () => 0 });

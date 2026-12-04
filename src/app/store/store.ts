@@ -102,13 +102,13 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
 export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(IMPORT_LIMITS.boards) + '・ウィジェット' + String(IMPORT_LIMITS.placements) + '・約5MBまで）';
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-/** JSON with object keys sorted (to compare history states whose keys were put in a different order). */
+/** JSON with object keys sorted: the same content compares equal whatever order its keys were put in. */
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
   if (isPlain(v)) return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
   return JSON.stringify(v) ?? 'null';
 }
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lockSz', 'pgW'] as const;
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
@@ -631,6 +631,8 @@ export class Dashboard {
     const t = this.now();
     const p = parseGlobalSection(theirsRaw, t);
     if (!p.ok || !isPlain(baseRaw)) return mine;
+    // The saved text can differ from this tab's baseline in form only (written by an older build, keys in another order).
+    if (same({ v: GLOBAL_VERSION, ...p.value }, baseRaw)) return mine;
     const theirs = p.value as unknown as Record<string, unknown>;
     const g = this.g as unknown as Record<string, unknown>;
     const merged: Record<string, unknown> = {};
