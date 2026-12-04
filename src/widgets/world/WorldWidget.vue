@@ -3,13 +3,14 @@
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { useShownNow } from '../shared/time';
+import { BY_MINUTE, useShownBy } from '../shared/time';
 import { worldRows } from './world';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const now = useShownNow(d, w.id);
+/** 時:分だけを出すので分の単位（毎秒描き直さない、#30）. */
+const now = useShownBy(d, w.id, BY_MINUTE);
 const rows = computed(() => worldRows(new Date(now.value)));
 </script>
 

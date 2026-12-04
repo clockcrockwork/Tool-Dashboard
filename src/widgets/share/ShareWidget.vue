@@ -13,6 +13,7 @@ import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { sheetState } from '../../app/store/sheets';
 import { isShown } from '../../app/store/visibility';
 import { BIG_D, SMALL_D, isBig, toggleBig } from '../shared/front';
+import { BY_MINUTE, useShownBy } from '../shared/time';
 import type { ShareData } from './data';
 import { inputHeight, requestText, rowView, targetsView } from './share';
 import {
@@ -28,7 +29,9 @@ const slot = shareRec.ensure(d, w.id);
 const to = computed(() => w.data<ShareData>().to);
 const targets = computed(() => targetsView(to.value, st.devices, st.nearby, st.lsOn));
 const items = computed(() => (slot.loading ? [] : slot.value.items));
-const rows = computed(() => items.value.filter(x => !x.pending).map(x => ({ x, ...rowView(x, d.ui.t) })));
+/** 「N分前」は分の単位（毎秒描き直さない、#30）. */
+const minute = useShownBy(d, w.id, BY_MINUTE);
+const rows = computed(() => items.value.filter(x => !x.pending).map(x => ({ x, ...rowView(x, minute.value) })));
 const reqs = computed(() => items.value.filter(x => x.pending).map(x => ({ x, text: requestText(x, st.nearby) })));
 const input = computed(() => draft.get(d, w.id));
 const devCount = computed(() => (st.devices.length ? String(st.devices.length) + '台とつながっています' : '未接続'));

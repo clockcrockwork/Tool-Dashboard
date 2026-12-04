@@ -4,13 +4,13 @@
 
 ```bash
 npm run rules    # 構造チェック（S1〜S8）。数秒
-npm run lint     # ESLint（型つき）。下の G1〜G4 を含む
+npm run lint     # ESLint（型つき）。下の G1〜G5 を含む
 npm run check    # rules → lint → typecheck → 単体 → 契約（全部）
 ```
 
 例外を足すときは、決まりを弱めずに**例外の一覧に理由つきで1行足す**（下の「例外の足し方」）。
 
-## 1. ESLint のガードレール（`eslint.config.mjs`、G1〜G4）
+## 1. ESLint のガードレール（`eslint.config.mjs`、G1〜G5）
 
 | ID | 対象 | 禁止 | 代わりに使う（持ち主） |
 | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | G3 | 同上 | `navigator.clipboard` | 書き込みは `copyText()`（`src/app/store/copy.ts`。書けたときだけ成功と言う）。読み取りは `askPerm` ＋ 種類の `device.ts` |
 | G3 | 同上 | `navigator.getBattery`・`navigator.storage`・`navigator.deviceMemory`・`performance.memory`（端末の値） | フィード（`src/widgets/shared/feed.ts`）を種類の `device.ts` に置く（[data-feeds](./data-feeds.md)）。表示部品は取り先を知らない |
 | G3 | 同上 | `Math.random` | `crypto.getRandomValues`（開発フロー 4章「時刻・乱数」）。音・見た目のノイズは `device.ts` に置く |
+| G5 | `src/widgets/**`（テスト・`shared/time.ts`・全画面の時計・スライドの進みを除く） | 毎秒の時刻 `d.ui.t` を直接読む（ほかの画面・未配置・裏のタブでも毎秒描き直される） | `useShownNow`、分・時・日でしか変わらない表示は `useShownBy(d, id, BY_MINUTE \| BY_HOUR \| BY_DAY)`（`src/widgets/shared/time.ts`、[idle](./idle.md)） |
 | G4 | 同上 | `import 'dexie'`、`dashboard.css` の import | IndexedDB は `src/app/store/records.ts` だけ。`dashboard.css` はアプリの入口が1回だけ読む |
 
 既存の決まり（前から）: `src/core/**`・`src/tools/**` はブラウザのグローバル・Vue・Node・動的 import を使わない（`contracts/boundaries.test.ts` が確かめる）。
@@ -49,6 +50,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | 実行管理（未配置でも止まらない・一度だけ完了・古い callback は何もしない・timer を放す） | `src/app/runtime/{scheduler,runtime,notify,permission}.test.ts` |
 | 未実装の種類を成功扱いにしない（「準備中」） | `src/app/store/pending.test.ts`、`e2e/privacy-pending.spec.ts` |
 | 本番ビルドに開発用の機能（表示テスト・見本で試す・テスト用エンジン）が出ない | `e2e/production.spec.ts`（`vite preview` に対して） |
+| 何も起きなければ何もしない: 待っている間に描き直すのは実際に動いているものだけ、通信・描画フレームなし、操作は関係のない所へ伝わらない、開け閉めで増えない（#30） | `e2e/idle.spec.ts`（[idle](./idle.md)） |
 | 見た目の再現度（SSIM ≥ 0.95 かつ差分率 ≤ 5%、画面ごと） | `npm run vrt`（[vrt.md](./vrt.md)） |
 
 ## 4. まだ人が見る決まり（自動にできていない）

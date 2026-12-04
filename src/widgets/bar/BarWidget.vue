@@ -7,12 +7,13 @@ import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { barCols, barTotal } from '../shared/charts';
-import { useShownNow } from '../shared/time';
+import { BY_DAY, useShownBy } from '../shared/time';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const now = useShownNow(d, w.id);
+/** 「今日」の棒は日の単位でしか変わらない（毎秒描き直さない、#30）. */
+const now = useShownBy(d, w.id, BY_DAY);
 const cols = computed(() => barCols(new Date(now.value)));
 const total = barTotal();
 </script>
