@@ -16,10 +16,12 @@
  *
  * 書き込み (writes): the store keeps, per key, the serialization it last read or wrote (its baseline) and writes a
  * section only when its serialization differs. Two tabs changing *different* sections therefore keep both changes.
- * Two tabs changing the *same* section at the same time: the last write wins.
+ * Two tabs changing the *same* widget section at the same time: the last write wins. The global section (one for the
+ * order, places, sizes and settings) takes in the other tab's changes to the parts this tab did not change before it is
+ * written (`Dashboard.mergeGlobal`).
  *
  * 他のタブ（P3a、実装ガイド 7.3）: `SectionStore.watch` が他のタブの書き込みを知らせる（localStorage の `storage`
- * イベント）。Dashboard はそれを同じ検証で読み、反映した内容を保存済みとして扱う（書き戻さない）。共有の仕事（アラームの
+ * イベント）。Dashboard は知らせの値ではなく保存先の今の値を同じ検証で読み、反映した内容を保存済みとして扱う（書き戻さない）。共有の仕事（アラームの
  * 知らせなど）の担当は `runtime/owner.ts`（Web Locks）。
  *
  * Large records (images, chat, tables) move to IndexedDB in P2/P3 behind the same section model.

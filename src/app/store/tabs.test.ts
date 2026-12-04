@@ -15,9 +15,14 @@ const memoDef: WidgetDataDef<Memo> = {
 };
 const DEFS = { memo: memoDef } as Readonly<Record<string, WidgetDataDef<unknown>>>;
 
-/** Two tabs over one storage: a write of one tab reaches the other as a storage event. */
-function twoTabs() {
+/**
+ * Two tabs over one storage: a write of one tab reaches the other as a storage event. With `late`, the events wait in
+ * a queue until `deliver()` (the browser hands them over later, as a task).
+ */
+function twoTabs(late = false) {
   const shared = memoryStore();
+  const queue: (() => void)[] = [];
+  const deliver = (): void => { for (const f of queue.splice(0)) f(); };
   const tab = (): { d: Dashboard; writes: string[]; stop: () => void } => {
     const writes: string[] = [];
     let self: ((k: string, v: string | null) => void) | null = null;
@@ -26,7 +31,7 @@ function twoTabs() {
       set: (k, v) => {
         writes.push(k);
         shared.set(k, v);
-        for (const o of tabs) if (o.store !== store) o.notify?.(k, v);
+        for (const o of tabs) if (o.store !== store) { const send = (): void => { o.notify?.(k, v); }; if (late) queue.push(send); else send(); }
       },
       watch: (fn) => { self = fn; return () => { self = null; }; },
     };
@@ -37,7 +42,7 @@ function twoTabs() {
     return { d, writes, stop: d.start() };
   };
   const tabs: { store: SectionStore; notify?: (k: string, v: string | null) => void }[] = [];
-  return { shared, tab };
+  return { shared, tab, deliver };
 }
 
 describe('タブ間の同期 (storage event)', () => {
@@ -74,7 +79,7 @@ describe('タブ間の同期 (storage event)', () => {
     a.stop(); b.stop();
   });
 
-  it('a change from another tab is not undone by this tab\'s undo (the history starts over)', async () => {
+  it('a change from another tab is not undone by this tab\'s undo; this tab\'s own change still is (review 2026-12-04 #33)', async () => {
     const { tab } = twoTabs();
     const a = tab(), b = tab();
     await nextTick();
@@ -83,8 +88,88 @@ describe('タブ間の同期 (storage event)', () => {
     expect(b.d.canUndo).toBe(true);
     a.d.g.gs.theme = 'dark';
     await nextTick();
-    expect(b.d.canUndo).toBe(false);
     expect([b.d.g.gs.theme, b.d.g.gs.dens]).toEqual(['dark', 2]);
+    expect(b.d.canUndo).toBe(true);
+    b.d.undo();
+    await nextTick();
+    expect([b.d.g.gs.theme, b.d.g.gs.dens]).toEqual(['dark', 1]);
+    expect([a.d.g.gs.theme, a.d.g.gs.dens]).toEqual(['dark', 1]);
+    a.stop(); b.stop();
+  });
+
+  it('外す → 別のタブで時計の設定 → 元に戻す: メモが戻り、時計の設定は残る（review 2026-12-04 #33）', async () => {
+    const { tab } = twoTabs();
+    const a = tab(), b = tab();
+    await nextTick();
+    a.d.unplace('memo');
+    await nextTick();
+    b.d.setCfg('clock', 'sec', false);
+    await nextTick();
+    expect(a.d.cfgOf('clock', 'sec')).toBe(false);
+    a.d.undo();
+    await nextTick();
+    expect(a.d.g.off.memo).toBeUndefined();
+    expect(a.d.cfgOf('clock', 'sec')).toBe(false);
+    expect(b.d.g.off.memo).toBeUndefined();
+    expect(b.d.cfgOf('clock', 'sec')).toBe(false);
+    a.stop(); b.stop();
+  });
+
+  it('when the other tab changed the same thing, undo says why it cannot undo', async () => {
+    const { tab } = twoTabs();
+    const a = tab(), b = tab();
+    await nextTick();
+    a.d.g.gs.dens = 2;
+    await nextTick();
+    b.d.g.gs.dens = 0;
+    await nextTick();
+    expect(a.d.canUndo).toBe(false);
+    a.d.undo();
+    expect(a.d.ui.toasts.at(-1)?.text).toBe('別のタブで同じところが変わったため、戻せません');
+    expect(a.d.g.gs.dens).toBe(0);
+    a.stop(); b.stop();
+  });
+
+  it('late events: the same memo typed in A then B — both end on B\'s text, an older event never puts A\'s back (review 2026-12-04 #33)', async () => {
+    const { shared, tab, deliver } = twoTabs(true);
+    const a = tab(), b = tab();
+    await nextTick();
+    a.d.setData<Memo>('memo', { text: 'A の入力' });
+    await nextTick();
+    b.d.setData<Memo>('memo', { text: 'B の入力' });
+    await nextTick();
+    deliver();
+    await nextTick();
+    const saved = (JSON.parse(shared.get(widgetKey('memo')) ?? '{}') as { data: Memo }).data.text;
+    expect(saved).toBe('B の入力');
+    expect(a.d.dataOf<Memo>('memo').text).toBe('B の入力');
+    expect(b.d.dataOf<Memo>('memo').text).toBe('B の入力');
+    deliver();
+    await nextTick();
+    expect(shared.get(widgetKey('memo'))).toContain('B の入力');
+    a.stop(); b.stop();
+  });
+
+  it('global section: a layout change in A and a theme change in B close together both survive (merged before writing)', async () => {
+    const { shared, tab, deliver } = twoTabs(true);
+    const a = tab(), b = tab();
+    await nextTick();
+    a.d.unplace('memo');
+    await nextTick();
+    b.d.g.gs.theme = 'dark';
+    await nextTick();
+    // B wrote before A's event arrived: B took in A's change instead of writing over it.
+    const g = JSON.parse(shared.get(GLOBAL_KEY) ?? '{}') as { off: Record<string, boolean>; gs: { theme: string } };
+    expect(g.off.memo).toBe(true);
+    expect(g.gs.theme).toBe('dark');
+    expect(b.d.g.off.memo).toBe(true);
+    deliver();
+    await nextTick();
+    expect([a.d.g.off.memo, a.d.g.gs.theme]).toEqual([true, 'dark']);
+    // B's undo puts back B's theme only, not A's removal.
+    b.d.undo();
+    await nextTick();
+    expect([b.d.g.off.memo, b.d.g.gs.theme]).toEqual([true, null]);
     a.stop(); b.stop();
   });
 

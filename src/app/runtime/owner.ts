@@ -9,6 +9,10 @@ import type { InjectionKey } from 'vue';
  *  - 担当でないタブも判定と表示は続け、知らせ（音・通知）だけを出さない（各 runner が `ctx.owns(task)` を見る）。
  *  - 起動したときは、まず空いているかだけを聞く（`ifAvailable`）。`ready` はその答えがそろったら解ける。アプリはそれを
  *    待ってから実行を始めるので、起動の直後に来た期限を「まだ担当が決まっていない」で落とさない。
+ *  - 前面に来たタブが担当を引き取る（`visibilitychange` で `steal`）。ブラウザは裏のタブのタイマーを強く絞る（1分単位の
+ *    ことも）ので、先に開いて裏に回ったタブが担当のままだと、知らせが遅れたり、1分より前に過ぎた期限として鳴らなかったり
+ *    する（レビュー 2026-12-04 #33）。引き取られたタブは担当でなくなったと知らされ、列に並び直す（引き取ったタブが閉じたら戻る）。
+ *    同じ期限を2回知らせないのは、知らせたことを記録に残す各 runner の側（`told` など）。
  *  - Web Locks が無いブラウザ（古い Safari など）は、今までどおり常に担当（`THIS_TAB`。2枚開くと両方で鳴る）。
  */
 export type OwnerLock = Readonly<{
@@ -30,8 +34,11 @@ export const LOCK_PREFIX = 'lgd:';
 
 /** The part of `navigator.locks` used here (a fake in unit tests). */
 export type LockManagerLike = {
-  request: (name: string, opts: { ifAvailable?: boolean; signal?: AbortSignal }, cb: (lock: unknown) => Promise<void> | void) => Promise<unknown>;
+  request: (name: string, opts: { ifAvailable?: boolean; signal?: AbortSignal; steal?: boolean }, cb: (lock: unknown) => Promise<void> | void) => Promise<unknown>;
 };
+
+/** The part of `document` used here: whether the tab is in front, and when that changes. */
+export type PageLike = Pick<Document, 'hidden' | 'addEventListener' | 'removeEventListener'>;
 
 export type TabOwner = OwnerLock & Readonly<{
   /** Resolves when every task of the start has an answer (held here, or held by another tab and queued). */
@@ -40,34 +47,61 @@ export type TabOwner = OwnerLock & Readonly<{
   stop: () => void;
 }>;
 
-export function webLockOwner(locks: LockManagerLike | undefined, tasks: readonly string[] = OWNER_TASKS): TabOwner {
+export function webLockOwner(
+  locks: LockManagerLike | undefined,
+  tasks: readonly string[] = OWNER_TASKS,
+  page: PageLike | undefined = typeof document === 'undefined' ? undefined : document,
+): TabOwner {
   if (!locks) return { ...THIS_TAB, ready: Promise.resolve(), stop: () => {} };
   const held = new Set<string>();
   const asked = new Set<string>();
   const fns = new Set<() => void>();
-  const ctl = new AbortController();
+  /** The queued (waiting) request of each task, aborted to steal or to stop. */
+  const waits = new Map<string, AbortController>();
   const releases: (() => void)[] = [];
   let stopped = false;
   const changed = (): void => { for (const f of [...fns]) f(); };
-  /** Holds the lock until `stop` (the callback's Promise never resolves before that). */
+  /** Holds the lock until `stop` (the callback's Promise never resolves before that) or until another tab steals it. */
   const hold = (task: string): Promise<void> => {
     held.add(task);
     changed();
     return new Promise<void>((r) => { releases.push(r); });
   };
+  /** The request ended while held: another tab stole it. Not in charge any more; wait in line again. */
+  const ended = (task: string): void => {
+    if (stopped || !held.delete(task)) return;
+    changed();
+    wait(task);
+  };
+  /** `answer`: told whether the lock was granted (only `ifAvailable` is told false). */
+  const take = (task: string, opts: { ifAvailable?: boolean; signal?: AbortSignal; steal?: boolean }, answer?: (granted: boolean) => void): Promise<void> =>
+    locks.request(LOCK_PREFIX + task, opts, (lock) => {
+      answer?.(!!lock && !stopped);
+      return lock && !stopped ? hold(task) : undefined;
+    }).then(() => { ended(task); }, () => { ended(task); });
+  /** Waits in line: granted when the tab in charge closes (or releases). */
+  const wait = (task: string): void => {
+    if (stopped || waits.has(task)) return;
+    const c = new AbortController();
+    waits.set(task, c);
+    void take(task, { signal: c.signal }).finally(() => { if (waits.get(task) === c) waits.delete(task); });
+  };
+  const steal = (task: string): void => {
+    if (stopped || held.has(task)) return;
+    const w = waits.get(task);
+    waits.delete(task);
+    w?.abort();
+    void take(task, { steal: true });
+  };
   const ask = (task: string): Promise<void> => {
     asked.add(task);
-    const name = LOCK_PREFIX + task;
+    // `ready`: answered once held here, or once another tab is known to hold it (then wait in line).
     return new Promise<void>((answered) => {
-      locks.request(name, { ifAvailable: true }, (lock) => {
-        if (lock && !stopped) { answered(); return hold(task); }
-        // Another tab has it: wait in line. Granted when that tab closes (or releases).
-        answered();
-        if (!stopped) locks.request(name, { signal: ctl.signal }, () => (stopped ? undefined : hold(task))).catch(() => {});
-        return undefined;
-      }).catch(() => { answered(); });
+      void take(task, { ifAvailable: true }, (granted) => { answered(); if (!granted) wait(task); }).finally(answered);
     });
   };
+  const onVis = (): void => { if (page && !page.hidden) for (const t of asked) steal(t); };
+  page?.addEventListener('visibilitychange', onVis);
   const ready = Promise.all(tasks.map(ask)).then(() => {});
   return {
     owns: (task) => {
@@ -79,7 +113,9 @@ export function webLockOwner(locks: LockManagerLike | undefined, tasks: readonly
     stop: () => {
       if (stopped) return;
       stopped = true;
-      ctl.abort();
+      page?.removeEventListener('visibilitychange', onVis);
+      for (const w of waits.values()) w.abort();
+      waits.clear();
       held.clear();
       for (const r of releases.splice(0)) r();
       changed();
