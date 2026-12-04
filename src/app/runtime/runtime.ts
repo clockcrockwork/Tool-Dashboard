@@ -14,7 +14,7 @@
  *   ストップウォッチは `run: true`）配置。新しい版の「再読み込み」の確認で「何が止まるか」に使う。
  * - **期限**: `Scheduler`（次の期限に合わせた timer 1本）。タブが裏から戻ったら（`visibilitychange`）期限の来たものを
  *   すぐ判定し直す。古い期限・古い callback を捨てるのは、期限を入れ直す（同じ key）か実行 ID を見比べて行う。
- * - **担当のタブ**: `OwnerLock`（P3 で Web Locks）。知らせ（音・通知）の前に `owns()` を見る。今は常に担当。
+ * - **担当のタブ**: `OwnerLock`（P3a から Web Locks、`owner.ts`）。知らせ（音・通知）の前に `owns()` を見る。担当が変わったら期限を判定し直す。
  */
 import { effectScope, reactive, shallowReactive, watch, type EffectScope } from 'vue';
 import type { Dashboard } from '../store/store';

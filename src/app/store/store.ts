@@ -182,7 +182,9 @@ export class Dashboard {
       // Only placements in the order are written (one dropped by undoing a reading keeps the bytes restored for it).
       per.set(id, watch(() => this.serializeWidget(id), v => { if (this.g.order.includes(id)) this.write(widgetKey(id), v); this.track(); }, { immediate: true }));
     };
+    const offRemote = this.store.watch?.((key, value) => { this.applyRemote(key, value); }) ?? (() => {});
     const stops = [
+      offRemote,
       watch(() => this.serializeGlobal(), v => { this.write(GLOBAL_KEY, v); this.track(); }),
       watch(() => [...this.g.order], ids => { ids.forEach(watchSection); }, { immediate: true }),
     ];
@@ -486,6 +488,47 @@ export class Dashboard {
     const d = this.data[id];
     const saved = def?.toSaved ? def.toSaved(d, k => this.cfgOf(id, k)) : d;
     return JSON.stringify(def ? { v: SECTION_VERSION, dv: def.version, cfg: this.cfg[id] ?? {}, data: saved } : { v: SECTION_VERSION, cfg: this.cfg[id] ?? {} });
+  }
+  /**
+   * Another tab wrote `key` (P3a, 実装ガイド 7.3). The section is read with the same checks as at start and applied; what
+   * it says counts as saved, so nothing is written back (a write of this tab still waiting for space is dropped: the
+   * other tab's is newer). A placement the other tab added gets its section read too. A removed section is left to the
+   * global section (the order says what exists). The shared undo history is about this tab's state before the change,
+   * so it starts over (undo never puts back the other tab's change).
+   */
+  applyRemote(key: string, value: string | null): void {
+    if (!key.startsWith(KEY_PREFIX) || value === null || this.saved[key] === value) return;
+    const t = this.now();
+    let raw: unknown;
+    try { raw = JSON.parse(value); } catch { raw = undefined; }
+    this.pending.delete(key);
+    if (key === GLOBAL_KEY) {
+      const p = raw === undefined ? { ok: false as const, reason: 'broken' as const } : parseGlobalSection(raw, t);
+      if (!p.ok) { this.locked.set(key, { reason: p.reason, raw }); this.saved[key] = value; return; }
+      this.locked.delete(key);
+      for (const id of p.value.order) if (!(id in this.cfg)) this.loadSection(id, t);
+      Object.assign(this.g, p.value);
+      this.saved[key] = this.serializeGlobal();
+    } else if (key.startsWith(WIDGET_KEY_PREFIX)) {
+      const id = key.slice(WIDGET_KEY_PREFIX.length);
+      if (!this.g.order.includes(id)) return;
+      const p = raw === undefined ? { ok: false as const, reason: 'broken' as const } : parseWidgetSection(id, raw, this.dataDefOf(id), t);
+      if (!p.ok) { this.locked.set(key, { reason: p.reason, raw }); this.saved[key] = value; return; }
+      this.locked.delete(key);
+      this.cfg[id] = p.value.cfg;
+      if (this.dataDefOf(id)) this.data[id] = p.value.data;
+      this.saved[key] = this.serializeWidget(id);
+    } else return;
+    this.resetHistory([]);
+  }
+  /** Reads one placement's section from the store into memory and takes it as saved. */
+  private loadSection(id: string, t: number): void {
+    const def = this.dataDefOf(id);
+    const r = readWidget(this.store, id, def, t);
+    if (r.state === 'locked') this.locked.set(widgetKey(id), { reason: r.reason, raw: r.raw });
+    this.cfg[id] = r.state === 'ok' ? r.value.cfg : {};
+    if (def) this.data[id] = r.state === 'ok' ? r.value.data : def.initial(t);
+    this.saved[widgetKey(id)] = this.serializeWidget(id);
   }
   /** Keys kept read-only this session (newer or broken sections). */
   lockedKeys(): string[] {

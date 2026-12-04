@@ -3,13 +3,14 @@
  * Root `.dash`: wallpaper, the horizontally snapping screen grid, widgets, and the operation layer
  * (bottom bar, sheets, toasts…). Ported from design/claude-design/Main.dc.html (markup 686–2016).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Component } from 'vue';
 import { provideDash } from '../context';
 import type { Dashboard } from '../store/store';
 import { AUTO_FOCUS_KIND } from '../registry/registry';
 import { kindOf } from '../registry/instances';
 import { FULLSCREEN, WIDGETS, WIDGET_RUNNERS } from '../../widgets';
 import { startRuntime } from '../runtime/runtime';
+import { OWNER_KEY } from '../runtime/owner';
 import { tabTitle, unreadTotal } from '../store/overlays';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
@@ -23,6 +24,7 @@ import { fullScreenViews, gridPlacements } from './render';
 
 const props = defineProps<{ dash: Dashboard }>();
 const d = props.dash;
+const owner = inject(OWNER_KEY, null);
 provideDash(d);
 
 const root = ref<HTMLElement | null>(null);
@@ -166,7 +168,12 @@ function listen<K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[
 onMounted(() => {
   cleanups.push(d.start());
   // 実行管理: alarms and pomodoro finish by their deadline while the Dashboard runs, placed or not (runtime/runtime.ts).
-  cleanups.push(startRuntime(d, WIDGET_RUNNERS));
+  // 担当のタブ（P3a）があれば、担当の答えがそろってから始める（起動の直後の期限を「担当が未定」で落とさない）.
+  if (owner) {
+    let gone = false;
+    cleanups.push(() => { gone = true; });
+    void owner.ready.then(() => { if (!gone) cleanups.push(startRuntime(d, WIDGET_RUNNERS, { owner })); });
+  } else cleanups.push(startRuntime(d, WIDGET_RUNNERS));
   d.onGo = (p, smooth) => { scrollTo(p, smooth); };
   measure();
   const ro = new ResizeObserver(() => { measure(); fixScroll(); });
