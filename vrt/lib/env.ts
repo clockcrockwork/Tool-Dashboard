@@ -108,6 +108,15 @@ function deterministicInit(arg: { entries: StorageEntries }): void {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  // メーター（端末の状態）の取り先を、プロトタイプの見本（82・61・47）と同じ値を返す固定の端末にする（docs/lgd/vrt.md「P2f」）。
+  // アプリは本物と同じ経路（meter/device.ts のフィード）で読む。比較の画像を端末の電池や使用量で揺らさないため。
+  const fixed = <T,>(v: T) => () => Promise.resolve(v);
+  const battery = Object.assign(new EventTarget(), { level: 0.82, charging: false });
+  Object.defineProperty(Navigator.prototype, 'getBattery', { configurable: true, value: fixed(battery) });
+  if (typeof StorageManager !== 'undefined') {
+    Object.defineProperty(StorageManager.prototype, 'estimate', { configurable: true, value: fixed({ usage: 61, quota: 100 }) });
+  }
+  // メモリ（performance.memory）は page.clock が performance を差し替えるので、時刻の固定のあと（newPage）で置く。
   // seed は最初の読み込み時だけ入れる（ページ内の保存で上書きされた後の再読込で戻さない）
   try {
     if (!sessionStorage.getItem('__vrt_seeded')) {
@@ -139,6 +148,10 @@ export async function newPage(browser: Browser, opt: PageOptions): Promise<{ con
   // Date / Date.now() を固定。タイマー（setTimeout / setInterval / rAF）は実時間で動き続けるので、
   // 長押し判定やトーストの表示時間はそのまま働き、秒表示だけが進まない。
   await page.clock.setFixedTime(new Date(FIXED_TIME));
+  // 時刻の固定は performance を偽物に差し替える（memory が無くなる）。メーターの見本（47）をその後に置く。
+  await page.addInitScript(() => {
+    Object.defineProperty(performance, 'memory', { configurable: true, get: () => ({ usedJSHeapSize: 47, jsHeapSizeLimit: 100 }) });
+  });
   return { context, page };
 }
 

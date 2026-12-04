@@ -19,12 +19,13 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | G2 | 同上 | `Notification` | `notify()`・`askPerm()`（`src/app/runtime/notify.ts`・`permission.ts`） |
 | G2 | 同上 | `fetch`・`XMLHttpRequest`・`WebSocket`・`EventSource`・`navigator.sendBeacon`・`window.fetch` | 通信は `adapter.ts` の境界（P4）。見本のデータは `src/widgets/shared/source.ts` |
 | G3 | 同上 | `navigator.clipboard` | 書き込みは `copyText()`（`src/app/store/copy.ts`。書けたときだけ成功と言う）。読み取りは `askPerm` ＋ 種類の `device.ts` |
+| G3 | 同上 | `navigator.getBattery`・`navigator.storage`・`navigator.deviceMemory`・`performance.memory`（端末の値） | フィード（`src/widgets/shared/feed.ts`）を種類の `device.ts` に置く（[data-feeds](./data-feeds.md)）。表示部品は取り先を知らない |
 | G3 | 同上 | `Math.random` | `crypto.getRandomValues`（開発フロー 4章「時刻・乱数」）。音・見た目のノイズは `device.ts` に置く |
 | G4 | 同上 | `import 'dexie'`、`dashboard.css` の import | IndexedDB は `src/app/store/records.ts` だけ。`dashboard.css` はアプリの入口が1回だけ読む |
 
 既存の決まり（前から）: `src/core/**`・`src/tools/**` はブラウザのグローバル・Vue・Node・動的 import を使わない（`contracts/boundaries.test.ts` が確かめる）。
 
-**例外（ブラウザの API に直接触る唯一の場所）**: `src/widgets/clip/device.ts`（クリップボードを読む）、`src/widgets/mixer/device.ts`（ノイズの音）、`src/widgets/**/adapter.ts`（P4 の通信）。新しい例外は `eslint.config.mjs` の最後のブロックに足し、その種類の `device.ts`/`adapter.ts` に閉じ込める。
+**例外（ブラウザの API に直接触る唯一の場所）**: `src/widgets/clip/device.ts`（クリップボードを読む）、`src/widgets/mixer/device.ts`（ノイズの音）、`src/widgets/meter/device.ts`（電池・保存領域・メモリ）、`src/widgets/**/adapter.ts`（P4 の通信）。新しい例外は `eslint.config.mjs` の最後のブロックに足し、その種類の `device.ts`/`adapter.ts` に閉じ込める。
 
 ## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S8）
 
