@@ -155,13 +155,15 @@ export function targetsView(to: string, devices: readonly Device[], nearby: read
   ];
 }
 
-/** Who a send goes to (prototype `shareSendTo`): all paired devices, or the chosen one (falls back to all). */
+/**
+ * Who a send goes to (prototype `shareSendTo`): all paired devices only when 「自分の端末すべて」 was chosen, else the chosen
+ * one. A chosen device that is no longer listed gives none (the prototype falls back to all): the send must never reach
+ * more devices than the person chose (レビュー 2026-12-04 #28). The caller keeps the input and asks for a target again.
+ */
 export function sendTargets(to: string, devices: readonly Device[], nearby: readonly Nearby[]): { n: string; on: boolean; near: boolean; tag: string }[] {
-  if (to !== 'all') {
-    const one = [...devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '', id: x.id })), ...nearby.map(x => ({ n: x.n, on: true, near: true, tag: x.tag, id: x.id }))].find(x => x.id === to);
-    if (one) return [one];
-  }
-  return devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '' }));
+  if (to === 'all') return devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '' }));
+  const one = [...devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '', id: x.id })), ...nearby.map(x => ({ n: x.n, on: true, near: true, tag: x.tag, id: x.id }))].find(x => x.id === to);
+  return one ? [one] : [];
 }
 
 /** The text of the receive card / bar for a request (「Galaxy Tab（LocalSend）が画像を送ろうとしています」). */

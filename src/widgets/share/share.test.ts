@@ -16,7 +16,7 @@ import {
 } from './share';
 import { PENDING_TRANSPORT, resetShareTransport, setShareTransport } from './transport';
 import {
-  accept, decline, deliver, draft, itemsKey, listOf, markSeen, noticeOf, pasteInto, removeItem, sendDraft, sendFromWidget, setTo, shareRec,
+  SHARE_PICK_AGAIN, accept, decline, deliver, draft, itemsKey, listOf, markSeen, noticeOf, pasteInto, removeItem, sendDraft, sendFromWidget, setTo, shareRec,
   shareTestDeliver,
 } from './status';
 
@@ -56,7 +56,9 @@ describe('受け渡し: 計算', () => {
     const near = [{ id: 'n1', n: 'Galaxy Tab', tag: 'LocalSend' }, { id: 'n2', n: 'Chrome（Linux）', tag: 'ブラウザ' }];
     expect(targetsView('all', devs, near, false).map(x => [x.n, x.dcls, x.on])).toEqual([['自分の端末すべて', '', true], ['iPhone', 'on', false], ['仕事用PC', '', false], ['Chrome（Linux）', 'on', false]]);
     expect(sendTargets('n1', devs, near).map(x => x.n)).toEqual(['Galaxy Tab']);
-    expect(sendTargets('gone', devs, near).map(x => x.n)).toEqual(['iPhone', '仕事用PC']);
+    expect(sendTargets('all', devs, near).map(x => x.n)).toEqual(['iPhone', '仕事用PC']);
+    // A chosen device that left the list sends to none (never to all; レビュー 2026-12-04 #28).
+    expect(sendTargets('gone', devs, near)).toEqual([]);
     expect(requestText(it0({ kind: 'img', dev: 'Galaxy Tab' }), near)).toBe('Galaxy Tab（LocalSend）が画像を送ろうとしています');
   });
   it('inputs: URL or text, http/https only, the input grows to 96px', () => {
@@ -127,6 +129,28 @@ describe('受け渡し: 送る（P4 まで送らない）', () => {
     await sendDraft(d, 'share');
     expect(draft.get(d, 'share')).toBe('x');
     expect(toastTexts(d)).toEqual(['送り先の端末がありません（「端末をつなぐ」で追加）']);
+  });
+  it('the chosen device left the list: nothing is sent (never to all), the input stays, and 「選び直す」 opens the widget', async () => {
+    const send = vi.fn(() => Promise.resolve({ ok: true as const, via: '直接', held: 0 }));
+    setShareTransport({ name: 't', send, listen: () => () => {} });
+    const { d } = dash();
+    await ready(d);
+    setTo(d, 'share', 'd1');
+    sheetState(d).devices = sheetState(d).devices.filter(x => x.id !== 'd1');
+    draft.set(d, 'share', '駅に着きました');
+    await sendDraft(d, 'share');
+    expect(send).not.toHaveBeenCalled();
+    expect(draft.get(d, 'share')).toBe('駅に着きました');
+    expect(listOf(d, 'share')).toEqual([]);
+    const t = d.ui.toasts.at(-1);
+    expect(t).toMatchObject({ text: SHARE_PICK_AGAIN, kind: 'warn', act: { label: '選び直す' } });
+    // From another widget too.
+    expect(await sendFromWidget(d, 'メモ')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    // Choosing 自分の端末すべて again sends to the devices still listed.
+    setTo(d, 'share', 'all');
+    await sendDraft(d, 'share');
+    expect(send).toHaveBeenCalledTimes(1);
   });
   it('貼り付け reads the clipboard through the shared permission request', async () => {
     fakePerms();

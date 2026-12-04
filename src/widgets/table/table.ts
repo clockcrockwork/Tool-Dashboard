@@ -61,10 +61,21 @@ export function colName(c: number): string {
 /** 書き出す形式の名前（`MD` は「Markdown」）. */
 export const fmtName = (f: TableFmt): string => (f === 'MD' ? 'Markdown' : f);
 
+/**
+ * A cell that a spreadsheet app would read as a formula (`=` `+` `-` `@`, tab, CR at the start) gets a `'` in front, so
+ * opening the CSV/TSV runs nothing (CSV injection, OWASP; レビュー 2026-12-04 #28). Plain numbers such as `-5` or `+3.5`
+ * stay as they are. The table itself keeps what was typed; only the copy and the file change.
+ */
+export function safeCell(v: string): string {
+  if (!/^[=+\-@\t\r]/.test(v)) return v;
+  if (/^[-+]?\d+(\.\d+)?$/.test(v)) return v;
+  return "'" + v;
+}
+
 /** The table as text (prototype `tbText`). CSV quotes cells with `"`, `,` or line breaks and joins rows with CRLF. */
 export function tableText(rows: readonly (readonly string[])[], fmt: TableFmt): string {
-  if (fmt === 'TSV') return rows.map(r => r.map(v => v.replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n');
-  if (fmt === 'CSV') return rows.map(r => r.map(v => (/[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join(',')).join('\r\n');
+  if (fmt === 'TSV') return rows.map(r => r.map(v => safeCell(v.replace(/[\t\r\n]+/g, ' '))).join('\t')).join('\n');
+  if (fmt === 'CSV') return rows.map(r => r.map(c => { const v = safeCell(c); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
   const esc = (v: string): string => v.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
   const head = rows[0] ?? [];
   const body = rows.slice(1);
