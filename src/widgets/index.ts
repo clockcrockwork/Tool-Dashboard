@@ -31,6 +31,7 @@ import { shareData } from './share/data';
 import { translateData } from './translate/data';
 import { chatRunner } from './chat/runner';
 import { keepOffConfirm } from './chat/status';
+import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -129,6 +130,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   share: shareData as WidgetDataDef<unknown>,
   // P2e: 翻訳は言語の組だけ（入力と訳文は保存しない）。AIチャットの会話は区画に入れず `<配置ID>:chat`（chat/status.ts）.
   translate: translateData as WidgetDataDef<unknown>,
+  // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
+  rss: rssData as WidgetDataDef<unknown>,
 };
 
 /**

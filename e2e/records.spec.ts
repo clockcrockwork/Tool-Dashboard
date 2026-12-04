@@ -262,6 +262,10 @@ test.describe('録音（Chromium の偽のマイク）', () => {
   });
 
   test('マイクを断られたとき: 断られたときのカード（警告・もう一度・閉じる）。録音は始まらない', async ({ page }) => {
+    // Refused for sure, whatever the browser's own default is (it differs between environments; review 2026-12-04 #25).
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
+    });
     await open(page);
     await toWidget(page, 'recorder');
     const rec = w(page, 'recorder');
@@ -281,6 +285,54 @@ test.describe('録音（Chromium の偽のマイク）', () => {
     await expect(rec.locator('.pmw')).toHaveCount(0);
     await expect(rec.getByRole('button', { name: '録音を始める' })).toHaveAttribute('aria-pressed', 'false');
     await expect(rec.locator('.cnr')).toHaveCount(0);
+  });
+});
+
+test.describe('録音の異常系（Chromium の偽のマイク、review 2026-12-04 #25）', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', '偽のマイクは Chromium の起動オプション');
+
+  test('録音中にマイクが切れる: それまでの分が録音に残り、知らせ、もう一度録音できる', async ({ page, context }) => {
+    await context.grantPermissions(['microphone']);
+    await page.addInitScript(() => {
+      const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      const w = window as unknown as { __streams: MediaStream[] };
+      w.__streams = [];
+      navigator.mediaDevices.getUserMedia = async (c) => { const s = await orig(c); w.__streams.push(s); return s; };
+    });
+    await open(page);
+    await toWidget(page, 'recorder');
+    const rec = w(page, 'recorder');
+    await rec.getByRole('button', { name: '録音を始める' }).click();
+    await expect(rec.getByRole('button', { name: '録音を止める' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.runbar.open')).toContainText('録音');
+    await page.waitForTimeout(800);
+    // The microphone goes away (unplugged): every track of the stream ends.
+    await page.evaluate(() => { for (const s of (window as unknown as { __streams: MediaStream[] }).__streams) for (const t of s.getTracks()) t.stop(); });
+    await expect(rec.getByRole('button', { name: '録音を始める' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(toast(page, 'マイクが切れました')).toBeVisible();
+    await expect(rec.locator('.cnr')).toHaveCount(1);
+    await expect(page.locator('.runbar.open')).toHaveCount(0);
+    await rec.getByRole('button', { name: '録音を始める' }).click();
+    await expect(rec.getByRole('button', { name: '録音を止める' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('録音の形式に対応していない: マイクを閉じて理由を知らせる（許可のカードは出さない）', async ({ page, context }) => {
+    await context.grantPermissions(['microphone']);
+    await page.addInitScript(() => {
+      const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      const w = window as unknown as { __live: () => number; __streams: MediaStream[] };
+      w.__streams = [];
+      navigator.mediaDevices.getUserMedia = async (c) => { const s = await orig(c); w.__streams.push(s); return s; };
+      w.__live = () => w.__streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length;
+      (window as unknown as { MediaRecorder: unknown }).MediaRecorder = class { constructor() { throw new DOMException('no', 'NotSupportedError'); } };
+    });
+    await open(page);
+    await toWidget(page, 'recorder');
+    const rec = w(page, 'recorder');
+    await rec.getByRole('button', { name: '録音を始める' }).click();
+    await expect(toast(page, 'この端末では録音できません')).toBeVisible();
+    await expect(rec.locator('.pmw .perm')).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { __live: () => number }).__live())).toBe(0);
   });
 });
 
@@ -313,10 +365,12 @@ test('予定の通知: 設定「通知」が10分前なら、未配置でも開�
   // 10:24:36 → 10:28:36: not yet.
   await page.clock.runFor(4 * 60_000);
   await expect(toast(page, 'レビュー')).toHaveCount(0);
-  // 10:30: due (the toast fades after 3 s, so the clock stops right there).
+  // 10:30: due. It stays until 止める (review 2026-12-04 #23), so the check no longer races the 3-second fade.
   await page.clock.runFor(84_000);
   await expect(toast(page, '10:40 レビュー')).toBeVisible();
   await page.clock.runFor(10 * 60_000);
+  await expect(toast(page, 'レビュー')).toHaveCount(1);
+  await toast(page, '10:40 レビュー').getByRole('button', { name: '止める' }).click();
   await expect(toast(page, 'レビュー')).toHaveCount(0);
 });
 

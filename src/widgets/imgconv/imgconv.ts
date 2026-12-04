@@ -5,8 +5,8 @@
  */
 export type ImgFmt = 'WebP' | 'JPEG' | 'PNG' | 'AVIF';
 export type ImgStep = 'wait' | 'read' | 'conv' | 'done' | 'err';
-/** 失敗の種類: 読めない形式・大きすぎる・書き出せない形式・元のファイルが無い. */
-export type ImgErr = 'dec' | 'big' | 'fmt' | 'gone' | '';
+/** 失敗の種類: 読めない形式・大きすぎる（変換の途中）・縦横が上限を超える（読む前に断る）・書き出せない形式・元のファイルが無い. */
+export type ImgErr = 'dec' | 'big' | 'huge' | 'fmt' | 'gone' | '';
 
 export type ImgItem = Readonly<{
   id: string;
@@ -36,6 +36,8 @@ export const IMG_FMTS: readonly ImgFmt[] = ['WebP', 'JPEG', 'PNG', 'AVIF'];
 export const IMG_MAXES: readonly string[] = ['元のまま', '2048', '1280', '800'];
 /** 一度に追加できる数 (仕様書 13章「ドロップ受け」). */
 export const IMG_ADD_MAX = 30;
+/** 一覧に置ける数（何度かに分けて足しても。画面の側で1件ずつ変換するので、レビュー 2026-12-04 #28）. */
+export const IMG_LIST_MAX = 100;
 
 const MIME: Readonly<Record<ImgFmt, string>> = { WebP: 'image/webp', JPEG: 'image/jpeg', PNG: 'image/png', AVIF: 'image/avif' };
 const EXT: Readonly<Record<ImgFmt, string>> = { WebP: 'webp', JPEG: 'jpg', PNG: 'png', AVIF: 'avif' };
@@ -82,6 +84,7 @@ export function errKind(it: ImgItem): ImgErr {
 export const ERR_TEXT: Readonly<Record<Exclude<ImgErr, ''>, (fmt: ImgFmt) => string>> = {
   dec: () => 'このブラウザでは読み込めない形式です',
   big: () => '変換できませんでした（画像が大きすぎる可能性があります）',
+  huge: () => '画像が大きすぎるため読み込みません（4000万画素・一辺16384pxまで）',
   fmt: f => 'このブラウザは' + f + 'で書き出せません',
   gone: () => '元のファイルがありません。もう一度追加してください',
 };
@@ -90,7 +93,7 @@ export const ERR_TEXT: Readonly<Record<Exclude<ImgErr, ''>, (fmt: ImgFmt) => str
 export type ImgFix = Readonly<{ l: string; kind: 'repick' } | { l: string; kind: 'retry'; k: 'max' | 'fmt'; v: string }>;
 export function fixOf(it: ImgItem, fmt: ImgFmt, max: string): ImgFix | null {
   const ek = errKind(it);
-  if (ek === 'dec' || ek === 'gone') return { l: '選び直す', kind: 'repick' };
+  if (ek === 'dec' || ek === 'gone' || ek === 'huge') return { l: '選び直す', kind: 'repick' };
   const next = IMG_MAXES[IMG_MAXES.indexOf(max) + 1];
   if (ek === 'big' && next) return { l: '長辺' + next + 'pxでもう一度', kind: 'retry', k: 'max', v: next };
   const f2 = fmt === 'JPEG' ? 'PNG' : 'JPEG';

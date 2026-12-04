@@ -40,6 +40,7 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   share: [['to'], '', []],
   // P2e: 翻訳は言語の組だけ（入力と訳文は保存しない）。AIチャットの会話は区画に入れない（非同期の記録の保存先 `<配置ID>:chat`）.
   translate: [['from', 'to'], '', []],
+  rss: [['feed'], '', []],
 };
 
 const saved = (kind: string, data: unknown): unknown => {

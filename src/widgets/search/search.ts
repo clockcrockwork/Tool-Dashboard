@@ -18,9 +18,18 @@ export function engineOf(v: unknown): Engine {
   return typeof v === 'string' && v in URLS ? (v as Engine) : 'Google';
 }
 
-/** A custom URL counts only when it is http(s) and contains `%s`. */
+/**
+ * A custom URL counts only when it is http(s) (any case) and `%s` is in its path, query or fragment — never in the host,
+ * where the words typed would become a domain name that is looked up (review 2026-12-04 #22).
+ */
 export function isCustomUrl(url: unknown): boolean {
-  return /^https?:\/\/.+%s/.test(text(url));
+  const s = text(url);
+  if (!/^https?:\/\//i.test(s) || !s.includes('%s')) return false;
+  const tok = 'lgdq0query';
+  try {
+    const u = new URL(s.replaceAll('%s', tok));
+    return !(u.host + u.username + u.password).toLowerCase().includes(tok);
+  } catch { return false; }
 }
 
 /** Input placeholder and accessible name: 「Googleで検索」, or 「検索」 for a custom URL. */

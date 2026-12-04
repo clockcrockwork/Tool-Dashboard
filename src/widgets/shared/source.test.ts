@@ -177,6 +177,32 @@ describe('5つの状態', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(s.state(d)).toBe('err');
   });
+  it('もう一度の応答は、そのあとに取るものが変わったら捨てる（review 2026-12-04 #26）', async () => {
+    const s = src(null);
+    const d = make();
+    const key = ref('old');
+    const { v } = mount(() => s.use(d, 'rss', () => key.value, { adapter: counting() }));
+    s.setState(d, 'err');
+    // 前のフィードで「もう一度」→ フィードを変える → 前の応答が先に届く.
+    s.retry(d, 'rss', 'old', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    key.value = 'new';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(v.val).not.toBe('retry:old');
+    expect(s.state(d)).toBe('load');
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(v.val).toBe('v:new');
+    expect(s.state(d)).toBe('ok');
+  });
+  it('もう一度の応答は、表示されなくなったあとには使わない', async () => {
+    const s = src(null);
+    const d = make();
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'k', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.place(d, 'rss', 'k').val).toBe('init:k');
+  });
   it('状態は Dashboard ごと（ストーリーやテストの2つの Dashboard で混ざらない）', () => {
     const s = src();
     const a = make(), b = make();
