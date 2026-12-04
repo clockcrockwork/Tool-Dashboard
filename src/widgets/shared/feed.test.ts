@@ -6,6 +6,7 @@ import { runtimeOf } from '../../app/runtime/runtime';
 import { toPct, useFeed, type Feed, type Gauge, type Reading } from './feed';
 import { meterText } from './meter';
 import { batteryFeed, memoryFeed, storageFeed } from '../meter/device';
+import { SETTINGS_STORE_CHARS, settingsStoreFeed } from '../meter/settings-store';
 
 function make(): Dashboard {
   const d = new Dashboard({ store: memoryStore(), dataDefs: {}, now: () => 1_000_000, setTimeout: () => 0 });
@@ -69,6 +70,36 @@ describe('useFeed (表示中だけ読む・購読する)', () => {
     expect(r2?.value.state).toBe('load');
   });
 
+  it('in the same session, a first read that finishes after a watched value does not put the older value back (レビュー 2026-12-04 #31)', async () => {
+    const d = make();
+    let late: (v: Reading<Gauge>) => void = () => {};
+    let fail: () => void = () => {};
+    let push: (r: Reading<Gauge>) => void = () => {};
+    const slow: Feed<Gauge> = {
+      id: 'x', origin: 'manual',
+      read: () => new Promise((res, rej) => { late = res; fail = () => { rej(new Error('late')); }; }),
+      watch: (cb) => { push = cb; return () => { push = () => {}; }; },
+    };
+    const scope = effectScope();
+    const r = scope.run(() => useFeed(d, 'weather', slow));
+    await flush();
+    push({ state: 'ok', value: { pct: 70 } });
+    expect(r?.value.value?.pct).toBe(70);
+    late({ state: 'ok', value: { pct: 40 } });
+    await flush();
+    expect(r?.value.value?.pct).toBe(70);
+    scope.stop();
+    // A late failure does not replace a watched value either.
+    const s2 = effectScope();
+    const r2 = s2.run(() => useFeed(d, 'weather', slow));
+    await flush();
+    push({ state: 'ok', value: { pct: 55 } });
+    fail();
+    await flush();
+    expect(r2?.value).toEqual({ state: 'ok', value: { pct: 55 } });
+    s2.stop();
+  });
+
   it('a rejected read is 失敗 (err), not a value', async () => {
     const d = make();
     const scope = effectScope();
@@ -114,11 +145,20 @@ describe('meter device feeds (ブラウザが読ませる範囲だけ)', () => {
 
   it('storage: this site\'s usage of its quota (not the device); none without the API', async () => {
     const feed = storageFeed({ storage: { estimate: () => Promise.resolve({ usage: 61, quota: 100 }) } });
-    expect(await feed.read()).toEqual({ state: 'ok', value: { pct: 61 }, note: 'このサイトが使える量のうち使用中' });
+    expect(await feed.read()).toEqual({ state: 'ok', value: { pct: 61 }, note: '大きな記録（スケッチ・会話など）の保存先のうち使用中' });
     expect(await storageFeed({}).read()).toEqual({ state: 'none' });
     expect((await storageFeed({ storage: { estimate: () => Promise.resolve({}) } }).read()).state).toBe('err');
   });
 
+  it('設定の保存先 (U7): the characters in the settings store (every key) of about 5 million', async () => {
+    const store = memoryStore({ 'lgd.v1:global': 'x'.repeat(1_000_000 - 'lgd.v1:global'.length), 'other.app': 'y'.repeat(250_000 - 'other.app'.length) });
+    const d = new Dashboard({ store, dataDefs: {}, now: () => 0, setTimeout: () => 0 });
+    expect(d.savedChars()).toBe(1_250_000);
+    expect(await settingsStoreFeed(d).read()).toEqual({ state: 'ok', value: { pct: 25 }, note: '設定と記録の保存先（約5MB）のうち使用中' });
+    const broken = new Dashboard({ store: { ...memoryStore(), keys: () => { throw new Error('denied'); } }, dataDefs: {}, now: () => 0, setTimeout: () => 0 });
+    expect(await settingsStoreFeed(broken).read()).toEqual({ state: 'err' });
+    expect(SETTINGS_STORE_CHARS).toBe(5_000_000);
+  });
   it('memory: this page\'s JS heap of its limit; none (with the reason) without the API', async () => {
     expect(await memoryFeed({ memory: { usedJSHeapSize: 47, jsHeapSizeLimit: 100 } }).read()).toEqual({ state: 'ok', value: { pct: 47 }, note: 'このページが使える量のうち使用中' });
     expect(await memoryFeed({}).read()).toEqual({ state: 'none', note: '端末のメモリ使用率はブラウザから読めません' });

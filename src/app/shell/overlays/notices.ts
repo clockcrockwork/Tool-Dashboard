@@ -37,7 +37,8 @@ export function noticeToast(d: Dashboard, n: WidgetNotice): void {
 /**
  * Starts the scan and the tap-to-repeat listener. Returns the cleanup.
  * プロトタイプは 1.2 秒ごとに見回っていた。ここでは**変わったときだけ**見る（#30 何も起きなければ何もしない）:
- * ウィジェットの class・style・子要素が変わった（状態・許可のカード・画面の切り替え）、画面の大きさが変わった、タブが前面に戻った。
+ * ウィジェットの class・style・子要素が変わった（状態・許可のカード・画面の切り替え）、画面の大きさが変わった、タブが前面に戻った、
+ * 縦・横にスクロールした（位置だけが変わり class も子要素も変わらないので。passive、まとめて1回。レビュー 2026-12-04 #32）。
  * 続けて起きた変化は 1 回にまとめ、少し待ってから見る（一瞬だけの状態で知らせない）。時計の数字のような文字の変化では見ない。
  */
 export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
@@ -65,6 +66,9 @@ export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
   const onVis = (): void => { if (!document.hidden) later(); };
   window.addEventListener('resize', later);
   document.addEventListener('visibilitychange', onVis);
+  // Any scroll inside the dashboard (the board's pages, a scrolling screen) or of the page; `scroll` does not bubble.
+  const scrollOpts: AddEventListenerOptions = { capture: true, passive: true };
+  document.addEventListener('scroll', later, scrollOpts);
   later();
   const click = (e: MouseEvent): void => {
     const t = e.target;
@@ -80,6 +84,7 @@ export function watchNotices(root: HTMLElement, d: Dashboard): () => void {
     if (t !== null) clearTimeout(t);
     window.removeEventListener('resize', later);
     document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('scroll', later, scrollOpts);
     document.removeEventListener('click', click);
   };
 }

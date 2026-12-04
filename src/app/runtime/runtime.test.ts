@@ -54,7 +54,7 @@ describe('実行管理の基本', () => {
     expect(d.g.off.alarm).toBe(true);
     expect(d.g.off.pomo).toBe(true);
     expect(d.g.off.countdown).toBe(true);
-    expect(runtimeOf(d).started().sort()).toEqual(['agenda', 'alarm', 'countdown', 'pomo', 'share']);
+    expect(runtimeOf(d).started().sort()).toEqual(['agenda', 'alarm', 'chat', 'countdown', 'pomo', 'share']);
   });
   it('a placement dropped from the order (reading a file, undo) stops its handler and its deadline', () => {
     fakeNotify('granted');
@@ -62,7 +62,7 @@ describe('実行管理の基本', () => {
     const rt = runtimeOf(d);
     expect(rt.sched.has('alarm|')).toBe(true);
     d.g.order = d.g.order.filter(id => id !== 'alarm');
-    expect(rt.started().sort()).toEqual(['agenda', 'countdown', 'pomo', 'share']);
+    expect(rt.started().sort()).toEqual(['agenda', 'chat', 'countdown', 'pomo', 'share']);
     expect(rt.sched.has('alarm|')).toBe(false);
     vi.advanceTimersByTime(20_000);
     expect(count(d, 'アラーム 07:00')).toBe(0);
@@ -496,5 +496,27 @@ describe('ストップウォッチ（継続実行、期限なし）と見えな�
     d.ui.t = at(10, 25, 0);
     expect(now.value).toBe(at(10, 24, 50));
     scope.stop();
+  });
+});
+
+describe('実行中の表示（利用者の決定 2026-12-04 U5）', () => {
+  it('a running pomodoro is listed with 止める (pauses); it leaves the list when paused, finished or removed', () => {
+    fakeNotify('granted');
+    const { d } = boot(at(10, 24, 36));
+    const rt = runtimeOf(d);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    expect(rt.activities().map(a => [a.id, a.label])).toEqual([['pomo', 'ポモドーロ']]);
+    rt.activities()[0]?.stop();
+    expect(pomoRunOf(d, 'pomo').on).toBe(false);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    vi.advanceTimersByTime(25 * MIN);
+    expect(pomoRunOf(d, 'pomo')).toBe(POMO_IDLE);
+    expect(rt.activities()).toEqual([]);
+    pomoToggle(d, 'pomo');
+    rt.setActivity('pomo', null);
+    d.g.order = d.g.order.filter(id => id !== 'pomo');
+    expect(rt.activities()).toEqual([]);
   });
 });

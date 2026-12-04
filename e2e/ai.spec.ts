@@ -255,6 +255,32 @@ test.describe('AIチャット', () => {
     await expect(c.locator('.sugg .chip')).toHaveCount(3);
   });
 
+  test('設定シートで「会話を保存」をオフにすると、保存済みの会話（N件）を消す確かめが出る（利用者の決定 U6）', async ({ page }) => {
+    await open(page);
+    await toWidget(page, 'chat');
+    const c = w(page, 'chat');
+    await c.getByRole('button', { name: 'この文章を要約して' }).click();
+    await expect(c.locator('.mu')).toHaveText(['この文章を要約して']);
+    await expect.poll(() => stored(page, 'chat:chat')).toMatchObject({ msgs: [{ t: 'この文章を要約して' }] });
+    await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+    await c.click();
+    const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+    const keep = sheet.getByRole('switch', { name: '会話を保存' });
+    await keep.click();
+    const dlg = page.locator('.dlg.open');
+    await expect(dlg).toContainText('保存済みの会話（1件）を消します');
+    // キャンセル: オンのまま、会話も残る.
+    await dlg.getByRole('button', { name: 'キャンセル' }).click();
+    await expect(keep).toHaveAttribute('aria-checked', 'true');
+    expect(await stored(page, 'chat:chat')).toMatchObject({ msgs: [{ t: 'この文章を要約して' }] });
+    // 消してオフにする: 保存は空、この画面の会話は残る.
+    await keep.click();
+    await dlg.getByRole('button', { name: '消してオフにする' }).click();
+    await expect(keep).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(() => stored(page, 'chat:chat')).toEqual({ v: 1, msgs: [] });
+    await expect(c.locator('.mu')).toHaveText(['この文章を要約して']);
+  });
+
   test('定型の依頼は入力欄の先頭に入り、入力欄が伸びる', async ({ page }) => {
     await open(page);
     await toWidget(page, 'chat');

@@ -5,7 +5,8 @@ import { createRecords, memoryBackend } from '../../app/store/records';
 import { REGISTRY } from '../../app/registry/registry';
 import { reloadStops } from '../../app/store/overlays';
 import { toastTexts } from '../../app/runtime/test-fixtures';
-import { WIDGET_DATA } from '../index';
+import { WIDGET_CFG_CONFIRM, WIDGET_DATA, WIDGET_RUNNERS } from '../index';
+import { startRuntime } from '../../app/runtime/runtime';
 import { NO_ENGINE_TEXT, resetAiEngine } from '../localai/engine';
 import { aiOf, aiPrepare } from '../localai/status';
 import { fakeAi, flush } from '../localai/test-engine';
@@ -174,6 +175,47 @@ describe('AIチャット: 会話を保存（実装ガイド 6章「オフなら�
     e.d.setCfg('chat', 'keep', false);
     await open(e.d);
     expect(msgsOf(e.d, 'chat')).toEqual([]);
+  });
+  it('turned off while the chat is not open (reading a file, undo, another tab): the runner empties the stored conversation (レビュー 2026-12-04 #29)', async () => {
+    const backend = memoryBackend({ [chatKey('chat')]: { v: 1, msgs: [{ id: 1, r: 'u', t: '前の会話' }, { id: 2, r: 'a', t: '前の答え' }] } });
+    const { d, records } = dash(backend);
+    const stop = startRuntime(d, WIDGET_RUNNERS);
+    await records.settled();
+    // On: nothing is read at start.
+    expect(backend.map.get(chatKey('chat'))).toMatchObject({ msgs: [{ t: '前の会話' }, { t: '前の答え' }] });
+    // A setting written from outside the settings sheet (no widget mounted, no sheet).
+    d.setCfg('chat', 'keep', false);
+    await flush();
+    await records.settled();
+    expect(backend.map.get(chatKey('chat'))).toEqual({ v: 1, msgs: [] });
+    // Back on: what this session has is written again.
+    d.setCfg('chat', 'keep', true);
+    await records.settled();
+    expect(backend.map.get(chatKey('chat'))).toMatchObject({ msgs: [{ t: '前の会話' }, { t: '前の答え' }] });
+    stop();
+  });
+  it('starting with 「会話を保存」 off and a conversation still stored: emptied at start, without opening the chat', async () => {
+    const backend = memoryBackend({ [chatKey('chat')]: { v: 1, msgs: [{ id: 1, r: 'u', t: '残っていた会話' }] } });
+    const { d, records } = dash(backend);
+    d.setCfg('chat', 'keep', false);
+    const stop = startRuntime(d, WIDGET_RUNNERS);
+    await flush();
+    await records.settled();
+    expect(backend.map.get(chatKey('chat'))).toEqual({ v: 1, msgs: [] });
+    stop();
+  });
+  it('the settings sheet asks first (利用者の決定 U6): 「保存済みの会話（N件）を消します」, nothing asked when nothing is saved', async () => {
+    const backend = memoryBackend({ [chatKey('chat')]: { v: 1, msgs: [{ id: 1, r: 'u', t: 'a' }, { id: 2, r: 'a', t: 'b' }, { id: 3, r: 'u', t: 'c' }] } });
+    const { d } = dash(backend);
+    const ask = WIDGET_CFG_CONFIRM.chat;
+    expect(ask).toBeDefined();
+    const spec = await ask?.(d, 'chat', 'keep', false);
+    expect(spec).toMatchObject({ title: '保存した会話を消しますか', two: true, bad: true, okLabel: '消してオフにする' });
+    expect(spec?.msg).toContain('保存済みの会話（3件）を消します');
+    expect(await ask?.(d, 'chat', 'keep', true)).toBeNull();
+    expect(await ask?.(d, 'chat', 'len', '短め')).toBeNull();
+    const empty = dash().d;
+    expect(await ask?.(empty, 'chat', 'keep', false)).toBeNull();
   });
   it('opening with 「会話を保存」 off empties a conversation still stored from before (not shown, not kept)', async () => {
     const backend = memoryBackend({ [chatKey('chat')]: { v: 1, msgs: [{ id: 1, r: 'u', t: '前の会話' }] } });

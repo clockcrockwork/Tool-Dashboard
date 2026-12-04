@@ -47,6 +47,8 @@ export type FakeNotify = {
   /** What 「許可」 in the browser prompt answers. */
   answer: NotificationPermission;
   tabHidden: boolean;
+  /** The page has the focus (false: another app is in front of the browser). */
+  tabFocused: boolean;
   shown: { title: string; body: string; tag: string }[];
   readonly requests: number;
   /** Simulates a change in the browser settings (Permissions API `change`). */
@@ -67,12 +69,13 @@ export function fakeNotify(perm: NotificationPermission | null = 'default'): Fak
     get answer() { return toNotification(perms.answer.notify) ?? 'denied'; },
     set answer(v) { perms.answer.notify = toBrowser(v); },
     get requests() { return perms.requests.notify; },
-    tabHidden: false, shown: [], perms,
+    tabHidden: false, tabFocused: true, shown: [], perms,
     change: (p) => { perms.change('notify', toBrowser(p)); },
   };
   setNotifyApi({
     show: (title, body, tag) => { f.shown.push({ title, body, tag }); },
     hidden: () => f.tabHidden,
+    focused: () => f.tabFocused,
   });
   return f;
 }

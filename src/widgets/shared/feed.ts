@@ -48,7 +48,8 @@ export function toPct(part: number, whole: number): number | null {
 
 /**
  * フィードを1つの配置で使う。表示中（`drawnNow`）になるたびに読み、表示中の間だけ `watch` を購読する。
- * component（effect scope）が終わると止まる。
+ * component（effect scope）が終わると止まる。古い値で戻さない: 表示が変わる前に始めた読み取りの結果は捨て、同じ表示の間でも、
+ * `watch` から値が届いたあとに終わった最初の読み取りは捨てる（`watch` の方が新しい）。
  */
 export function useFeed<T>(d: Dashboard, id: string, feed: Feed<T>): ShallowRef<Reading<T>> {
   const out = shallowRef<Reading<T>>(LOADING);
@@ -62,8 +63,10 @@ export function useFeed<T>(d: Dashboard, id: string, feed: Feed<T>): ShallowRef<
   const start = (): void => {
     stop();
     const my = seq;
-    void feed.read().then((r) => { if (my === seq) out.value = r; }, () => { if (my === seq) out.value = { state: 'err' }; });
-    if (feed.watch) unwatch = feed.watch((r) => { if (my === seq) out.value = r; });
+    /** A value from `watch` arrived in this session: it is newer than the first read, which may finish later (レビュー 2026-12-04 #31). */
+    let watched = false;
+    void feed.read().then((r) => { if (my === seq && !watched) out.value = r; }, () => { if (my === seq && !watched) out.value = { state: 'err' }; });
+    if (feed.watch) unwatch = feed.watch((r) => { if (my === seq) { watched = true; out.value = r; } });
   };
   watch(() => drawnNow(d, id), (on) => { if (on) start(); else stop(); }, { immediate: true });
   onScopeDispose(stop);

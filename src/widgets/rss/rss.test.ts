@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { effectScope } from 'vue';
+import { effectScope, nextTick } from 'vue';
 import { Dashboard } from '../../app/store/store';
-import { GLOBAL_KEY, memoryStore, widgetKey } from '../../app/store/persist';
+import { memoryStore, widgetKey } from '../../app/store/persist';
+import { WIDGET_DATA } from '../index';
+import { rssData } from './data';
 import { feedIndex, feedsEmpty, rssView, sampleFeeds } from './rss';
 import { RSS_REFRESH_MS, rssFeedOf, rssSource, setRssFeed } from './status';
 
@@ -30,20 +32,28 @@ describe('rssView（プロトタイプ `feeds`・`feedItems`）', () => {
   });
 });
 
-describe('選んでいるフィードは保存しない（プロトタイプも保存しない）', () => {
-  it('配置ごとの runtime にだけあり、区画に書かれない。別の配置・別の Dashboard と混ざらない', () => {
+describe('選んでいるフィードは記録に名前で保存する（利用者の決定 2026-12-04 U4）', () => {
+  it('配置ごとに保存し、再読み込みのあとも同じフィード。別の配置と混ざらない', async () => {
     const store = memoryStore();
-    const d = new Dashboard({ store, dataDefs: {}, now: () => 0, setTimeout: () => 0 });
+    const d = new Dashboard({ store, dataDefs: WIDGET_DATA, now: () => 0, setTimeout: () => 0 });
     const scope = effectScope();
     scope.run(() => d.start());
     setRssFeed(d, 'rss', 2);
     expect(rssFeedOf(d, 'rss')).toBe(2);
     expect(rssFeedOf(d, 'rss#2')).toBe(0);
-    const d2 = new Dashboard({ store, dataDefs: {}, now: () => 0, setTimeout: () => 0 });
-    expect(rssFeedOf(d2, 'rss')).toBe(0);
-    expect(String(store.get(widgetKey('rss'))) + String(store.get(GLOBAL_KEY))).not.toMatch(/feed|"sel"/);
-    expect(d.exportJson()).not.toContain('feed');
+    await nextTick();
+    expect(String(store.get(widgetKey('rss')))).toContain('"feed":"Tools"');
+    const d2 = new Dashboard({ store, dataDefs: WIDGET_DATA, now: () => 0, setTimeout: () => 0 });
+    expect(rssFeedOf(d2, 'rss')).toBe(2);
+    expect(d.exportJson()).toContain('"feed":"Tools"');
     scope.stop();
+  });
+  it('無くなったフィードの名前や壊れた記録は最初のフィード', () => {
+    const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA, now: () => 0, setTimeout: () => 0 });
+    d.setData('rss', { feed: 'もう無い' });
+    expect(rssFeedOf(d, 'rss')).toBe(0);
+    expect(rssData.sanitize({ feed: 3 }, 0)).toEqual({ feed: '' });
+    expect(rssData.sanitize({ feed: 'x'.repeat(500) }, 0)?.feed.length).toBe(80);
   });
   it('更新の間隔は登録の refresh から（P4 まで null）', () => {
     expect(RSS_REFRESH_MS).toBeNull();

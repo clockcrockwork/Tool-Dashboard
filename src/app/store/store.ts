@@ -76,6 +76,14 @@ const KEY_PREFIX = 'lgd.v1:';
 
 /** Result of reading a file or the clipboard (実装ガイド 5章). Nothing changes unless `ok`. */
 export type ImportResult = { ok: true } | { ok: false; reason: string };
+/** What a file would bring, shown in the confirmation before it replaces anything (`previewImport`). */
+export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null } | { ok: false; reason: string };
+
+/**
+ * Upper bounds of a file that can be read (review 2026-12-04 #22). Far above what the screens can show, low enough that a
+ * crafted file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all.
+ */
+export const IMPORT_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
 
 /**
  * Result of saving the export file: `saved` = the user picked a place and the file was written
@@ -91,6 +99,7 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
   broken: 'データの一部が壊れているため読み込めません',
   migrate: '古い形式の記録を移せないため読み込めません',
 };
+export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(IMPORT_LIMITS.boards) + '・ウィジェット' + String(IMPORT_LIMITS.placements) + '・約5MBまで）';
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -104,9 +113,18 @@ const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lo
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
 
+/** Toasts shown at once: 3 ordinary ones, plus up to `STAY_MAX` that stay until pressed. */
+const TOAST_MAX = 3;
+const STAY_MAX = 3;
+function keepToasts(list: readonly Toast[]): Toast[] {
+  const stay = list.filter(x => x.stay).slice(-STAY_MAX);
+  const rest = list.filter(x => !x.stay).slice(-TOAST_MAX);
+  return list.filter(x => stay.includes(x) || rest.includes(x));
+}
+
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-type ImportPlan = { ok: true; g: GlobalSection; sections: Record<string, WidgetSection> } | { ok: false; reason: string };
+type ImportPlan = { ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null } | { ok: false; reason: string };
 
 export class Dashboard {
   readonly g: GlobalSection;
@@ -232,6 +250,20 @@ export class Dashboard {
   }
   setData<T>(id: string, v: T): void {
     this.data[id] = v;
+  }
+  /**
+   * Writes a placement's section now instead of on the next tick, and says whether the store took it, so a widget that
+   * reports 「保存しました」 can say it only after the write (レビュー 2026-12-04 #27). The shared 「容量がいっぱい」 toast is
+   * left to the caller, which says what happened to its own change. A refused section stays pending and is retried on the
+   * next write, as any other.
+   */
+  saveNow(id: string): boolean {
+    const key = widgetKey(id);
+    if (!this.g.order.includes(id) || this.locked.has(key)) return false;
+    this.saveFailing = true; // the flush below does not toast; it sets the flag back from what it wrote
+    this.write(key, this.serializeWidget(id));
+    if (!this.pending.size) this.saveFailing = false;
+    return !this.pending.has(key);
   }
   accent(): readonly [string, string, string] {
     return ACCENTS[this.g.gs.acc] ?? ACCENTS[0] ?? ['#2f6f9f', '#82b8de', 'ブルー'];
@@ -361,9 +393,15 @@ export class Dashboard {
   }
 
   // ---------- toasts (仕様書 5章) ----------
-  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null): number {
+  /**
+   * Shows a toast. At most 3 at a time, the oldest going first; a `stay` toast (with its action, e.g. 「止める」) stays until
+   * the action is pressed and is not pushed out (at most `STAY_MAX` of them; review 2026-12-04 #23).
+   */
+  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean } = {}): number {
     const id = ++this.toastSeq;
-    this.ui.toasts = [...this.ui.toasts, { id, text, kind, act }].slice(-3);
+    const t: Toast = { id, text, kind, act, ...(opts.stay ? { stay: true } : {}) };
+    this.ui.toasts = keepToasts([...this.ui.toasts, t]);
+    if (opts.stay) return id;
     const fade = (): void => {
       if (this.toastHold) { this.later(fade, 800); return; }
       this.ui.toasts = this.ui.toasts.map(x => (x.id === id ? { ...x, out: true } : x));
@@ -376,7 +414,7 @@ export class Dashboard {
   /** Progress toast replaced by a completion toast in place. */
   busy(text: string, ms: number, doneText: string): void {
     const id = ++this.toastSeq;
-    this.ui.toasts = [...this.ui.toasts, { id, text, kind: 'info' as const, act: null, spin: true } satisfies Toast].slice(-3);
+    this.ui.toasts = keepToasts([...this.ui.toasts, { id, text, kind: 'info' as const, act: null, spin: true } satisfies Toast]);
     this.later(() => { this.dropToast(id); this.toast(doneText, 'ok'); }, ms);
   }
   dropToast(id: number): void {
@@ -621,6 +659,19 @@ export class Dashboard {
     if (def) this.data[id] = r.state === 'ok' ? r.value.data : def.initial(t);
     this.saved[widgetKey(id)] = this.serializeWidget(id);
   }
+  /**
+   * Characters kept in the settings store (localStorage): every key and value of this origin, since they share one limit
+   * (about 5MB). For the meter's 「設定の保存先」 (利用者の決定 2026-12-04 U7). NaN when the store cannot be read.
+   */
+  savedChars(): number {
+    try {
+      let n = 0;
+      for (const k of this.store.keys()) n += k.length + (this.store.get(k)?.length ?? 0);
+      return n;
+    } catch {
+      return NaN;
+    }
+  }
   /** Keys kept read-only this session (newer or broken sections). */
   lockedKeys(): string[] {
     return [...this.locked.keys()];
@@ -660,7 +711,8 @@ export class Dashboard {
     }
     const lg = this.locked.get(GLOBAL_KEY);
     const global = lg?.raw !== undefined ? lg.raw : JSON.parse(this.serializeGlobal()) as unknown;
-    return JSON.stringify({ format: EXPORT_FORMAT, v: EXPORT_VERSION, global, widgets });
+    // `at`: when it was written (shown in the confirmation before reading it back; older files have none).
+    return JSON.stringify({ format: EXPORT_FORMAT, v: EXPORT_VERSION, at: this.now(), global, widgets });
   }
   /**
    * Checks the whole file first (envelope `format`/`v`, the global section's `v`, every widget section's `v`/`dv` and
@@ -669,6 +721,7 @@ export class Dashboard {
    */
   private planImport(text: string): ImportPlan {
     const fail = (r: keyof typeof IMPORT_REASONS): ImportPlan => ({ ok: false, reason: IMPORT_REASONS[r] });
+    if (text.length > IMPORT_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
     let o: unknown;
     try { o = JSON.parse(text); } catch { return fail('format'); }
     const env = envelopeHeader.safeParse(o);
@@ -677,9 +730,11 @@ export class Dashboard {
       return fail(newer ? 'future' : 'format');
     }
     if (env.data.v > EXPORT_VERSION) return fail('future');
+    if (Object.keys(env.data.widgets).length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const t = this.now();
     const g = parseGlobalSection(env.data.global, t);
     if (!g.ok) return fail(g.reason);
+    if (g.value.groups.length > IMPORT_LIMITS.boards || g.value.order.length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const sections: Record<string, WidgetSection> = {};
     for (const [id, raw] of Object.entries(env.data.widgets)) {
       if (!isInstanceId(id)) continue;
@@ -687,7 +742,15 @@ export class Dashboard {
       if (!p.ok) return fail(p.reason);
       sections[id] = p.value;
     }
-    return { ok: true, g: g.value, sections };
+    const at = typeof env.data.at === 'number' && Number.isFinite(env.data.at) && env.data.at > 0 ? env.data.at : null;
+    return { ok: true, g: g.value, sections, at };
+  }
+  /** Checks a file without changing anything, and says what it would bring (boards, placements, when it was written). */
+  previewImport(text: string): ImportPreview {
+    const plan = this.planImport(text);
+    if (!plan.ok) return plan;
+    const placements = new Set([...plan.g.order, ...Object.keys(plan.sections)]).size;
+    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at };
   }
   /** Validates the whole file, then applies it (see `planImport`). Returns why it was refused. */
   importJson(text: string): ImportResult {
@@ -719,6 +782,10 @@ export class Dashboard {
     // The shared history is about the replaced state; a reading is undone with its own snapshot (`restoreSnapshot`).
     this.resetHistory([]);
     return { ok: true };
+  }
+  /** The settings, layout and records in memory as one string (to tell whether anything changed since). */
+  stateSignature(): string {
+    return JSON.stringify([this.g, this.cfg, this.data]);
   }
   /** See `SectionSnapshot`. Take it right before `importJson`; `restoreSnapshot` undoes the reading. */
   snapshot(): SectionSnapshot {

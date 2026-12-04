@@ -95,16 +95,24 @@ test('待っている間: 51種のボードのどの画面でも、描き直す�
   await open(page, ALL51);
   const last = await page.evaluate(() => Math.max(...Object.values((window as unknown as { __lgdDash: Hook }).__lgdDash.layout.value.pos).map(p => p.page)));
   const seen: Record<string, number> = {};
+  const spans: string[] = [];
   for (let p = 0; p <= last; p++) {
     await page.evaluate((i) => { (window as unknown as { __lgdDash: Hook }).__lgdDash.go(i, false); }, p);
     await page.waitForLoadState('networkidle');
     await page.clock.runFor(1500);
+    // 分の変わり目（世界時計などが正しく描き直す）を測る窓に入れない: 残りが足りなければ次の分の1秒あとまで進めてから測る.
+    const left = await page.evaluate(() => 60_000 - (Date.now() % 60_000));
+    if (left < 4000) await page.clock.runFor(left + 1000);
+    const from = await page.evaluate(() => new Date().toTimeString().slice(0, 8));
     await probeReset(page);
     await page.clock.runFor(3000);
     await page.waitForTimeout(200);
-    for (const [k, n] of Object.entries((await probeRead(page)).renders)) seen[k] = (seen[k] ?? 0) + n;
+    const r = (await probeRead(page)).renders;
+    spans.push(`${p}: ${from}–${await page.evaluate(() => new Date().toTimeString().slice(0, 8))} ${JSON.stringify(r)}`);
+    for (const [k, n] of Object.entries(r)) seen[k] = (seen[k] ?? 0) + n;
   }
   test.info().annotations.push({ type: 'renders over every screen (3s each)', description: JSON.stringify(seen) });
+  test.info().annotations.push({ type: 'samples (screen: from–to renders)', description: spans.join('\n') });
   expect(keys(seen).filter(k => !['ClockWidget#clock', 'SlidesWidget#slides', 'WidgetFrame'].includes(k))).toEqual([]);
 });
 

@@ -25,6 +25,7 @@ import SizeGrid from '../../parts/SizeGrid.vue';
 import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { openSel } from './selectMenu';
+import { WIDGET_CFG_CONFIRM } from '../../../widgets';
 
 const d = useDash();
 const st = sheetState(d);
@@ -79,13 +80,22 @@ function fx(fv: FieldView): { it: string; w: string; bad: boolean; err: string; 
 }
 function touch(k: string): void { st.touched = { ...st.touched, [k]: true }; }
 /** Saved only when valid (same check as restore/import); otherwise kept as a draft so the field can show the error. */
-function setField(k: string, v: FieldValue): void {
-  const id = sel.value;
-  if (!id) return;
+function writeField(id: string, k: string, v: FieldValue): void {
   const dk = id + '.' + k;
   const draft = { ...st.draft };
   if (d.setCfg(id, k, v)) delete draft[dk]; else draft[dk] = v;
   st.draft = draft;
+}
+/** A kind may ask first (`WIDGET_CFG_CONFIRM`, e.g. AIチャットの「会話を保存」をオフ): written on 「OK」 only. */
+function setField(k: string, v: FieldValue): void {
+  const id = sel.value;
+  if (!id) return;
+  const ask = WIDGET_CFG_CONFIRM[kindOf(id)];
+  if (!ask) { writeField(id, k, v); return; }
+  void ask(d, id, k, v).then((spec) => {
+    if (spec) d.confirm({ ...spec, onOk: () => { writeField(id, k, v); } });
+    else writeField(id, k, v);
+  });
 }
 const val = (e: Event): string => (e.target as HTMLInputElement).value;
 

@@ -9,8 +9,10 @@ import { fakePerms, toastTexts } from '../../app/runtime/test-fixtures';
 import { addClip, clipRows, undoAddClip } from './clip';
 import { CLIP_LEN, CLIP_MAX, clipData, initialClips, type ClipData, type ClipItem } from './data';
 import { resetClipDevice, setClipDevice } from './device';
-import { clipAdd, clipCopy, clipSend, clipsOf } from './status';
+import { CLIP_SECRET, clipAdd, clipCopy, clipSend, clipsOf } from './status';
 import { listOf } from '../share/status';
+import { pwOf, pwRegen } from '../pass/status';
+import { isSecret, rememberSecret, SECRET_MAX } from '../shared/secrets';
 
 const make = (store = memoryStore()): Dashboard => new Dashboard({ store, dataDefs: WIDGET_DATA });
 const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
@@ -139,3 +141,78 @@ describe('クリップボード履歴の操作', () => {
     scope.stop();
   });
 });
+
+describe('クリップボード履歴: 保存の確かめ（レビュー 2026-12-04 #27）', () => {
+  /** A store whose writes fail while `full` is set (quota). */
+  const fullStore = (): { store: ReturnType<typeof memoryStore>; full: { on: boolean } } => {
+    const store = memoryStore();
+    const full = { on: false };
+    const set = store.set.bind(store);
+    store.set = (k, v) => { if (full.on) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' }); set(k, v); };
+    return { store, full };
+  };
+  it('「保存しました」 only after the store took it; otherwise the row stays shown and says it is not saved yet', async () => {
+    const f = fakeClip();
+    fakePerms({ clipboard: 'granted' });
+    const { store, full } = fullStore();
+    const d = make(store);
+    const scope = effectScope();
+    scope.run(() => d.start());
+    full.on = true;
+    clipAdd(d, 'clip');
+    await flush();
+    expect(clipsOf(d, 'clip').items[0]?.t).toBe('コピーした文');
+    expect(toastTexts(d)).not.toContain('保存しました');
+    expect(toastTexts(d)).not.toContain('容量がいっぱいで保存できません');
+    const warn = d.ui.toasts.find(t => t.text === '一覧に置きましたが、容量がいっぱいでまだ保存できていません');
+    expect(warn).toMatchObject({ kind: 'warn', act: { label: 'ファイルに保存' } });
+    expect(store.get(widgetKey('clip')) ?? '').not.toContain('コピーした文');
+    // Room again: the next add saves both.
+    full.on = false;
+    f.text = '2つ目';
+    clipAdd(d, 'clip');
+    await flush();
+    expect(toastTexts(d)).toContain('保存しました');
+    expect(store.get(widgetKey('clip'))).toContain('コピーした文');
+    expect(store.get(widgetKey('clip'))).toContain('2つ目');
+    scope.stop();
+  });
+  it('a generated password asks before it is saved; 「キャンセル」 saves nothing, 「保存する」 saves it', async () => {
+    const f = fakeClip();
+    fakePerms({ clipboard: 'granted' });
+    const d = make();
+    const dlg = () => d.ui.dlg;
+    const pw = pwOf(d, 'pass').pw;
+    expect(pw).toHaveLength(16);
+    f.text = pw;
+    clipAdd(d, 'clip');
+    await flush();
+    expect(d.ui.dlg).toMatchObject({ title: CLIP_SECRET.title, two: true, okLabel: '保存する' });
+    expect(clipsOf(d, 'clip').items.map(x => x.t)).not.toContain(pw);
+    d.ui.dlg = null;
+    expect(clipsOf(d, 'clip').items.map(x => x.t)).not.toContain(pw);
+    clipAdd(d, 'clip');
+    await flush();
+    dlg()?.onOk?.();
+    expect(clipsOf(d, 'clip').items[0]?.t).toBe(pw);
+    // An earlier password (made again since) and one with spaces around are still known; other text is not asked about.
+    pwRegen(d, 'pass');
+    expect(isSecret(d, pw)).toBe(true);
+    expect(isSecret(d, ' ' + pw + '\n')).toBe(true);
+    f.text = 'ふつうの文';
+    d.ui.dlg = null;
+    clipAdd(d, 'clip');
+    await flush();
+    expect(dlg()).toBeNull();
+    expect(clipsOf(d, 'clip').items[0]?.t).toBe('ふつうの文');
+  });
+  it('fingerprints only, per Dashboard, newest 20; nothing reaches the saved sections or the export', () => {
+    const d = make();
+    for (let i = 0; i < SECRET_MAX + 1; i++) rememberSecret(d, 'pw' + String(i));
+    expect(isSecret(d, 'pw0')).toBe(false);
+    expect(isSecret(d, 'pw1')).toBe(true);
+    expect(isSecret(make(), 'pw1')).toBe(false);
+    expect(d.exportJson()).not.toContain('pw1');
+  });
+});
+

@@ -85,6 +85,25 @@ describe('環境音の再生（継続実行）', () => {
     r.stop();
     expect(mixLevels(new Dashboard({ store, dataDefs: WIDGET_DATA }), 'mixer')).toEqual([60, 35, 80, 0]);
   });
+  it('実行中の表示（U5）: 「環境音」 while playing; its 止める stops; a refused resume leaves nothing listed', async () => {
+    const f = fakeMix();
+    const r = runDash();
+    const { d } = r;
+    placed(d);
+    mixToggle(d, 'mixer');
+    const a = runtimeOf(d).activities().find(x => x.id === 'mixer');
+    expect(a?.label).toBe('環境音');
+    a?.stop();
+    expect(mixOf(d, 'mixer').on).toBe(false);
+    expect(f.applied.at(-1)?.on).toBe(false);
+    expect(runtimeOf(d).activities()).toEqual([]);
+    f.fail = 'resume';
+    mixToggle(d, 'mixer');
+    await flush();
+    expect(mixOf(d, 'mixer').on).toBe(false);
+    expect(runtimeOf(d).activities()).toEqual([]);
+    r.stop();
+  });
   it('keeps playing when unplaced, on another screen, in front view, closed from temporary use and hidden in public', async () => {
     const f = fakeMix();
     const r = runDash();
