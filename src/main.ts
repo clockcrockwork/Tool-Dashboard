@@ -5,6 +5,7 @@ import './app/styles/dashboard.css';
 import './app/styles/overrides.css';
 import { Dashboard, type SaveResult } from './app/store/store';
 import { localStore } from './app/store/persist';
+import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
 
 type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
@@ -44,7 +45,10 @@ async function saveFile(json: string, filename: string): Promise<SaveResult> {
   }
 }
 
-const dash = new Dashboard({ store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS) });
+// 非同期の記録の保存先（IndexedDB。スケッチの線など大きな記録、実装ガイド 7.5）. Dexie は最初に使うときに読み込む.
+const records = createRecords(idbBackend());
+const dash = new Dashboard({ store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS), records });
+toastRecordErrors(records, dash);
 dash.onExport = saveFile;
 // Development only (removed from production builds): e2e tests and the display test reach the store.
 if (import.meta.env.DEV) (window as Window & { __lgdDash?: Dashboard }).__lgdDash = dash;

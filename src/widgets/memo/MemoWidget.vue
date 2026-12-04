@@ -11,7 +11,7 @@ import type { MemoData } from './data';
 import { MEMO_TOOLS, applyFormat, charCount, continueList, lineAt, mdLine, pvLine, toggleCheck, type Edit, type FormatKind } from './memo';
 import { candidates, pickSuggestion, suggestionText, type LineCand } from './suggest';
 import type { TodoData } from '../todo/data';
-import type { AgendaData } from '../agenda/data';
+import { AGENDA_ID, type AgendaData } from '../agenda/data';
 import { addFromMemo, undoFromMemo, type MemoTargets } from './transfer';
 
 const props = defineProps<{ id: string }>();
@@ -121,10 +121,10 @@ function check(i: number): void {
 }
 function addCand(c: LineCand): void {
   // Adds to the first TODO / 予定 placement (`todo`, `agenda`); choosing another placement comes with 複数配置 (P3).
-  const cur = (): MemoTargets => ({ todo: d.dataOf<TodoData>('todo'), agenda: d.dataOf<AgendaData>('agenda'), done: w.data<MemoData>().done });
+  const cur = (): MemoTargets => ({ todo: d.dataOf<TodoData>('todo'), agenda: d.dataOf<AgendaData>(AGENDA_ID), done: w.data<MemoData>().done });
   const apply = (before: MemoTargets, next: MemoTargets): void => {
     if (next.todo !== before.todo) d.setData<TodoData>('todo', next.todo);
-    if (next.agenda !== before.agenda) d.setData<AgendaData>('agenda', next.agenda);
+    if (next.agenda !== before.agenda) d.setData<AgendaData>(AGENDA_ID, next.agenda);
     if (next.done !== before.done) w.setData<MemoData>({ ...w.data<MemoData>(), done: next.done });
   };
   const before = cur();

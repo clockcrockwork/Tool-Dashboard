@@ -7,7 +7,8 @@ import { countdownData } from './data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, watch } from 'vue';
 import { memoryStore } from '../../app/store/persist';
-import { VEILED_TOAST, notifyAskOf, notifyCover, resetNotifyApi } from '../../app/runtime/notify';
+import { VEILED_TOAST, notifyAskOf, resetNotifyApi } from '../../app/runtime/notify';
+import { permCover } from '../../app/runtime/permission';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { fakeNotify, runDash, type RunDash } from '../../app/runtime/test-fixtures';
 import { countdownDay, countdownDays, countdownMsg } from './countdown';
@@ -221,9 +222,9 @@ describe('カウントダウン（当日の知らせ）', () => {
     expect(notifyAskOf(d, id)).toBeNull();
     d.setCfg(id, 'date', '2026-11-21');
     expect(notifyAskOf(d, id)).toBe('ask');
-    expect(notifyCover(d, id)?.title).toBe('当日に通知しますか？');
+    expect(permCover(d, id)?.title).toBe('当日に通知しますか？');
     // 「通知しない」 turns the setting off.
-    notifyCover(d, id)?.alt?.fn();
+    permCover(d, id)?.alt?.fn();
     expect(d.cfgOf(id, 'notify')).toBe(false);
     expect(notifyAskOf(d, id)).toBeNull();
     // Turned on again in the panel: asked again (the permission is still unanswered); closing it keeps the notice.
