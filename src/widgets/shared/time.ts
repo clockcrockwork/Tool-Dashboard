@@ -61,6 +61,7 @@ export const BY_DAY = dayStart;
  * `useShownNow` を、`key(t)` が変わったときだけ変わる値にしたもの（#30 何も起きなければ何もしない）. 分・時・日の単位でしか
  * 表示が変わらないウィジェットは、これを使うと毎秒の描き直しが起きない（値は区切りの中で最初に見た時刻のまま）。
  * 中の computed は毎秒ふたたび計算されるが、値が同じなので、それを読む部品は描き直されない。
+ * `key` は反応する値を読んでよい（例: 打刻は勤務中なら秒、勤務外なら日で区切る。`key` の形が変わったその場で描き直す）。
  */
 export function useShownBy(d: Dashboard, id: string, key: (t: number) => number): ComputedRef<number> {
   const now = useShownNow(d, id);

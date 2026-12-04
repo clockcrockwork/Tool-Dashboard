@@ -177,3 +177,25 @@ test.describe('準備中の種類 (review #9)', () => {
     await expect(w.getByRole('group', { name: '準備中です' })).toBeVisible();
   });
 });
+
+test.describe('1×1 の知らせ (#30, review 2026-12-04 #32)', () => {
+  test('画面の外にあった失敗は、スクロールで見える位置に来たら知らせる（class も子要素も変わらない）', async ({ page }) => {
+    await open(page, { global: { sizes: { weather: [1, 1] } } });
+    const wx = page.locator('.w[data-wid="weather"]');
+    // Push it out of view with a style sheet (the widget's own class and style stay as they are).
+    await page.addStyleTag({ content: '.w[data-wid="weather"]{translate:0 300vh}' });
+    await page.evaluate(async () => {
+      const d = (window as Window & { __lgdDash?: Dashboard }).__lgdDash;
+      const path = '/src/widgets/weather/status.ts';
+      const m = await import(/* @vite-ignore */ path) as { setWeatherState: (dd: unknown, st: string) => void };
+      m.setWeatherState(d, 'err');
+    });
+    await expect(wx).toHaveClass(/\bs-err\b/);
+    expect((await toastsDuring(page, 1500)).filter(t => t.includes('天気'))).toEqual([]);
+    // Back in view without touching the widget: nothing is announced until something scrolls.
+    await page.evaluate(() => { for (const s of document.querySelectorAll('style')) if (s.textContent?.includes('300vh')) s.remove(); });
+    expect((await toastsDuring(page, 1500)).filter(t => t.includes('天気'))).toEqual([]);
+    await wx.evaluate((el) => { el.parentElement?.dispatchEvent(new Event('scroll')); });
+    await expect(page.locator('.toast').filter({ hasText: '天気：取得できませんでした' })).toBeVisible();
+  });
+});
