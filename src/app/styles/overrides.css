@@ -15,3 +15,12 @@
 
 /* 全画面の隠し方はプロトタイプに無い。通常と同じ .veilc（目の印と「表示する」）を出し、中身は描かない（FullScreenVeil）。 */
 .fsw.veil>.veilc{display:grid}
+
+/* 実行中の表示（利用者の決定 2026-12-04 U5）: above the bottom bar, only while something runs */
+.runbar{position:absolute;left:50%;bottom:calc(72px + var(--sab,0px));translate:-50% 0;z-index:7;display:none;align-items:center;gap:4px;max-width:calc(100% - 16px);padding:0 4px 0 12px;
+  min-height:var(--bh-r);border-radius:var(--rr);background:var(--sheet);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:var(--rim),var(--el2);overflow-x:auto}
+.runbar.open{display:flex}
+.runbar .run{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.runbar .run+.run{margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
+.runbar .rdot{width:8px;height:8px;border-radius:50%;background:var(--a2);flex:none}
+.runbar .rn{appearance:none;border:0;background:none;color:inherit;font-size:var(--fs-m);min-height:var(--bh);padding:0 4px;cursor:pointer}
