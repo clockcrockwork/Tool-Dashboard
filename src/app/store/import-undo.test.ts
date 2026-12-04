@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { Dashboard } from './store';
 import { GLOBAL_KEY, memoryStore, widgetKey, type SectionStore } from './persist';
-import { importFromClipboard } from './sheets';
+import { importFromClipboard, importFromFile } from './sheets';
+import { IMPORT_LIMITS } from './store';
 import { WIDGET_DATA } from '../../widgets';
 import type { TodoData } from '../../widgets/todo/data';
 import type { MemoData } from '../../widgets/memo/data';
@@ -27,6 +28,15 @@ function clipboardText(text: string): void {
 }
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+/** Reads from the clipboard and answers the confirmation with 「置き換える」 (review 2026-12-04 #22). */
+async function readAndConfirm(d: Dashboard): Promise<boolean> {
+  if (!await importFromClipboard(d)) return false;
+  const dlg = d.ui.dlg;
+  d.ui.dlg = null;
+  dlg?.onOk?.();
+  return true;
+}
 
 /** A dashboard whose TODO, メモ, 予定 and layout were changed and saved, plus a section from a newer build (locked). */
 async function saved() {
@@ -63,7 +73,7 @@ describe('読み込み → 元に戻す (review #3)', () => {
     expect(d.lockedKeys()).toEqual([widgetKey('links')]);
 
     clipboardText(otherExport());
-    expect(await importFromClipboard(d)).toBe(true);
+    expect(await readAndConfirm(d)).toBe(true);
     await nextTick();
     expect(d.dataOf<TodoData>('todo').items[0]?.t).toBe('読み込んだTODO');
     expect(d.dataOf<MemoData>('memo').text).toBe('# 読み込んだメモ');
@@ -108,13 +118,14 @@ describe('読み込み → 元に戻す (review #3)', () => {
   it('pressing 元に戻す twice restores once (a later change is not undone by the old toast)', async () => {
     const { d, stop } = await saved();
     clipboardText(otherExport());
-    await importFromClipboard(d);
+    await readAndConfirm(d);
     await nextTick();
     const undo = d.ui.toasts.find(x => x.text === '読み込みました')?.act;
     undo?.fn();
     await nextTick();
     d.setData<MemoData>('memo', { text: '# その後', done: {} });
     undo?.fn();
+    expect(d.ui.dlg).toBeNull();
     expect(d.dataOf<MemoData>('memo').text).toBe('# その後');
     stop();
   });
@@ -123,7 +134,7 @@ describe('読み込み → 元に戻す (review #3)', () => {
     const { d, stop, store } = await saved();
     const couldUndo = d.canUndo;
     clipboardText(otherExport());
-    await importFromClipboard(d);
+    await readAndConfirm(d);
     await nextTick();
     // Ctrl+Z after a reading has nothing from before it (that state was replaced as a whole).
     expect(d.canUndo).toBe(false);
@@ -142,6 +153,74 @@ describe('読み込み → 元に戻す (review #3)', () => {
     expect(await importFromClipboard(d)).toBe(false);
     await nextTick();
     expect(lastToast(d)?.act).toBeNull();
+    expect(bytes(store)).toEqual(before);
+    stop();
+  });
+
+  it('changes after the reading: 元に戻す asks first, and キャンセル keeps them (review 2026-12-04 #22)', async () => {
+    const { d, stop } = await saved();
+    clipboardText(otherExport());
+    await readAndConfirm(d);
+    await nextTick();
+    d.setData<MemoData>('memo', { text: '# 読み込んだあとに書いた', done: {} });
+    d.ui.toasts.find(x => x.text === '読み込みました')?.act?.fn();
+    expect(d.ui.dlg).toMatchObject({ title: '読み込む前に戻しますか', two: true, okLabel: '戻す' });
+    d.ui.dlg = null; // キャンセル
+    expect(d.dataOf<MemoData>('memo').text).toBe('# 読み込んだあとに書いた');
+    d.ui.toasts.find(x => x.text === '読み込みました')?.act?.fn();
+    const dlg = d.ui.dlg as { onOk?: () => void } | null;
+    dlg?.onOk?.();
+    await nextTick();
+    expect(d.dataOf<MemoData>('memo').text).toBe('# 元のメモ');
+    stop();
+  });
+});
+
+describe('読み込みの確認と上限 (review 2026-12-04 #22)', () => {
+  it('nothing changes until 置き換える; the confirmation says what the file brings and when it was written', async () => {
+    const { d, stop, store } = await saved();
+    const before = bytes(store);
+    clipboardText(otherExport());
+    expect(await importFromClipboard(d)).toBe(true);
+    await nextTick();
+    expect(bytes(store)).toEqual(before);
+    expect(d.dataOf<TodoData>('todo').items[0]?.t).toBe('元のTODO');
+    expect(d.ui.dlg).toMatchObject({ title: '読み込んで置き換えますか', two: true, bad: true, okLabel: '置き換える' });
+    expect(d.ui.dlg?.msg).toMatch(/画面\d+・ウィジェット\d+、\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}に書き出したデータ/);
+    d.ui.dlg = null; // キャンセル
+    await nextTick();
+    expect(bytes(store)).toEqual(before);
+    stop();
+  });
+
+  it('a file is read through the same confirmation; a non-export file says so', async () => {
+    const { d, stop } = await saved();
+    const file = (t: string) => ({ size: t.length, text: () => Promise.resolve(t) });
+    expect(await importFromFile(d, file(otherExport()))).toBe(true);
+    expect(d.ui.dlg?.title).toBe('読み込んで置き換えますか');
+    d.ui.dlg?.onOk?.();
+    expect(d.dataOf<TodoData>('todo').items[0]?.t).toBe('読み込んだTODO');
+    expect(await importFromFile(d, file('hello'))).toBe(false);
+    expect(lastToast(d)?.text).toBe('このファイルは読み込めるデータではありません');
+    expect(await importFromFile(d, { size: IMPORT_LIMITS.chars * 2 + 1, text: () => Promise.reject(new Error('not read')) })).toBe(false);
+    expect(lastToast(d)?.text).toMatch(/大きすぎるため読み込めません/);
+    stop();
+  });
+
+  it('refuses files with too many boards or placements before anything changes', async () => {
+    const { d, stop, store } = await saved();
+    const before = bytes(store);
+    const o = JSON.parse(otherExport()) as { global: { groups: { id: string; n: string }[] }; widgets: Record<string, unknown> };
+    const many = structuredClone(o);
+    many.global.groups = Array.from({ length: IMPORT_LIMITS.boards + 1 }, (_, i) => ({ id: 'g' + String(i), n: 'B' + String(i) }));
+    clipboardText(JSON.stringify(many));
+    expect(await importFromClipboard(d)).toBe(false);
+    expect(lastToast(d)?.text).toMatch(/大きすぎるため読み込めません/);
+    const wide = structuredClone(o);
+    for (let i = 2; i < IMPORT_LIMITS.placements + 3; i++) wide.widgets['todo#' + String(i)] = { v: 1, cfg: {}, data: { items: [] } };
+    clipboardText(JSON.stringify(wide));
+    expect(await importFromClipboard(d)).toBe(false);
+    expect(d.ui.dlg).toBeNull();
     expect(bytes(store)).toEqual(before);
     stop();
   });

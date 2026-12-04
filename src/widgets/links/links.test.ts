@@ -23,10 +23,23 @@ describe('links', () => {
     const v = linkView({ id: 1, label: '', ic: 'mail', url: 'example.com' });
     expect(v.label).toBe('名前のないリンク');
     expect(v.d).toBe(iconPath('mail'));
-    expect(v.url).toBeNull();
-    expect(v.missing).toBe('リンク のURLが未設定です');
+    // No scheme: https:// is added (review 2026-12-04 #22), not 「未設定」.
+    expect(v.url).toBe('https://example.com');
+    expect(linkView({ id: 1, label: '', ic: 'mail', url: '' }).missing).toBe('リンク のURLが未設定です');
+    expect(linkView({ id: 1, label: 'x', ic: 'mail', url: 'localhost:8080/a' }).url).toBe('https://localhost:8080/a');
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://example.com', 'JavaScript:alert(1)']) {
+      const b = linkView({ id: 1, label: 'x', ic: 'mail', url: bad });
+      expect(b.url).toBeNull();
+      expect(b.missing).toBe('x のURLは http:// か https:// で始まるものにしてください');
+    }
+    expect(linkView({ id: 1, label: 'x', ic: 'mail', url: 'HTTPS://Example.com/a' }).url).toBe('HTTPS://Example.com/a');
     expect(linkView({ id: 1, label: 'メール', ic: 'mail', url: '' }).missing).toBe('メール のURLが未設定です');
     expect(linkView({ id: 1, label: 'a', ic: 'x', url: 'https://a.example' }).url).toBe('https://a.example');
+  });
+  it('sanitize cuts overly long names and addresses (a crafted file)', () => {
+    const r = linksData.sanitize({ items: [{ id: 1, label: 'あ'.repeat(100_000), ic: 'code', url: 'https://x.example/' + 'a'.repeat(9000) }] }, 0);
+    expect(r?.items[0]?.label.length).toBe(100);
+    expect(r?.items[0]?.url.length).toBe(2048);
   });
   it('sanitize keeps only valid items and image data URLs', () => {
     expect(linksData.sanitize({ items: [

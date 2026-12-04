@@ -14,6 +14,7 @@
 | 細かな色・寸法・DOM | プロトタイプ | `design/claude-design/Main.dc.html`（CSS 10–685 行、マークアップ 686–2016 行、スクリプト 2017 行以降） |
 | 経緯・採点 | レビュー（実装には使わない） | `design/claude-design/Review.dc.html` |
 | 決めたこと（レビュー対応） | レビュー対応のフロー（PR #22 の対応方針の表が決定済み） | `docs/lgd/review-flow.md` |
+| 決めたこと（レビュー 2026-12-04） | #22〜#33 への指摘の対応表と利用者の判断 U1〜U7 | `docs/lgd/review-2026-12-04.md` |
 | 旧来のスキーマ案 | widget schema v0（§0 の改訂が本文より優先。デザインと食い違う所はデザインを優先し、文書側を理由つきで直す） | `docs/widget-schema-v0*.md` |
 | MCP・remote の将来の契約 | ID・保存・実行の契約と品質ゲート（**ブラウザの画面とデータには適用しない**。冒頭の「適用範囲」） | `docs/tool-module-contract-v2.md`、`docs/quality-gates-v2.md` |
 
