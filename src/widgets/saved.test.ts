@@ -31,6 +31,7 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   punch: [['last', 'sessions', 'types'], 'types', ['id', 'n']],
   habit: [['items'], 'items', ['ic', 'id', 'img', 'label', 'on']],
   counter: [['items'], 'items', ['id', 'n', 'v']],
+  rss: [['feed'], '', []],
 };
 
 const saved = (kind: string, data: unknown): unknown => {

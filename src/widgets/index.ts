@@ -20,6 +20,7 @@ import { timelogData } from './timelog/data';
 import { punchData } from './punch/data';
 import { habitData } from './habit/data';
 import { counterData } from './counter/data';
+import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -46,6 +47,12 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   counter: defineAsyncComponent(() => import('./counter/CounterWidget.vue')),
   recorder: defineAsyncComponent(() => import('./recorder/RecorderWidget.vue')),
   sketch: defineAsyncComponent(() => import('./sketch/SketchWidget.vue')),
+  // P2c 情報. RSS の選んでいるフィード・日の出の現在地は保存しない（各 status.ts の runtime）。どれも記録を持たない.
+  sun: defineAsyncComponent(() => import('./sun/SunWidget.vue')),
+  today: defineAsyncComponent(() => import('./today/TodayWidget.vue')),
+  quote: defineAsyncComponent(() => import('./quote/QuoteWidget.vue')),
+  github: defineAsyncComponent(() => import('./github/GithubWidget.vue')),
+  rss: defineAsyncComponent(() => import('./rss/RssWidget.vue')),
 };
 
 /**
@@ -77,6 +84,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   // スケッチの線は区画に入れず、非同期の記録の保存先（IndexedDB、`<配置ID>:strokes`）に置く（sketch/status.ts。書き出しには入れない）.
   habit: habitData as WidgetDataDef<unknown>,
   counter: counterData as WidgetDataDef<unknown>,
+  // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
+  rss: rssData as WidgetDataDef<unknown>,
 };
 
 /**
