@@ -4,7 +4,7 @@
     "repo": "agent-commons",
     "path": null,
     "version": "1.5.0",
-    "revision": "de8eb9b0663c0d2de2e27c0dc9ffcb012e183447"
+    "revision": "a0ecfd0c40a0dee326d8353b546e3a85b27023c8"
   },
   "manifest": "agent-manifest.json",
   "targets": {
