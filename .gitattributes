@@ -1,0 +1,9 @@
+# Projection receipts hash file bytes. Keep the locked inputs and outputs
+# identical under Windows checkouts without changing unrelated files.
+/agent-commons.lock.json text eol=lf
+/agent-manifest.json text eol=lf
+/.claude/commands/system-qa.md text eol=lf
+/docs/agent-workflows/system-qa.md text eol=lf
+/scripts/agent/check-system-qa.mjs text eol=lf
+/scripts/agent/system-qa-exec-config.mjs text eol=lf
+/scripts/agent/verify-projection.js text eol=lf
