@@ -13,9 +13,13 @@ const KINDS = ['gantt', 'world', 'alarm', 'pomo', 'countdown', 'stopwatch', 'pun
 const PUNCH_KEY = 'lgd.v1:w:punch';
 const LOCKED_TOAST = 'この版では読めない保存データがあります。上書きせずに残しています';
 
-/** Opens the board with the P2a kinds placed. `sections` are written to `lgd.v1:w:<id>` as given (raw strings). */
-async function open(page: Page, at: string, sections: Record<string, string> = {}): Promise<void> {
+/**
+ * Opens the board with the P2a kinds placed. `sections` are written to `lgd.v1:w:<id>` as given (raw strings).
+ * `paused`: the clock stands still at `at` (timers such as the 3-second toast do not run until `page.clock.resume()`).
+ */
+async function open(page: Page, at: string, sections: Record<string, string> = {}, opts: { paused?: boolean } = {}): Promise<void> {
   await page.clock.install({ time: new Date(at) });
+  if (opts.paused) await page.clock.pauseAt(new Date(at));
   const items: Record<string, string> = {
     'lgd.v1:global': JSON.stringify({
       v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: Object.keys(REGISTRY),
@@ -163,8 +167,11 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
       { id: 2, k: 'in', t: st + 3600_000 },
       { id: 3, k: 'out', t: st + 9 * 3600_000 },
     ]);
-    await open(page, '2026-11-19T10:24:36+09:00', { punch: raw });
+    // The warning is an ordinary toast that goes after 3 seconds. Checked with the clock stopped, so a slow start or
+    // reload (more than 3 seconds before the check) does not make it gone already (review 2026-12-05 #23).
+    await open(page, '2026-11-19T10:24:36+09:00', { punch: raw }, { paused: true });
     await expect(page.locator('.toast').filter({ hasText: LOCKED_TOAST })).toBeVisible();
+    await page.clock.resume();
     await toWidget(page, 'punch');
     const punch = w(page, 'punch');
     // 記録は既定（空）のまま描く。操作はできても、その区画は書かない.
@@ -175,6 +182,7 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
     // ほかの区画（タイムログ）は書かれる＝保存は動いている.
     await expect.poll(() => page.evaluate(() => localStorage.getItem('lgd.v1:w:timelog') ?? '')).toContain('出勤（副業）');
     expect(await savedPunch(page)).toBe(raw);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
     await page.reload();
     expect(await savedPunch(page)).toBe(raw);
     await expect(page.locator('.toast').filter({ hasText: LOCKED_TOAST })).toBeVisible();

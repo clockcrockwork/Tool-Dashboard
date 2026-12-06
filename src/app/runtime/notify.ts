@@ -15,6 +15,7 @@
  * 「通知しない」（通知の設定をオフにする）、送る・伏せる。お願いは必ず明示の操作（スタート・スイッチ）から `askNotify()` で始め、
  * 「通知を許可」を押したときだけブラウザに問い合わせる。断られた・閉じたときも、続きの操作は止めない。
  */
+import { effectScope, reactive, watch } from 'vue';
 import type { Dashboard } from '../store/store';
 import type { ToastKind } from '../store/types';
 import { defOf } from '../registry/instances';
@@ -58,6 +59,8 @@ export type NotifySent = 'off' | 'dup' | 'shown' | 'veiled';
 /** The browser side of sending, replaceable in tests (`setNotifyApi`). The permission is read by `permission.ts`. */
 export type NotifyApi = Readonly<{
   show: (title: string, body: string, tag: string) => void;
+  /** Closes the browser notification shown with `tag` (if it is still there). */
+  close?: (tag: string) => void;
   /** The page is not being looked at (`document.hidden`). */
   hidden: () => boolean;
   /**
@@ -67,14 +70,25 @@ export type NotifyApi = Readonly<{
   focused?: () => boolean;
 }>;
 
+/** Browser notifications still shown, by tag (closed when their placement becomes hidden in public; U10). */
+const osShown = new Map<string, Notification>();
+
 export const BROWSER_NOTIFY: NotifyApi = {
   show: (title, body, tag) => {
     try {
       const N = typeof window !== 'undefined' && 'Notification' in window ? window.Notification : null;
-      if (N) new N(title, { body, tag });
+      if (!N) return;
+      const shown = new N(title, { body, tag });
+      osShown.set(tag, shown);
+      shown.addEventListener('close', () => { if (osShown.get(tag) === shown) osShown.delete(tag); });
     } catch {
       /* not available here (e.g. needs a service worker) */
     }
+  },
+  close: (tag) => {
+    const shown = osShown.get(tag);
+    osShown.delete(tag);
+    try { shown?.close(); } catch { /* already gone */ }
   },
   hidden: () => typeof document !== 'undefined' && document.hidden,
   focused: () => typeof document === 'undefined' || document.hasFocus(),
@@ -87,6 +101,8 @@ type Notifier = {
   declined: Set<string>;
   sent: Map<string, number>;
   veilToast: number | null;
+  /** Browser notifications shown with the placement's own text: tag → placement. */
+  os: Record<string, string>;
 };
 
 const notifiers = new WeakMap<Dashboard, Notifier>();
@@ -94,7 +110,15 @@ const notifiers = new WeakMap<Dashboard, Notifier>();
 function notifier(d: Dashboard): Notifier {
   let n = notifiers.get(d);
   if (!n) {
-    n = { declined: new Set(), sent: new Map(), veilToast: null };
+    const os = reactive<Record<string, string>>({});
+    // 「人前では隠す」 turned on (U10): a browser notification with the placement's text cannot be changed, so it is closed.
+    // The notice on the page stays, with the hidden-content text (`Dashboard.toastText`), and so does its 「止める」.
+    effectScope(true).run(() => {
+      watch(() => Object.entries(os).filter(([, id]) => d.veiled(id)).map(([tag]) => tag), (tags) => {
+        for (const tag of tags) { api.close?.(tag); delete os[tag]; }
+      }, { flush: 'sync' });
+    });
+    n = { declined: new Set(), sent: new Map(), veilToast: null, os };
     notifiers.set(d, n);
   }
   return n;
@@ -174,14 +198,22 @@ export function notify(d: Dashboard, id: string, msg: NotifyMsg): NotifySent {
   if (n.sent.size > SENT_MAX) n.sent.delete(n.sent.keys().next().value ?? '');
   const away = api.hidden() || !(api.focused?.() ?? true);
   const system = permOf(d, 'notify') === 'ok' && browserPermOf('notify') === 'granted' && away;
+  // 「止める」 only closes the notice for now: there is no sound yet (U2). When a sound comes, stop it here as well
+  // (docs/lgd/deferred.md, review 2026-12-05 #23).
   const stop = msg.stay ? { label: '止める', fn: () => {} } : null;
   if (d.veiled(id)) {
     if (!veilToastShown(d, n)) n.veilToast = d.toast(VEILED_TOAST, 'info', stop, { stay: !!msg.stay });
     if (system) api.show(VEILED_TITLE, VEILED_BODY, VEILED_TAG);
     return 'veiled';
   }
-  d.toast(msg.text, msg.kind ?? 'info', stop, { stay: !!msg.stay });
-  if (system) api.show(msg.title ?? msg.text, msg.body ?? '', 'lgd-' + msg.key);
+  d.toast(msg.text, msg.kind ?? 'info', stop, { stay: !!msg.stay, of: id, veil: VEILED_TOAST });
+  if (system) {
+    const tag = 'lgd-' + msg.key;
+    api.show(msg.title ?? msg.text, msg.body ?? '', tag);
+    n.os[tag] = id;
+    const tags = Object.keys(n.os);
+    if (tags.length > SENT_MAX) delete n.os[tags[0] ?? ''];
+  }
   return 'shown';
 }
 
