@@ -1,9 +1,9 @@
 /**
- * 保存しないもの (実装ガイド 6章の除外, review #7) を今ある記録の定義（todo・links・memo・agenda）で確かめる。
+ * 保存しないもの (実装ガイド 6章の除外, review #7) を今ある記録の定義（todo・links・memo・agenda ほか、WIDGET_DATA のすべて）で確かめる。
  * 画面の一時状態（開いているシート・今の画面・前面表示・再生中かどうか・プレビューか・カーソル）、録音、画像変換の一覧と画像、現在地、
  * スクリプトの結果、会話保存オフの会話、生成途中の応答は data に入らない。書き方は src/widgets/README.md「保存しないもの」。
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick } from 'vue';
 import { Dashboard } from '../app/store/store';
 import { memoryStore, widgetKey } from '../app/store/persist';
@@ -29,6 +29,8 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   countdown: [['told'], '', []],
   timelog: [['logs'], 'logs', ['id', 't', 'x']],
   punch: [['last', 'sessions', 'types'], 'types', ['id', 'n']],
+  habit: [['items'], 'items', ['ic', 'id', 'img', 'label', 'on']],
+  counter: [['items'], 'items', ['id', 'n', 'v']],
 };
 
 const saved = (kind: string, data: unknown): unknown => {
@@ -91,6 +93,31 @@ describe('画面の一時状態は保存されない (区画の bytes が変わ�
       const sec = JSON.parse(store.get(widgetKey(id)) ?? '{}') as Record<string, unknown>;
       expect(Object.keys(sec).sort()).toEqual(['cfg', 'data', 'dv', 'v']);
     }
+    stop?.();
+    scope.stop();
+  });
+});
+
+describe('スケッチの線: 区画（localStorage）にも書き出し（JSON）にも入らず、非同期の記録の保存先に置く', () => {
+  it('描いた線は `<配置ID>:strokes` の記録だけにあり、区画の bytes と書き出しには出ない（非同期の記録の書き出しは P3）', async () => {
+    const { createRecords, memoryBackend } = await import('../app/store/records');
+    const { ensurePad, strokeEnd, strokeStart, strokesKey } = await import('./sketch/status');
+    const be = memoryBackend();
+    const records = createRecords(be);
+    const store = memoryStore();
+    const d = new Dashboard({ store, dataDefs: WIDGET_DATA, now: () => NOW, setTimeout: () => 0, records });
+    const scope = effectScope();
+    const stop = scope.run(() => d.start());
+    const pad = ensurePad(d, 'sketch');
+    await vi.waitFor(() => { expect(pad.loading).toBe(false); });
+    strokeStart(d, 'sketch', '123.4 56.7');
+    strokeEnd(d, 'sketch');
+    await nextTick();
+    await records.settled();
+    expect([...be.map.keys()]).toEqual([strokesKey('sketch')]);
+    expect(store.keys().map(k => store.get(k) ?? '').join('\n')).not.toContain('123.4 56.7');
+    expect(d.exportJson()).not.toContain('123.4 56.7');
+    expect(WIDGET_DATA.sketch).toBeUndefined();
     stop?.();
     scope.stop();
   });

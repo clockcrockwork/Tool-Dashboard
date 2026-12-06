@@ -12,6 +12,9 @@
  * - `run` the run lifetime and how a run starts (`RunLife`, p2a-followup.md 1章). Display updates stay in `refresh` only.
  *   Kinds with `perm: ['notify']` notify through `src/app/runtime/notify.ts`; their 通知の設定 is the `tg` field `notify`
  *   when the kind has one (ポモドーロ「完了を通知」、ハビット「達成を通知」、カウントダウン「当日に通知」), else always on (アラーム: the switches are the setting).
+ * - `perm` (現在地・通知・マイク・クリップボード): the permission request is the shared one (`src/app/runtime/permission.ts`,
+ *   drawn by the frame in place of the content); a kind may ask only for the permissions listed here, and every kind with a
+ *   `perm` has the state `perm` (`registry.test.ts`).
  * - `REGISTRY_ORDER` is the catalog order (5 categories + local AI); `DEFAULT_ORDER` is the board order.
  */
 export type FieldType = 'tg' | 'sg' | 'st' | 'rg' | 'tx' | 'tm' | 'dt';
@@ -33,6 +36,12 @@ export type Category = '時間' | '予定と記録' | '情報' | '道具' | 'ロ
 export type NetKind = '' | 'data' | 'dl' | 'own';
 export type Permission = 'geo' | 'notify' | 'mic' | 'clipboard';
 export type Size = readonly [number, number];
+/** A key of `keys` (`KeyboardEvent.key` names; `Digit1-9` = the digit keys 1–9). */
+export type KeyBase =
+  | 'Tab' | 'Enter' | 'Escape' | 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'PageUp' | 'PageDown' | 'Home' | 'End'
+  | 'Digit1-9';
+/** A key with its modifiers (`Mod` = Ctrl/⌘), e.g. `Shift+Tab`, `Mod+Enter`, `Alt+Digit1-9`. */
+export type KeyName = `${'' | 'Mod+' | 'Alt+' | 'Shift+' | 'Mod+Shift+'}${KeyBase}`;
 /**
  * States a widget can show (実装ガイド 4章 `states`): 読み込み中 `load`, 更新中 `stale`, 空 `empty`, 失敗 `err`
  * (the frame's state overlay `.sto`, 仕様書 3章「状態」), 古い内容 `old` (net: data offline: the filled dot and the last
@@ -91,7 +100,7 @@ export type WidgetDef = Readonly<{
   /** 実行の寿命と開始の条件 (`RunLife`). */
   run: RunLife;
   /** Keys handled inside the widget only (`Mod` = Ctrl/⌘). Checked against the shell keys; shown in 操作ヒント later. */
-  keys: readonly string[];
+  keys: readonly KeyName[];
   /**
    * Heavy widget: rendered only while its screen is the current or a neighbouring one, in the front view or temporary use
    * (実装ガイド 8章「開く速さ」). Off for every kind so far.
@@ -117,7 +126,7 @@ function base(y: number): Record<string, Base> {
     sun: { n: '日の出・日の入り', s: [2, 1], f: [{ k: 'loc', t: 'sg', l: '場所', o: ['東京', '大阪', '札幌', '福岡', '那覇', '現在地'], d: '東京' }] },
     gantt: { n: 'タイムスケジュール', s: [4, 1], f: [{ k: 'now', t: 'tg', l: '現在時刻の線', d: true }] },
     todo: { n: 'TODO', vd: true, s: [2, 2], f: [{ k: 'hide', t: 'tg', l: '完了を隠す', d: false }, { k: 'bar', t: 'tg', l: '定型ボタンを表示', d: false }] },
-    agenda: { n: '予定', vd: true, s: [2, 2], f: [] },
+    agenda: { n: '予定', vd: true, s: [2, 2], f: [{ k: 'lead', t: 'sg', l: '通知', o: ['しない', '開始時', '10分前', '30分前', '1時間前', '3時間前', '1日前'], d: '1時間前' }] },
     music: { n: 'ミュージック', s: [2, 2], f: [] },
     month: { n: '月間カレンダー', s: [2, 2], f: [weekStart] },
     habit: { n: 'ハビット', s: [2, 1], f: [{ k: 'notify', t: 'tg', l: '達成を通知', d: true }] },
@@ -169,7 +178,7 @@ function base(y: number): Record<string, Base> {
 /** Catalog metadata: [category, minCols, minRows, flags, search keywords]. Order = catalog order. */
 const META: Readonly<Record<string, Meta>> = {
   clock: ['時間', 1, 1, 'm', 'とけい クロック 時刻 じかん'], world: ['時間', 2, 1, 'm', 'せかいどけい タイムゾーン 時差'], alarm: ['時間', 1, 1, 'p:notify', 'あらーむ 目覚まし'], pomo: ['時間', 1, 1, 'p:notify', 'ぽもどーろ 集中 タイマー'], stopwatch: ['時間', 1, 1, '', 'すとっぷうぉっち 計測 タイマー'], countdown: ['時間', 1, 1, 'm p:notify', 'かうんとだうん 残り日数 記念日'], timelog: ['時間', 2, 2, '', 'たいむろぐ 記録 作業'], punch: ['時間', 2, 1, '', 'だこく 出勤 勤怠'], gantt: ['時間', 3, 1, '', 'たいむすけじゅーる ガント 予定'],
-  todo: ['予定と記録', 2, 2, '', 'とぅどぅ やること タスク'], agenda: ['予定と記録', 2, 1, '', 'よてい 予定表 カレンダー'], month: ['予定と記録', 2, 2, '', 'げっかん カレンダー 月'], week: ['予定と記録', 3, 1, '', 'しゅうかん カレンダー 週'], habit: ['予定と記録', 1, 1, 'm p:notify', 'はびっと 習慣'], memo: ['予定と記録', 2, 1, 'm', 'めも ノート'], counter: ['予定と記録', 2, 1, 'm', 'かうんたー 数える'], recorder: ['予定と記録', 2, 1, 'p:mic', 'ろくおん 録音 マイク ボイスメモ'], sketch: ['予定と記録', 2, 2, '', 'すけっち 手書き お絵かき'],
+  todo: ['予定と記録', 2, 2, '', 'とぅどぅ やること タスク'], agenda: ['予定と記録', 2, 1, 'p:notify', 'よてい 予定表 カレンダー'], month: ['予定と記録', 2, 2, '', 'げっかん カレンダー 月'], week: ['予定と記録', 3, 1, '', 'しゅうかん カレンダー 週'], habit: ['予定と記録', 1, 1, 'm p:notify', 'はびっと 習慣'], memo: ['予定と記録', 2, 1, 'm', 'めも ノート'], counter: ['予定と記録', 2, 1, 'm', 'かうんたー 数える'], recorder: ['予定と記録', 2, 1, 'p:mic', 'ろくおん 録音 マイク ボイスメモ'], sketch: ['予定と記録', 2, 2, '', 'すけっち 手書き お絵かき'],
   search: ['情報', 2, 1, '', 'けんさく 検索 グーグル'], weather: ['情報', 1, 1, 'n p:geo', 'てんき 気温'], rain: ['情報', 2, 1, 'n p:geo', 'かさ 雨 降水'], sun: ['情報', 2, 1, 'm p:geo', 'ひので ひのいり 日の出'], links: ['情報', 2, 1, 'm', 'くいっくりんく ブックマーク リンク'], rss: ['情報', 2, 2, 'n m', 'あーるえすえす フィード ニュース'], github: ['情報', 2, 2, 'n', 'ぎっとはぶ プルリクエスト PR'], today: ['情報', 2, 1, 'n', 'きょうはなんのひ 記念日'], quote: ['情報', 2, 1, '', 'めいげん ことば'],
   share: ['道具', 2, 2, 'n:own p:clipboard', 'うけわたし 送る 共有 端末'], calc: ['道具', 2, 2, '', 'でんたく 計算'], split: ['道具', 2, 2, '', 'わりかん 割り勘 精算'], tax: ['道具', 2, 2, '', 'ぜいこみ 消費税 税抜'], table: ['道具', 2, 2, 'm', 'ひょう 表計算 テーブル'], script: ['道具', 2, 2, 'm', 'すくりぷと JavaScript ブックマークレット'], imgconv: ['道具', 2, 2, '', 'がぞうへんかん 画像 WebP 圧縮'], convert: ['道具', 2, 2, '', 'たんいかんさん 単位 換算'], pass: ['道具', 2, 2, '', 'ぱすわーど 生成'], color: ['道具', 2, 2, '', 'からーぴっかー 色'], clip: ['道具', 2, 2, 'p:clipboard', 'くりっぷぼーど コピー 履歴'], dice: ['道具', 1, 1, '', 'さいころ ダイス 乱数'], mixer: ['道具', 2, 1, '', 'かんきょうおん 環境音 ホワイトノイズ'], music: ['道具', 2, 1, '', 'みゅーじっく 音楽 再生'], slides: ['道具', 2, 1, '', 'すらいどしょー 写真'], toast: ['道具', 2, 1, '', 'とーすと 通知'],
   chat: ['ローカルAI', 2, 2, 'n:dl', 'えーあい チャット 生成AI'], translate: ['ローカルAI', 2, 2, 'n:dl', 'ほんやく 翻訳 英語'],
@@ -188,7 +197,7 @@ const EXTERNAL: readonly WidgetState[] = ['load', 'stale', 'empty', 'err', 'old'
 const STATES: Readonly<Record<string, readonly WidgetState[]>> = {
   weather: [...EXTERNAL, 'perm'], github: EXTERNAL, rss: EXTERNAL,
   rain: ['old', 'perm'], today: ['old'],
-  sun: ['perm'], alarm: ['perm'], pomo: ['perm'], countdown: ['perm'], habit: ['perm'], recorder: ['perm'], share: ['perm'], clip: ['perm'],
+  sun: ['perm'], alarm: ['perm'], pomo: ['perm'], countdown: ['perm'], habit: ['perm'], agenda: ['perm'], recorder: ['perm'], share: ['perm'], clip: ['perm'],
 };
 
 const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true });
@@ -201,6 +210,8 @@ const REFRESH: Readonly<Record<string, Refresh>> = {
   weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(null), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(null), today: VISIBLE_ONLY(null),
   // P2a: 残り・経過・勤務時間・今の位置の描き直し（計算は終わる時刻・始めた時刻から。鳴る・終わるは表示に関係なく時刻どおり）.
   pomo: VISIBLE_ONLY(1), stopwatch: VISIBLE_ONLY(0.1), punch: VISIBLE_ONLY(1), timelog: VISIBLE_ONLY(60),
+  // P2b: 今日の印・「今日」「明日」は日付で変わる（日が変わったら描き直す）。録音は録音中だけ経過と入力レベルを描き直す（計算は始めた時刻から）.
+  month: VISIBLE_ONLY(60), week: VISIBLE_ONLY(60), agenda: VISIBLE_ONLY(60), recorder: VISIBLE_ONLY(0.12),
 };
 
 /**
@@ -211,12 +222,16 @@ const REFRESH: Readonly<Record<string, Refresh>> = {
  */
 const RUN: Readonly<Partial<Record<string, RunLife>>> = {
   pomo: 'continuous', stopwatch: 'continuous', recorder: 'continuous', music: 'continuous', mixer: 'continuous',
-  alarm: 'watch', countdown: 'watch', share: 'watch',
+  alarm: 'watch', countdown: 'watch', agenda: 'watch', share: 'watch',
   script: 'request', imgconv: 'request', translate: 'request', chat: 'request',
 };
 
-/** `keys` per kind (仕様書 10章「表」, 12章「キー操作」). Inputs that only use Enter need no entry. */
-const KEYS: Readonly<Record<string, readonly string[]>> = {
+/**
+ * `keys` per kind (仕様書 10章「表」, 12章「キー操作」, 4章「数のステッパー」: PageUp/PageDown で10段). Inputs that only use
+ * Enter need no entry.
+ */
+const KEYS: Readonly<Record<string, readonly KeyName[]>> = {
+  counter: ['PageUp', 'PageDown'],
   table: ['Tab', 'Shift+Tab', 'Enter', 'Shift+Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'],
   script: ['Mod+Enter', 'Tab', 'Shift+Tab', 'Enter', 'Escape', 'Alt+Digit1-9'],
 };
