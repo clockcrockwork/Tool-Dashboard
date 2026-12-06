@@ -56,6 +56,6 @@ function onKey(e: KeyboardEvent): void {
   <div ref="el" class="dlg" :class="{ open: !!spec }" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-msg" @keydown="onKey">
     <h2 id="dlg-title">{{ spec?.title }}</h2>
     <p id="dlg-msg">{{ spec?.msg }}</p>
-    <div class="dla"><button v-if="spec?.two" class="chip" @click="d.dialogCancel()">キャンセル</button><button class="chip" :class="okCls" @click="d.dialogOk()">{{ spec?.okLabel }}</button></div>
+    <div class="dla"><button v-if="spec?.two" class="chip" @click="d.dialogCancel()">{{ spec?.cancelLabel ?? 'キャンセル' }}</button><button class="chip" :class="okCls" @click="d.dialogOk()">{{ spec?.okLabel }}</button></div>
   </div>
 </template>

@@ -35,7 +35,11 @@ export function sampleAdapter<T>(get: (key: string) => T, ms = 1100): SourceAdap
 }
 
 /** One placement's content: what it is for (`key`), the value, when it arrived, and whether a fetch is running. */
-export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean };
+/**
+ * `again`: the answer of 「もう一度」 came while the placement was not shown, so it was not used; it is fetched again when the
+ * placement is shown (review 2026-12-05 #26: it stayed 「読み込み中」 for good before).
+ */
+export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean; again?: boolean };
 export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>> };
 
 export type SourceOpts<T> = Readonly<{ adapter?: SourceAdapter<T>; refreshMs?: number | null }>;
@@ -109,13 +113,18 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     r.st = 'load';
     const g = nextGen(p);
     const adapter = opts.adapter ?? def.adapter();
+    p.again = false;
     adapter.fetch(key, new AbortController().signal).then((val) => {
-      // Only the newest request of this placement, while it is shown (the same rule as the shown fetch).
-      if (!latest(p, g) || !isShown(d, id) || r.st !== 'load') return;
+      // Only the newest request of this placement, while it is shown (the same rule as the shown fetch). Not shown any
+      // more: fetched again when it is shown (`use`), so it does not stay 「読み込み中」.
+      if (!latest(p, g) || r.st !== 'load') return;
+      if (!isShown(d, id)) { p.again = true; return; }
       Object.assign(p, { key, val, at: d.now() });
       settle(r, val);
     }, () => {
-      if (latest(p, g) && r.st === 'load') r.st = 'err';
+      if (!latest(p, g) || r.st !== 'load') return;
+      if (!isShown(d, id)) { p.again = true; return; }
+      r.st = 'err';
     });
   };
 
@@ -137,10 +146,10 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
       p.busy = false;
       endStale();
     };
-    const start = (k: string): void => {
+    const start = (k: string, again = false): void => {
       if (running?.key === k) return;
       cancel();
-      const run = { ac: new AbortController(), key: k, g: nextGen(p) };
+      const run = { ac: new AbortController(), key: k, g: nextGen(p), again };
       running = run;
       p.busy = true;
       // 取り直す間は「更新中」（前の内容を薄く残す）. 表示テストで決めた状態（失敗など）は上書きしない.
@@ -156,7 +165,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
         if (running !== run) return;
         running = null;
         p.busy = false;
-        if (r.st === 'stale') r.st = 'err';
+        if (r.st === 'stale' || (run.again && r.st === 'load')) r.st = 'err';
       });
     };
     function sync(): void {
@@ -164,6 +173,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
       if (timer !== null) { clearTimeout(timer); timer = null; }
       if (!isShown(d, id)) { cancel(); return; }
       const k = key();
+      if (p.again) { p.again = false; start(k, true); return; }
       if (p.key !== k) { start(k); return; }
       if (running) return;
       if (refreshMs === null) return;

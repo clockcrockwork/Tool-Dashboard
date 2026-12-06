@@ -12,25 +12,16 @@ const URLS: Readonly<Record<Engine, readonly [string, string, string]>> = {
   'Yahoo!': ['https://search.yahoo.co.jp/search?p=', 'https://search.yahoo.co.jp/image/search?p=', 'https://search.yahoo.co.jp/video/search?p='],
 };
 
+import { fillCustomUrl, isCustomUrl } from '../../app/store/search-url';
+
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 export function engineOf(v: unknown): Engine {
   return typeof v === 'string' && v in URLS ? (v as Engine) : 'Google';
 }
 
-/**
- * A custom URL counts only when it is http(s) (any case) and `%s` is in its path, query or fragment — never in the host,
- * where the words typed would become a domain name that is looked up (review 2026-12-04 #22).
- */
-export function isCustomUrl(url: unknown): boolean {
-  const s = text(url);
-  if (!/^https?:\/\//i.test(s) || !s.includes('%s')) return false;
-  const tok = 'lgdq0query';
-  try {
-    const u = new URL(s.replaceAll('%s', tok));
-    return !(u.host + u.username + u.password).toLowerCase().includes(tok);
-  } catch { return false; }
-}
+/** The custom URL rule is shared with the settings check (`app/store/search-url.ts`). */
+export { isCustomUrl };
 
 /** Input placeholder and accessible name: 「Googleで検索」, or 「検索」 for a custom URL. */
 export function searchLabel(eng: unknown, url: unknown): string {
@@ -45,7 +36,7 @@ export function buildSearchUrl({ eng, url, scope, q }: SearchQuery): string | nu
   if (!v) return null;
   const enc = encodeURIComponent(v);
   const custom = text(url);
-  if (isCustomUrl(custom)) return custom.replace('%s', enc);
+  if (isCustomUrl(custom)) return fillCustomUrl(custom, enc);
   const set = URLS[engineOf(eng)];
   return (set[scope] ?? set[0]) + enc;
 }

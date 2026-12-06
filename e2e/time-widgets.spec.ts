@@ -113,6 +113,64 @@ test('実行中の表示: 「止める」でポモドーロが止まり、名前
   await expect(pomo.getByRole('button', { name: 'スタート・一時停止' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+/**
+ * Adds running entries of kinds that are not on this branch yet (録音・ミュージック・環境音), through the runtime itself (the dev
+ * server serves the same module the app uses). 「止める」 counts presses in `__stopped`.
+ */
+async function addRunning(page: Page, entries: [string, string][]): Promise<void> {
+  await page.evaluate(async (list) => {
+    const mod = await import(/* @vite-ignore */ '/src/app/runtime/runtime.ts') as { runtimeOf: (d: unknown) => { setActivity: (id: string, a: { label: string; stop: () => void } | null) => void } };
+    const win = window as unknown as { __lgdDash?: unknown; __stopped?: string[] };
+    win.__stopped = [];
+    const rt = mod.runtimeOf(win.__lgdDash);
+    for (const [id, label] of list) rt.setActivity(id, { label, stop: () => { win.__stopped?.push(id); rt.setActivity(id, null); } });
+  }, entries);
+}
+
+test('実行中の表示: 一行に入らない幅では「実行中 N件」にまとめ、一覧から止める・開く。バーの高さは変わらない (利用者の決定 U9)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5, notify: false } } });
+  await toWidget(page, 'pomo');
+  await w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' }).click();
+  await addRunning(page, [['recorder', '録音'], ['music', 'ミュージック'], ['mixer', '環境音']]);
+  const bar = page.locator('.runbar.open');
+  // Wide: one line, every 「止める」 in the bar.
+  await expect(bar.getByRole('button', { name: '止める' })).toHaveCount(4);
+  const wide = await bar.boundingBox();
+  // Narrow (the width of the review, Pixel 7): the same four do not fit, so the bar becomes one button.
+  await page.setViewportSize({ width: 412, height: 839 });
+  const toggle = bar.getByRole('button', { name: '実行中 4件' });
+  await expect(toggle).toBeVisible();
+  await expect(bar.getByRole('button', { name: '止める' })).toHaveCount(0);
+  const narrow = await bar.boundingBox();
+  expect(wide && narrow && Math.abs(wide.height - narrow.height)).toBeLessThanOrEqual(1);
+  // Nothing is outside the screen.
+  expect(narrow && narrow.x >= 0 && narrow.x + narrow.width <= 412).toBe(true);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  const list = page.locator('.runlist');
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  for (const box of await list.getByRole('button', { name: '止める' }).evaluateAll(els => els.map(e => e.getBoundingClientRect()))) {
+    expect(box.left >= 0 && box.right <= 412 && box.top >= 0).toBe(true);
+  }
+  // 止める from the list.
+  await list.getByRole('listitem').filter({ hasText: '環境音' }).getByRole('button', { name: '止める' }).click();
+  expect(await page.evaluate(() => (window as unknown as { __stopped?: string[] }).__stopped)).toEqual(['mixer']);
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  // Escape closes the list and gives the focus back to the button.
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(bar.getByRole('button', { name: /^実行中 \d件$/ })).toBeFocused();
+  // Opening from the list: the list closes, the widget opens.
+  await bar.getByRole('button', { name: /^実行中 \d件$/ }).click();
+  await list.getByRole('button', { name: 'ポモドーロ（実行中）を開く' }).click();
+  await expect(list).toHaveCount(0);
+  await expect(w(page, 'pomo')).toBeInViewport();
+  // Wide again: one line again.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(bar.getByRole('button', { name: '止める' })).toHaveCount(3);
+});
+
 test('アラーム: オンの時刻の分に入ると鳴る。スイッチは保存される', async ({ page }) => {
   // `clock.install` の時計は実時間でも進む（読み込みとクリックで約1秒）。境目の前後を確かめるため、準備のあとで止めてから進める.
   await open(page, '2026-11-19T06:59:00+09:00');
@@ -181,6 +239,27 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
     await expect(page.locator('.toast').filter({ hasText: VEILED_TOAST })).toBeVisible();
     await expect(page.locator('.toasts')).not.toContainText('07:00');
     await expect(page.locator('.toasts')).not.toContainText('アラーム');
+  });
+
+  test('アラーム: 鳴っている知らせは、あとから「中身を隠す」をオンにするとすぐ伏せる。止めるはそのまま (利用者の決定 U10)', async ({ page }) => {
+    await open(page, '2026-11-19T06:59:50+09:00', { alarm: { cfg: { veil: true }, dv: 1, data: { on: [true, false] } } });
+    await page.clock.pauseAt(new Date('2026-11-19T06:59:55+09:00'));
+    await page.clock.runFor(6_000);
+    const ring = page.locator('.toast').filter({ hasText: 'アラーム 07:00' });
+    await expect(ring).toBeVisible();
+    // Turned on from the list sheet (the eye button), as before sharing the screen.
+    await page.getByRole('button', { name: /^ウィジェット一覧から移動/ }).click();
+    await page.getByRole('button', { name: '中身を隠す' }).click();
+    await page.getByRole('button', { name: '閉じる' }).first().click();
+    await expect(page.locator('.toasts')).not.toContainText('07:00');
+    await expect(page.locator('.toasts')).not.toContainText('アラーム');
+    const veiled = page.locator('.toast').filter({ hasText: VEILED_TOAST });
+    await expect(veiled).toBeVisible();
+    // Still there a minute later, and 止める closes it.
+    await page.clock.runFor(60_000);
+    await expect(veiled).toBeVisible();
+    await veiled.getByRole('button', { name: '止める' }).click();
+    await expect(page.locator('.toast')).toHaveCount(0);
   });
 
   test('アラーム: スイッチをオンにしたとき、通知の許否がまだなら共通の枠の許可のお願い（オンのまま）', async ({ page }) => {
