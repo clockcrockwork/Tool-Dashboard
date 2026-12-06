@@ -213,6 +213,52 @@ test('スケッチ: 2×2 の線が全画面・前面表示でも残る。すべ�
   await expect(drawn(pad4)).resolves.toHaveLength(0);
 });
 
+// ----- 許可の状態（テストの側で作る） -----
+
+type BrowserPerm = 'prompt' | 'denied';
+/**
+ * Sets what the browser says about the microphone and notifications before anything is asked: `prompt` (not asked yet) or
+ * `denied` (refused before). Without this the tests depend on the browser's own default for an automated page, which
+ * differs: Chromium 153 answers `prompt`, the Chromium 156 of review 2026-12-05 #25 answers `denied` (the not-asked-yet tests
+ * then saw the refusal card). After that the microphone follows what `getUserMedia` answers (granted / refused).
+ * Call before `open` (an init script), and after other init scripts that replace `getUserMedia`.
+ */
+async function browserPerms(page: Page, init: { mic?: BrowserPerm; notify?: BrowserPerm }): Promise<void> {
+  await page.addInitScript((st) => {
+    const state: Record<string, PermissionState> = { microphone: st.mic ?? 'prompt', notifications: st.notify ?? 'prompt' };
+    const statuses = new Map<string, EventTarget>();
+    const status = (name: string): EventTarget => {
+      let s = statuses.get(name);
+      if (!s) {
+        s = Object.assign(new EventTarget(), { name, onchange: null });
+        Object.defineProperty(s, 'state', { get: () => state[name] });
+        statuses.set(name, s);
+      }
+      return s;
+    };
+    const set = (name: string, v: PermissionState): void => {
+      if (state[name] === v) return;
+      state[name] = v;
+      status(name).dispatchEvent(new Event('change'));
+    };
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (d: PermissionDescriptor) => (d.name in state ? Promise.resolve(status(d.name) as PermissionStatus) : query(d));
+    const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c?: MediaStreamConstraints) => {
+      if (state.microphone === 'denied') throw new DOMException('refused', 'NotAllowedError');
+      try {
+        const stream = await gum(c);
+        set('microphone', 'granted');
+        return stream;
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'NotAllowedError') set('microphone', 'denied');
+        throw e;
+      }
+    };
+    Object.defineProperty(Notification, 'permission', { get: () => (state.notifications === 'prompt' ? 'default' : state.notifications) });
+  }, init);
+}
+
 // ----- 録音（Chromium の偽のマイク） -----
 
 async function openAdd(page: Page): Promise<void> {
@@ -229,6 +275,7 @@ test.describe('録音（Chromium の偽のマイク）', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', '偽のマイクは Chromium の起動オプション。WebKit は未確認');
 
   test('許可 → 録音 → 置かずに使うを閉じても録音が続く → 止めると録音の行が増える', async ({ page, context }) => {
+    await browserPerms(page, { mic: 'prompt' });
     await open(page, {}, { unplaced: ['recorder'] });
     await useWithoutPlacing(page, '録音');
     const rec = w(page, 'recorder');
@@ -262,10 +309,11 @@ test.describe('録音（Chromium の偽のマイク）', () => {
   });
 
   test('マイクを断られたとき: 断られたときのカード（警告・もう一度・閉じる）。録音は始まらない', async ({ page }) => {
-    // Refused for sure, whatever the browser's own default is (it differs between environments; review 2026-12-04 #25).
+    // Not asked yet, and the browser prompt answers no (review 2026-12-04 #25, 2026-12-05 #25).
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('refused', 'NotAllowedError'));
     });
+    await browserPerms(page, { mic: 'prompt' });
     await open(page);
     await toWidget(page, 'recorder');
     const rec = w(page, 'recorder');
@@ -283,6 +331,19 @@ test.describe('録音（Chromium の偽のマイク）', () => {
     await expect(card).toHaveClass(/\bwarnx\b/);
     await card.locator('.chip.ghost').click();
     await expect(rec.locator('.pmw')).toHaveCount(0);
+    await expect(rec.getByRole('button', { name: '録音を始める' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(rec.locator('.cnr')).toHaveCount(0);
+  });
+
+  test('前に断ったマイク（ブラウザが拒否のまま）: 押すとすぐ断られたときのカード。録音は始まらない', async ({ page }) => {
+    await browserPerms(page, { mic: 'denied' });
+    await open(page);
+    await toWidget(page, 'recorder');
+    const rec = w(page, 'recorder');
+    await rec.getByRole('button', { name: '録音を始める' }).click();
+    const card = rec.locator('.pmw .perm');
+    await expect(card).toHaveClass(/\bwarnx\b/);
+    await card.locator('.chip.ghost').click();
     await expect(rec.getByRole('button', { name: '録音を始める' })).toHaveAttribute('aria-pressed', 'false');
     await expect(rec.locator('.cnr')).toHaveCount(0);
   });
@@ -314,6 +375,38 @@ test.describe('録音の異常系（Chromium の偽のマイク、review 2026-12
     await expect(page.locator('.runbar.open')).toHaveCount(0);
     await rec.getByRole('button', { name: '録音を始める' }).click();
     await expect(rec.getByRole('button', { name: '録音を止める' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('録音中にマイクがミュートされる: ミュートの間は「録音を止める」付きの知らせが残り、解けると消える (review 2026-12-05 #25)', async ({ page, context }) => {
+    await context.grantPermissions(['microphone']);
+    await page.addInitScript(() => {
+      const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      const w = window as unknown as { __streams: MediaStream[] };
+      w.__streams = [];
+      navigator.mediaDevices.getUserMedia = async (c) => { const s = await orig(c); w.__streams.push(s); return s; };
+    });
+    await open(page);
+    await toWidget(page, 'recorder');
+    const rec = w(page, 'recorder');
+    await rec.getByRole('button', { name: '録音を始める' }).click();
+    await expect(rec.getByRole('button', { name: '録音を止める' })).toHaveAttribute('aria-pressed', 'true');
+    // The system mutes the microphone (the fake device cannot be muted, so the track's event is sent as the browser does).
+    const send = (type: string) => page.evaluate((t) => {
+      for (const s of (window as unknown as { __streams: MediaStream[] }).__streams) for (const tr of s.getAudioTracks()) tr.dispatchEvent(new Event(t));
+    }, type);
+    await send('mute');
+    const muted = toast(page, 'マイクがミュートされています');
+    await expect(muted).toBeVisible();
+    await page.clock.runFor(10_000);
+    await expect(muted).toBeVisible();
+    await expect(rec.getByRole('button', { name: '録音を止める' })).toHaveAttribute('aria-pressed', 'true');
+    await send('unmute');
+    await expect(muted).toHaveCount(0);
+    await send('mute');
+    await muted.getByRole('button', { name: '録音を止める' }).click();
+    await expect(rec.getByRole('button', { name: '録音を始める' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(rec.locator('.cnr')).toHaveCount(1);
+    await expect(muted).toHaveCount(0);
   });
 
   test('録音の形式に対応していない: マイクを閉じて理由を知らせる（許可のカードは出さない）', async ({ page, context }) => {
@@ -375,6 +468,7 @@ test('予定の通知: 設定「通知」が10分前なら、未配置でも開�
 });
 
 test('予定の通知: 既定は「1時間前」。設定でタイミングを選ぶと、共通の許可のお願いを予定のウィジェットに出す（利用者の決定 2026-11-30）', async ({ page }) => {
+  await browserPerms(page, { notify: 'prompt' });
   await open(page);
   await toWidget(page, 'agenda');
   const ag = w(page, 'agenda');
@@ -390,6 +484,20 @@ test('予定の通知: 既定は「1時間前」。設定でタイミングを�
   await expect(sheet.getByRole('button', { name: /^通知：\s*30分前$/ })).toBeVisible();
   await expect(ag.locator('.pmw .perm')).toBeAttached();
   await expect(ag.locator('.pmw .perm')).toContainText('予定の前に通知しますか？');
+});
+
+test('予定の通知: 前に断った通知（ブラウザが拒否のまま）では、タイミングを選んでもお願いを出さず、設定は選んだまま', async ({ page }) => {
+  await browserPerms(page, { notify: 'denied' });
+  await open(page);
+  await toWidget(page, 'agenda');
+  const ag = w(page, 'agenda');
+  await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+  await ag.click({ position: { x: 8, y: 8 } });
+  const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+  await sheet.getByRole('button', { name: /^通知：\s*1時間前$/ }).click();
+  await page.getByRole('option', { name: '30分前' }).click();
+  await expect(sheet.getByRole('button', { name: /^通知：\s*30分前$/ })).toBeVisible();
+  await expect(ag.locator('.pmw .perm')).toHaveCount(0);
 });
 
 // ----- 月間・週間 -----

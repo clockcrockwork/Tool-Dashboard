@@ -12,7 +12,7 @@ import { resetClipDevice, setClipDevice } from './device';
 import { CLIP_SECRET, clipAdd, clipCopy, clipSend, clipsOf } from './status';
 import { listOf } from '../share/status';
 import { pwOf, pwRegen } from '../pass/status';
-import { isSecret, rememberSecret, SECRET_MAX } from '../shared/secrets';
+import { isSecret, rememberSecret, SCAN_MAX, SECRET_MAX, SUBSTR_MIN } from '../shared/secrets';
 
 const make = (store = memoryStore()): Dashboard => new Dashboard({ store, dataDefs: WIDGET_DATA });
 const flush = async (): Promise<void> => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
@@ -213,6 +213,29 @@ describe('クリップボード履歴: 保存の確かめ（レビュー 2026-12
     expect(isSecret(d, 'pw1')).toBe(true);
     expect(isSecret(make(), 'pw1')).toBe(false);
     expect(d.exportJson()).not.toContain('pw1');
+  });
+  it('copied together with other text (ID: foo / PW: …): still asked; short ones only as the whole text (review 2026-12-05 #27)', () => {
+    const d = make();
+    const pw = 'Xq7!mK2#vR9p';
+    rememberSecret(d, pw);
+    expect(isSecret(d, 'ID: foo / PW: ' + pw)).toBe(true);
+    expect(isSecret(d, pw + '\nメモ')).toBe(true);
+    // Changed in one place: not the same any more (a limit, documented in secrets.ts).
+    expect(isSecret(d, 'ID: foo / PW: ' + pw.slice(0, -1) + 'x')).toBe(false);
+    // Under SUBSTR_MIN characters: only the whole text (「abc」 inside other words is not asked about).
+    rememberSecret(d, 'abc1');
+    expect(SUBSTR_MIN).toBe(8);
+    expect(isSecret(d, 'abc1')).toBe(true);
+    expect(isSecret(d, 'xx abc1 yy')).toBe(false);
+    // Very long text is compared only as a whole.
+    expect(isSecret(d, 'a'.repeat(SCAN_MAX) + pw)).toBe(false);
+  });
+  it('not shared: another tab (Dashboard) or a reload does not know it (a limit; the fingerprint is not shared on purpose)', () => {
+    const store = memoryStore();
+    const a = make(store), b = make(store);
+    rememberSecret(a, 'Xq7!mK2#vR9p');
+    expect(isSecret(b, 'Xq7!mK2#vR9p')).toBe(false);
+    expect(JSON.stringify([...store.keys()].map(k => store.get(k)))).not.toContain('Xq7');
   });
 });
 

@@ -6,7 +6,7 @@
 export type ImgFmt = 'WebP' | 'JPEG' | 'PNG' | 'AVIF';
 export type ImgStep = 'wait' | 'read' | 'conv' | 'done' | 'err';
 /** 失敗の種類: 読めない形式・大きすぎる（変換の途中）・縦横が上限を超える（読む前に断る）・書き出せない形式・元のファイルが無い. */
-export type ImgErr = 'dec' | 'big' | 'huge' | 'fmt' | 'gone' | '';
+export type ImgErr = 'dec' | 'big' | 'huge' | 'unk' | 'fmt' | 'gone' | '';
 
 export type ImgItem = Readonly<{
   id: string;
@@ -78,13 +78,14 @@ export function pctF(a: number, b: number): string {
 export function errKind(it: ImgItem): ImgErr {
   if (it.st !== 'err') return '';
   if (it.ek) return it.ek;
-  return /読み込めない/.test(it.er) ? 'dec' : /大きすぎ/.test(it.er) ? 'big' : /書き出せません/.test(it.er) ? 'fmt' : /元のファイル/.test(it.er) ? 'gone' : '';
+  return /確かめられない/.test(it.er) ? 'unk' : /読み込めない/.test(it.er) ? 'dec' : /大きすぎ/.test(it.er) ? 'big' : /書き出せません/.test(it.er) ? 'fmt' : /元のファイル/.test(it.er) ? 'gone' : '';
 }
 
 export const ERR_TEXT: Readonly<Record<Exclude<ImgErr, ''>, (fmt: ImgFmt) => string>> = {
   dec: () => 'このブラウザでは読み込めない形式です',
   big: () => '変換できませんでした（画像が大きすぎる可能性があります）',
   huge: () => '画像が大きすぎるため読み込みません（4000万画素・一辺16384pxまで）',
+  unk: () => '大きさを確かめられない画像のため読み込みません（PNG・JPEG・GIF・WebP・BMP・AVIF・HEIC に対応）',
   fmt: f => 'このブラウザは' + f + 'で書き出せません',
   gone: () => '元のファイルがありません。もう一度追加してください',
 };
@@ -93,7 +94,7 @@ export const ERR_TEXT: Readonly<Record<Exclude<ImgErr, ''>, (fmt: ImgFmt) => str
 export type ImgFix = Readonly<{ l: string; kind: 'repick' } | { l: string; kind: 'retry'; k: 'max' | 'fmt'; v: string }>;
 export function fixOf(it: ImgItem, fmt: ImgFmt, max: string): ImgFix | null {
   const ek = errKind(it);
-  if (ek === 'dec' || ek === 'gone' || ek === 'huge') return { l: '選び直す', kind: 'repick' };
+  if (ek === 'dec' || ek === 'gone' || ek === 'huge' || ek === 'unk') return { l: '選び直す', kind: 'repick' };
   const next = IMG_MAXES[IMG_MAXES.indexOf(max) + 1];
   if (ek === 'big' && next) return { l: '長辺' + next + 'pxでもう一度', kind: 'retry', k: 'max', v: next };
   const f2 = fmt === 'JPEG' ? 'PNG' : 'JPEG';

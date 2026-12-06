@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addLink, initialLinks, linksData, removeLink, updateLink } from './data';
-import { linkView } from './links';
+import { linkUrl, linkView } from './links';
 import { iconPath } from '../../app/registry/icons';
 
 describe('links', () => {
@@ -48,5 +48,13 @@ describe('links', () => {
       { id: 3, label: 3, ic: 'code', url: '' },
     ] }, 0)).toEqual({ items: [{ id: 1, label: 'a', ic: 'code', url: '' }, { id: 2, label: 'b', ic: 'code', url: '', img: 'data:image/webp;base64,AA' }] });
     expect(linksData.sanitize(null, 0)).toBeNull();
+  });
+  it('full-width input is read as ASCII; a mail address or a user name is not a link (review 2026-12-05 #22)', () => {
+    expect(linkUrl('ｈｔｔｐｓ：／／example.com')).toEqual({ url: 'https://example.com', why: null });
+    expect(linkUrl('ｅｘａｍｐｌｅ．ｃｏｍ')).toEqual({ url: 'https://example.com', why: null });
+    expect(linkUrl('user@example.com')).toEqual({ url: null, why: 'mail' });
+    expect(linkUrl('mailto:user@example.com')).toEqual({ url: null, why: 'mail' });
+    expect(linkUrl('https://user@evil.example')).toEqual({ url: null, why: 'mail' });
+    expect(linkView({ id: 1, label: '連絡', ic: 'link', url: 'user@example.com' }).missing).toContain('メールアドレス');
   });
 });

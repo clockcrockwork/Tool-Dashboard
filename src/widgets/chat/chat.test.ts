@@ -212,6 +212,8 @@ describe('AIチャット: 会話を保存（実装ガイド 6章「オフなら�
     const spec = await ask?.(d, 'chat', 'keep', false);
     expect(spec).toMatchObject({ title: '保存した会話を消しますか', two: true, bad: true, okLabel: '消してオフにする' });
     expect(spec?.msg).toContain('保存済みの会話（3件）を消します');
+    // Undo cannot bring the conversation back, so the confirmation says so and the change is not undone (review 2026-12-05 #29).
+    expect(spec?.msg).toContain('消した会話は元に戻せません');
     expect(await ask?.(d, 'chat', 'keep', true)).toBeNull();
     expect(await ask?.(d, 'chat', 'len', '短め')).toBeNull();
     const empty = dash().d;
