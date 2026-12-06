@@ -5,7 +5,7 @@ import { createRecords, memoryBackend } from '../../app/store/records';
 import { WIDGET_DATA } from '../index';
 import {
   TABLE_MAX_COLS, TABLE_MAX_ROWS, addCol, addRow, cellView, colName, cycFixC, cycFixR, cycFmt, delCol, delRow, initialTable, moveTarget,
-  readTable, safeCell, tableFile, tableRecord, tableText,
+  escapedCells, escapedNote, readTable, safeCell, tableFile, tableRecord, tableText,
 } from './table';
 import { editCell, select, tableAddRow, tableDelCol, tableDelRow, tableKey, tableOf, tableRec } from './status';
 
@@ -38,6 +38,14 @@ describe('表: 計算', () => {
     expect(safeCell('ふつう')).toBe('ふつう');
     // The file is the same text (with the BOM).
     expect(tableFile({ ...initialTable(), rows }).body).toContain("'+1+1");
+  });
+  it('counts the cells that get the quote mark (said with the copy and the file; review 2026-12-05 #28)', () => {
+    const rows = [['品目', '電話'], ['- 牛乳', '+81 90-0000-0000'], ['-5', '=1+1'], ['a\t=b', 'ふつう']];
+    expect(escapedCells(rows, 'CSV')).toBe(3);
+    // TSV turns the tab into a space first: 「a =b」 starts with 「a」.
+    expect(escapedCells(rows, 'TSV')).toBe(3);
+    expect(escapedCells(rows, 'MD')).toBe(0);
+    expect(escapedNote(3)).toBe('式に見える3個のセルの先頭に「\'」を付けました');
   });
   it('adds a BOM to the CSV file only', () => {
     expect(tableFile(initialTable()).body.startsWith('﻿品目,')).toBe(true);

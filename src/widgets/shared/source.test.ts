@@ -203,6 +203,43 @@ describe('5つの状態', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(s.place(d, 'rss', 'k').val).toBe('init:k');
   });
+  it('もう一度のあと表示を離れて戻ると、取り直して「読み込み中」のまま止まらない（review 2026-12-05 #26）', async () => {
+    const s = src(null);
+    const d = make();
+    const a = counting();
+    const { v } = mount(() => s.use(d, 'rss', () => 'k', { adapter: a }));
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'k', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(500);
+    // The answer came while away: not used.
+    expect(v.val).toBe('init:k');
+    expect(a.calls).toEqual([]);
+    // Back on the screen: fetched again, and it settles.
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    await nextTick();
+    expect(a.calls).toEqual(['k']);
+    expect(s.state(d)).toBe('load');
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(v.val).toBe('v:k');
+    expect(s.state(d)).toBe('ok');
+  });
+  it('離れている間に終わった「もう一度」は、戻ったとき（部品を作り直したときも）取り直す。失敗なら失敗', async () => {
+    const s = src(null);
+    const d = make();
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'k', { adapter: { fetch: () => Promise.reject(new Error('net')) } });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.state(d)).toBe('load');
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    const failing: SourceAdapter<string> = { fetch: () => Promise.reject(new Error('net')) };
+    const { unmount } = mount(() => s.use(d, 'rss', () => 'k', { adapter: failing }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.state(d)).toBe('err');
+    unmount();
+  });
   it('状態は Dashboard ごと（ストーリーやテストの2つの Dashboard で混ざらない）', () => {
     const s = src();
     const a = make(), b = make();

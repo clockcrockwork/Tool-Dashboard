@@ -38,6 +38,7 @@ function togglePanel(p: 'index' | 'global'): void {
 }
 function addBoard(): void {
   const id = d.addBoard();
+  if (id === null) return;
   requestAnimationFrame(() => {
     const gi = d.g.groups.findIndex(g => g.id === id);
     const f = d.layout.value.first[gi];

@@ -32,6 +32,8 @@ type Live = {
   off: (() => void) | null;
   /** The placement left the order (or the runtime stopped) while the microphone was being opened: close it when it comes. */
   dropped: boolean;
+  /** The notice 「マイクがミュートされています」 while it shows. */
+  muteToast: number | null;
 };
 
 const lives = new WeakMap<Dashboard, Map<string, Live>>();
@@ -44,7 +46,7 @@ function liveOf(d: Dashboard, id: string): Live {
   }
   let l = m.get(id);
   if (!l) {
-    l = { rec: null, opening: null, stopping: false, playback: null, bin: [], off: null, dropped: false };
+    l = { rec: null, opening: null, stopping: false, playback: null, bin: [], off: null, dropped: false, muteToast: null };
     m.set(id, l);
   }
   return l;
@@ -99,7 +101,7 @@ function recOpen(d: Dashboard, id: string): Promise<boolean | 'fail'> {
   // Registered before asking: a placement removed while the browser asks still gets its microphone closed (review #25).
   l.dropped = false;
   guard(d, id, l);
-  const opening = recDevice().open(() => { recLost(d, id); }).then((h) => {
+  const opening = recDevice().open(() => { recLost(d, id); }, (on) => { recMuted(d, id, on); }).then((h) => {
     l.opening = null;
     if (l.dropped) {
       l.dropped = false;
@@ -138,6 +140,25 @@ function recLost(d: Dashboard, id: string): void {
   recStop(d, id);
 }
 
+export const MUTED_TOAST = 'マイクがミュートされています。いまは無音で録音しています';
+
+/**
+ * The microphone was muted by the system or the device during a recording (the track stays but gives silence; review
+ * 2026-12-05 #25): a notice that stays while it is muted, with 「録音を止める」, so a silent take is not made unnoticed.
+ * Recording goes on (the sound comes back when it is unmuted); the notice goes when it is unmuted or the recording stops.
+ */
+function recMuted(d: Dashboard, id: string, on: boolean): void {
+  const l = liveOf(d, id);
+  if (on && l.rec && l.muteToast === null) {
+    l.muteToast = d.toast(MUTED_TOAST, 'warn', { label: '録音を止める', fn: () => { recStop(d, id); } }, { stay: true });
+  } else if (!on) clearMuted(d, l);
+}
+function clearMuted(d: Dashboard, l: Live): void {
+  if (l.muteToast === null) return;
+  d.dropToast(l.muteToast);
+  l.muteToast = null;
+}
+
 /** The request of this placement (stories pass the same, so 「マイクを使う」 works there too). */
 const micAsk = (d: Dashboard, id: string): AskOpts => ({ copy: MIC_ASK, request: () => recOpen(d, id) });
 
@@ -147,6 +168,7 @@ export function recStop(d: Dashboard, id: string): void {
   const h = l.rec;
   if (!h || l.stopping) return;
   l.stopping = true;
+  clearMuted(d, l);
   const start = recOf(d, id).start;
   runtimeOf(d).sched.cancel(id + '|recmax');
   runtimeOf(d).setActivity(id, null);

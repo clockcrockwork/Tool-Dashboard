@@ -8,10 +8,13 @@
  * - 古い結果を捨てる: 行が待機に戻るたびに世代（`gen`）を進め、変換の途中で行が外された・やり直された（世代が変わった）ら結果を捨てる。
  * - 形式・品質・長辺は設定（`cfg`）。行の「JPEGでもう一度」「長辺2048pxでもう一度」は設定を変えてその行だけやり直す（プロトタイプ `icRetry`）。
  * - 「見本で試す」はプロトタイプ専用（開発用のビルドだけ。`sample.ts`）。
+ * - 行の小さな絵（元の画像）もブラウザが展開するので、縦横を確かめて上限の中と分かってから付ける。確かめられない・大きすぎる画像は、
+ *   絵も付けず、変換もしない（レビュー 2026-12-05 #28）。
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf } from '../../app/runtime/runtime';
 import { imgConverter } from './convert';
+import { imageDims, tooLarge } from './dims';
 import { ERR_TEXT, IMG_ADD_MAX, IMG_LIST_MAX, imgOpt, isImageFile, outName, type ImgItem, type ImgOpt } from './imgconv';
 import type { SampleSpec } from './sample';
 
@@ -80,6 +83,20 @@ async function convertOne(d: Dashboard, id: string, it: ImgItem): Promise<void> 
   const f = m.files.get(it.id);
   if (!f) { up({ st: 'err', p: 0, ek: 'gone', er: ERR_TEXT.gone(o.fmt), key: o.key }); return; }
   if (!up({ st: 'read', p: 0.15, key: o.key, er: '', ek: '' })) return;
+  const dim = await imageDims(f);
+  if (!dim || tooLarge(dim)) {
+    const ek = dim ? 'huge' : 'unk';
+    up({ st: 'err', p: 0, ek, er: ERR_TEXT[ek](o.fmt) });
+    return;
+  }
+  if (!m.thumbs.has(it.id)) {
+    let th = '';
+    try { th = URL.createObjectURL(f); } catch { /* no URL here */ }
+    if (th) {
+      if (up({ bg: 'center / cover no-repeat url(' + th + ')' })) m.thumbs.set(it.id, th);
+      else { free(th); return; }
+    }
+  }
   const r = await imgConverter().convert(f, o, s => { up({ st: 'conv', p: 0.5, ow: s.ow, oh: s.oh }); });
   if (!r.ok) { up({ st: 'err', p: 0, ek: r.ek, er: ERR_TEXT[r.ek](o.fmt) }); return; }
   const url = URL.createObjectURL(r.blob);
@@ -121,10 +138,9 @@ export function addFiles(d: Dashboard, id: string, files: readonly File[]): Prom
   const add = imgs.slice(0, Math.min(IMG_ADD_MAX, room)).map((f): ImgItem => {
     const iid = 'i' + d.now().toString(36) + String(m.seq++);
     m.files.set(iid, f);
-    let th = '';
-    try { th = URL.createObjectURL(f); m.thumbs.set(iid, th); } catch { /* no URL here */ }
     m.gen.set(iid, 1);
-    return { id: iid, n: f.name || '画像', sz: f.size, st: 'wait', p: 0, out: 0, er: '', ek: '', key: '', bg: th ? 'center / cover no-repeat url(' + th + ')' : 'var(--fill)' };
+    // No picture yet: it is added once the size is checked (convertOne).
+    return { id: iid, n: f.name || '画像', sz: f.size, st: 'wait', p: 0, out: 0, er: '', ek: '', key: '', bg: 'var(--fill)' };
   });
   setItems(d, id, [...itemsOf(d, id), ...add]);
   return pump(d, id);
