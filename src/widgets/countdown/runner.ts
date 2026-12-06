@@ -12,7 +12,8 @@
  * - 設定（日付・名前・「当日に通知」）が変わったら、すぐ予定を立て直す。「当日に通知」がオフなら期限を消す（timer を放す）。
  * - 許可のお願い: 設定パネルでこの配置の日付を変えた・「当日に通知」をオンにした（明示の操作）とき、通知の許否がまだなら
  *   共通の許可のお願いを出す（`askNotify`。部品の中には操作が無いため）。読み込み・元に戻すなど、パネルの外の変更では出さない。
- * - 知らせるのは担当のタブだけ（P3 の Web Locks、今は常に担当）。知らせは共通の通知（伏せ方・出し分け・重複の防止はそちら）。
+ * - 知らせるのは担当のタブだけ（P3a の Web Locks、`ctx.fire`）。担当でないタブが判定した日は、その日のうちに担当になれば知らせる。
+ *   どのタブが知らせても、同じ日付は一度だけ（`fired.ts`）。知らせは共通の通知（伏せ方・出し分けはそちら）。
  */
 import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
@@ -43,7 +44,7 @@ export const countdownRunner: Runner = {
       if (!day || dt !== date() || !on() || now < day.start) { plan(); return; }
       if (now >= day.end) return;
       d.setData<CountdownData>(id, { told: dt });
-      if (ctx.owns('countdown')) ctx.notify(countdownMsg(id, label(), dt));
+      ctx.fire('countdown', countdownMsg(id, label(), dt), day.end);
     }
     watch(() => [date(), label(), on()] as const, (cur, prev) => {
       const explicit = prev !== undefined && settingsOpen(d) && d.ui.sel === id;

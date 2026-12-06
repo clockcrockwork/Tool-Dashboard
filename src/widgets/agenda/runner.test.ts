@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, watch } from 'vue';
-import { memoryStore } from '../../app/store/persist';
+import { memoryStore, type SectionStore } from '../../app/store/persist';
 import { VEILED_TOAST, resetNotifyApi } from '../../app/runtime/notify';
 import { permAskOf, permCover } from '../../app/runtime/permission';
 import { runtimeOf } from '../../app/runtime/runtime';
@@ -19,7 +19,7 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 let r: RunDash | null = null;
-function boot(now: number, lead?: string, store = memoryStore()): RunDash {
+function boot(now: number, lead?: string, store: SectionStore = memoryStore()): RunDash {
   vi.setSystemTime(now);
   r = runDash(store);
   // The default alarm (07:00 on) would add its own toasts.

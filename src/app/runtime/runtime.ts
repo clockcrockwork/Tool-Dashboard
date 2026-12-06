@@ -14,13 +14,14 @@
  *   ストップウォッチは `run: true`）配置。新しい版の「再読み込み」の確認で「何が止まるか」に使う。
  * - **期限**: `Scheduler`（次の期限に合わせた timer 1本）。タブが裏から戻ったら（`visibilitychange`）期限の来たものを
  *   すぐ判定し直す。古い期限・古い callback を捨てるのは、期限を入れ直す（同じ key）か実行 ID を見比べて行う。
- * - **担当のタブ**: `OwnerLock`（P3 で Web Locks）。知らせ（音・通知）の前に `owns()` を見る。今は常に担当。
+ * - **担当のタブ**: `OwnerLock`（P3a から Web Locks、`owner.ts`）。知らせ（音・通知）の前に `owns()` を見る。担当が変わったら期限を判定し直す。
  */
 import { effectScope, reactive, shallowReactive, watch, type EffectScope } from 'vue';
 import type { Dashboard } from '../store/store';
 import { defOf, kindOf } from '../registry/instances';
 import { Scheduler } from './scheduler';
 import { THIS_TAB, type OwnerLock } from './owner';
+import { memoryFiredLog, type FiredLog } from './fired';
 import { notify, type NotifyMsg, type NotifySent } from './notify';
 
 /** Whether the page (tab) is being looked at; replaceable in tests. */
@@ -44,8 +45,14 @@ export type RunCtx = Readonly<{
   /** Calls `fn(now)` once at or after `at` (replaces this placement's deadline named `sub`). */
   at: (at: number, fn: (now: number) => void, sub?: string) => void;
   cancel: (sub?: string) => void;
-  /** This tab is in charge of `task` (P3 Web Locks; always true now). Check it before ringing or notifying. */
+  /** This tab is in charge of `task` (P3a Web Locks). Prefer `fire`, which also waits for the charge. */
   owns: (task: string) => boolean;
+  /**
+   * A firing of a shared notice (アラーム・予定・カウントダウン, task `task`): notified once across the tabs, by the tab in
+   * charge. In a tab not in charge it is kept waiting until `until` and notified if this tab takes the charge before then
+   * and no tab has notified it yet (`fired.ts`). The runner counts the firing as judged either way.
+   */
+  fire: (task: string, msg: NotifyMsg, until: number) => void;
   /** The shared notification (`notify.ts`) for this placement. */
   notify: (msg: NotifyMsg) => NotifySent;
   /** Shows (or with null, clears) this placement in the 実行中 bar (see `Activity`). Cleared when the handler stops. */
@@ -76,7 +83,8 @@ export type Runner = Readonly<{ start: (ctx: RunCtx) => void }>;
  */
 export type RequestPhase = 'run' | 'done' | 'fail' | 'cancel' | 'limit';
 
-export type RuntimeOptions = Readonly<{ owner?: OwnerLock; page?: PageVisibility }>;
+export type RuntimeOptions = Readonly<{ owner?: OwnerLock; page?: PageVisibility; fired?: FiredLog }>;
+type Waiting = Readonly<{ id: string; task: string; msg: NotifyMsg; until: number }>;
 
 type Slot = Readonly<{ rid: number; v: unknown }>;
 
@@ -100,6 +108,9 @@ export class Runtime {
   private readonly slots = shallowReactive<Record<string, Slot>>({});
   private seq = 0;
   private owner: OwnerLock = THIS_TAB;
+  private fired: FiredLog = memoryFiredLog();
+  /** Firings judged while this tab was not in charge (by notify key). */
+  private readonly waiting = new Map<string, Waiting>();
   private stopFn: (() => void) | null = null;
   private readonly scopes = new Map<string, EffectScope>();
   private readonly disposers = new Map<string, Set<() => void>>();
@@ -218,6 +229,7 @@ export class Runtime {
   start(runners: Readonly<Record<string, Runner>>, opts: RuntimeOptions = {}): () => void {
     if (this.stopFn) return this.stopFn;
     this.owner = opts.owner ?? THIS_TAB;
+    this.fired = opts.fired ?? memoryFiredLog();
     const page = opts.page ?? DOCUMENT_PAGE;
     this.page.shown = !page.hidden();
     const begin = (id: string): void => {
@@ -251,17 +263,36 @@ export class Runtime {
       this.page.shown = !page.hidden();
       if (this.page.shown) this.sched.run();
     });
-    const offOwner = this.owner.onChange(() => { this.sched.run(); });
+    // The charge moved here: firings judged while waiting are told first, then deadlines are judged again.
+    const offOwner = this.owner.onChange(() => { this.flushWaiting(); this.sched.run(); });
     this.stopFn = () => {
       root.stop();
       for (const id of [...this.scopes.keys()]) end(id);
       for (const id of [...this.disposers.keys()]) this.dispose(id);
       offPage();
       offOwner();
+      this.waiting.clear();
       this.sched.stop();
       this.stopFn = null;
     };
     return this.stopFn;
+  }
+
+  /** See `RunCtx.fire`. */
+  private fire(w: Waiting): void {
+    const key = w.msg.key;
+    if (this.d.now() >= w.until || this.fired.has(key) || !this.d.g.order.includes(w.id)) { this.waiting.delete(key); return; }
+    if (!this.owner.owns(w.task)) { this.waiting.set(key, w); return; }
+    this.waiting.delete(key);
+    this.fired.add(key, this.d.now());
+    notify(this.d, w.id, w.msg);
+  }
+  private flushWaiting(): void {
+    for (const w of [...this.waiting.values()]) this.fire(w);
+  }
+  /** Firings judged in this tab and waiting for the charge (tests). */
+  waitingKeys(): string[] {
+    return [...this.waiting.keys()];
   }
 
   private ctx(id: string): RunCtx {
@@ -271,6 +302,7 @@ export class Runtime {
       at: (at, fn, sub) => { this.sched.at(key(sub), at, fn); },
       cancel: (sub) => { this.sched.cancel(key(sub)); },
       owns: task => this.owner.owns(task),
+      fire: (task, msg, until) => { this.fire({ id, task, msg, until }); },
       notify: msg => notify(this.d, id, msg),
       active: (a) => { this.setActivity(id, a); },
     };
