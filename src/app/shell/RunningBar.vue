@@ -8,7 +8,7 @@
  * When the items do not fit on one line in the width there is (利用者の決定 2026-12-05 U9), the bar becomes one button
  * 「実行中 N件」 that opens the list above it. The switch is by the width, not by a count, and is the same on a PC and a phone;
  * the bar keeps its one-line height either way, so the board area does not change with the number of running things.
- * The one-line width is measured on a hidden copy (`.meas`), so it does not depend on which form is shown.
+ * The one-line width is measured on a hidden copy (`.runmeas`), so it does not depend on which form is shown.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useDash } from '../context';
@@ -99,7 +99,7 @@ function openFromList(id: string): void {
     </div>
   </div>
   <!-- The one-line form, never shown: its width decides whether the bar folds. -->
-  <div v-if="items.length" ref="meas" class="runbar meas" aria-hidden="true" inert>
+  <div v-if="items.length" ref="meas" class="runmeas" aria-hidden="true" inert>
     <span v-for="a in items" :key="a.id" class="run">
       <i class="rdot" />
       <button class="rn" tabindex="-1">{{ a.label }}</button>
