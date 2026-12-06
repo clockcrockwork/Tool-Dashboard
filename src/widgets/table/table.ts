@@ -72,6 +72,18 @@ export function safeCell(v: string): string {
   return "'" + v;
 }
 
+/** How many cells get the `'` in this format (CSV and TSV only; TSV first turns tabs and line breaks into spaces). */
+export function escapedCells(rows: readonly (readonly string[])[], fmt: TableFmt): number {
+  if (fmt !== 'CSV' && fmt !== 'TSV') return 0;
+  const cell = (v: string): string => (fmt === 'TSV' ? v.replace(/[\t\r\n]+/g, ' ') : v);
+  return rows.reduce((n, r) => n + r.filter(v => safeCell(cell(v)) !== cell(v)).length, 0);
+}
+/**
+ * Said with the copy / the file when cells got the `'` (review 2026-12-05 #28): a spreadsheet app shows it as it is (it is
+ * not hidden as when typed), so a phone number 「+81 90-…」 or a list item 「- 牛乳」 reads 「'+81 90-…」 there.
+ */
+export const escapedNote = (n: number): string => '式に見える' + String(n) + '個のセルの先頭に「\'」を付けました';
+
 /** The table as text (prototype `tbText`). CSV quotes cells with `"`, `,` or line breaks and joins rows with CRLF. */
 export function tableText(rows: readonly (readonly string[])[], fmt: TableFmt): string {
   if (fmt === 'TSV') return rows.map(r => r.map(v => safeCell(v.replace(/[\t\r\n]+/g, ' '))).join('\t')).join('\n');
