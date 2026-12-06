@@ -8,6 +8,7 @@ import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { stateClass, stateText, weatherTiers, weatherView } from './weather';
 import { retryWeather, useWeatherTiers, weatherRuntime } from './status';
+import { BY_HOUR, BY_MINUTE, useShownBy } from '../shared/time';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -20,9 +21,12 @@ const tiers = computed(() => {
 });
 // 段のデータは表示中のときだけ取りに行き・更新する（status.ts）. unmount で止まる.
 const place = useWeatherTiers(d, w.id, () => tiers.value);
-const v = computed(() => weatherView(new Date(d.ui.t), w.cfg('unit') === '°F', tiers.value, place.ready));
+/** 予報は時の単位、失敗の「最終更新」は分の単位でしか変わらない（毎秒描き直さない、#30）. */
+const hour = useShownBy(d, w.id, BY_HOUR);
+const minute = useShownBy(d, w.id, BY_MINUTE);
+const v = computed(() => weatherView(new Date(hour.value), w.cfg('unit') === '°F', tiers.value, place.ready));
 const stc = computed(() => stateClass(rt.st));
-const st = computed(() => stateText(rt.st, d.ui.t));
+const st = computed(() => stateText(rt.st, rt.st === 'err' ? minute.value : 0));
 </script>
 
 <template>

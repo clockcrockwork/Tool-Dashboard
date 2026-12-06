@@ -12,6 +12,7 @@ import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { stateClass, stateText } from '../weather/weather';
 import { rssView } from './rss';
 import { RSS_KEY, retryRss, rssFeedOf, rssSource, setRssFeed } from './status';
+import { BY_MINUTE, useShownBy } from '../shared/time';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -20,7 +21,9 @@ const rt = rssSource.runtime(d);
 const place = rssSource.use(d, w.id, () => RSS_KEY);
 const v = computed(() => rssView(place.val, rssFeedOf(d, w.id)));
 const stc = computed(() => stateClass(rt.st));
-const st = computed(() => stateText(rt.st, d.ui.t));
+/** 失敗の「最終更新」は分の単位（毎秒描き直さない、#30）. */
+const minute = useShownBy(d, w.id, BY_MINUTE);
+const st = computed(() => stateText(rt.st, rt.st === 'err' ? minute.value : 0));
 </script>
 
 <template>

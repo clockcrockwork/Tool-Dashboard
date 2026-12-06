@@ -23,7 +23,8 @@ const w = useWidget(props.id);
 const now = useShownNow(d, w.id);
 const run = computed(() => pomoRunOf(d, w.id));
 const total = computed(() => pomoTotal(d, w.id));
-const v = computed(() => pomoView(run.value, total.value, now.value));
+/** 止まっている間は残りが変わらないので時刻を読まない（毎秒描き直さない、#30）. */
+const v = computed(() => pomoView(run.value, total.value, run.value.on ? now.value : 0));
 
 const toggle = (): void => { pomoToggle(d, w.id); };
 const reset = (): void => { pomoReset(d, w.id); };
