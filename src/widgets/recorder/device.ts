@@ -34,8 +34,10 @@ export type RecDevice = Readonly<{
    * `RecOpenError` (anything else counts as `unavailable`); the microphone is never left open after a rejection.
    * `lost` is called once when the recording ends by itself (the microphone was unplugged, a Bluetooth headset went away, the
    * system turned it off); `stop` then gives what was recorded until then.
+   * `muted` is called with true when the microphone is muted by the system or the device (the track stays, but gives
+   * silence) and with false when that ends (review 2026-12-05 #25).
    */
-  open: (lost?: () => void) => Promise<RecHandle>;
+  open: (lost?: () => void, muted?: (on: boolean) => void) => Promise<RecHandle>;
   /** Plays `url`; `ended` is called when it finishes by itself. Rejects when it cannot play. */
   play: (url: string, ended: () => void) => Promise<Playback>;
   url: (b: Blob) => string;
@@ -55,7 +57,7 @@ function audioContext(): AudioCtx | null {
 }
 
 export const BROWSER_REC: RecDevice = {
-  open: async (lost) => {
+  open: async (lost, muted) => {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') throw new RecOpenError('unavailable');
     let stream: MediaStream;
     try {
@@ -100,13 +102,18 @@ export const BROWSER_REC: RecDevice = {
     };
     const halt = (): void => { try { if (mr.state !== 'inactive') mr.stop(); } catch { release(); done(null); } };
     mr.onerror = halt;
-    for (const t of stream.getAudioTracks()) t.addEventListener('ended', halt);
+    for (const t of stream.getAudioTracks()) {
+      t.addEventListener('ended', halt);
+      t.addEventListener('mute', () => { muted?.(true); });
+      t.addEventListener('unmute', () => { muted?.(false); });
+    }
     try {
       mr.start();
     } catch {
       release();
       throw new RecOpenError('unavailable');
     }
+    if (stream.getAudioTracks().some(t => t.muted)) queueMicrotask(() => { muted?.(true); });
     return {
       stop: () => {
         asked = true;

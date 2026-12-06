@@ -5,7 +5,7 @@ import { memoryStore } from '../../app/store/persist';
 import { WIDGET_DATA } from '../index';
 import { REC_IDLE, TAKES_MAX, addTake, levelOf, levelScale, recView, restoreTake, takeRows, type Take } from './recorder';
 import { RecOpenError, resetRecDevice, setRecDevice, type RecDevice } from './device';
-import { REC_MAX_MS, deleteTake, micOf, playTake, recAskOf, recLevel, recOf, recToggle } from './status';
+import { MUTED_TOAST, REC_MAX_MS, deleteTake, micOf, playTake, recAskOf, recLevel, recOf, recToggle } from './status';
 import { permCover, resetPermBrowser } from '../../app/runtime/permission';
 import { fakePerms, runDash, type FakePerms } from '../../app/runtime/test-fixtures';
 import { runtimeOf } from '../../app/runtime/runtime';
@@ -14,16 +14,17 @@ import { MIC_ASK } from './recorder';
 const T0 = new Date(2026, 10, 19, 10, 24, 36).getTime();
 const make = (store = memoryStore()): Dashboard => new Dashboard({ store, dataDefs: WIDGET_DATA });
 
-type Fake = RecDevice & { allow: boolean; fail: boolean; hold: boolean; release: () => void; lost: (() => void) | null; opened: number; stopped: number; urls: string[]; revoked: string[]; playing: string[]; ended: (() => void) | null };
+type Fake = RecDevice & { allow: boolean; fail: boolean; hold: boolean; release: () => void; lost: (() => void) | null; mute: ((on: boolean) => void) | null; opened: number; stopped: number; urls: string[]; revoked: string[]; playing: string[]; ended: (() => void) | null };
 /** The browser side of the recorder; `mic` sets what the Permissions API says first (`granted`: allowed already). */
 function fakeDevice(mic: 'granted' | 'prompt' = 'prompt'): Fake & { perms: FakePerms } {
   let n = 0;
   const perms = fakePerms({ mic });
   const f: Fake & { perms: FakePerms } = {
-    allow: true, fail: false, hold: false, release: () => {}, lost: null, opened: 0, stopped: 0, urls: [], revoked: [], playing: [], ended: null, perms,
-    open: (lost) => {
+    allow: true, fail: false, hold: false, release: () => {}, lost: null, mute: null, opened: 0, stopped: 0, urls: [], revoked: [], playing: [], ended: null, perms,
+    open: (lost, mute) => {
       f.opened++;
       f.lost = lost ?? null;
+      f.mute = mute ?? null;
       if (!f.allow) return Promise.reject(new RecOpenError('denied'));
       if (f.fail) return Promise.reject(new RecOpenError('unavailable'));
       const h = { stop: () => { f.stopped++; return Promise.resolve(new Blob(['x'])); }, level: () => 0.42 };
@@ -249,6 +250,31 @@ describe('マイクの異常系 (review 2026-12-04 #25)', () => {
     expect(runtimeOf(d).activities()).toEqual([]);
     recToggle(d, 'recorder'); await flush();
     expect(recOf(d, 'recorder').on).toBe(true);
+    r.stop();
+  });
+  it('muted by the system while recording: a notice stays while muted, with 録音を止める; it goes when unmuted (review 2026-12-05 #25)', async () => {
+    const f = fakeDevice('granted');
+    const r = runDash();
+    const { d } = r;
+    recToggle(d, 'recorder'); await flush();
+    f.mute?.(true);
+    f.mute?.(true);
+    expect(d.ui.toasts.filter(x => x.text === MUTED_TOAST)).toHaveLength(1);
+    vi.advanceTimersByTime(60_000);
+    expect(d.ui.toasts.find(x => x.text === MUTED_TOAST)).toMatchObject({ kind: 'warn', stay: true, act: { label: '録音を止める' } });
+    // Recording goes on; unmuting takes the notice away.
+    expect(recOf(d, 'recorder').on).toBe(true);
+    f.mute?.(false);
+    expect(d.ui.toasts.map(x => x.text)).not.toContain(MUTED_TOAST);
+    // Muted again, then 録音を止める from the notice: the take until then is kept and the notice goes.
+    f.mute?.(true);
+    d.ui.toasts.find(x => x.text === MUTED_TOAST)?.act?.fn();
+    await flush();
+    expect(recOf(d, 'recorder')).toMatchObject({ on: false, takes: [{}] });
+    expect(d.ui.toasts.map(x => x.text)).not.toContain(MUTED_TOAST);
+    // A mute after the recording says nothing.
+    f.mute?.(true);
+    expect(d.ui.toasts.map(x => x.text)).not.toContain(MUTED_TOAST);
     r.stop();
   });
   it('no microphone or a format it cannot record: says so, no 「許可」 card, the permission is not marked refused', async () => {
