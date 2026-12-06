@@ -8,8 +8,9 @@ import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { defOf, kindOf, nameOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
-import { IMPORT_LIMIT_REASON, IMPORT_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
+import { IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
+import { checkCustomUrl } from './search-url';
 
 // ---------------------------------------------------------------- search (仕様書 2章「ウィジェットを探す」)
 
@@ -208,6 +209,7 @@ export function pendingToast(d: Dashboard, id: string): void {
 
 export function addBoardAndGo(d: Dashboard): void {
   const id = d.addBoard();
+  if (id === null) return;
   const gi = d.g.groups.findIndex(g => g.id === id);
   const f = d.layout.value.first[gi];
   if (f !== undefined) d.go(f);
@@ -275,6 +277,13 @@ export async function exportCopy(d: Dashboard): Promise<boolean> {
   return true;
 }
 
+/**
+ * What an export holds and what it does not (review 2026-12-05 #22): the sections in localStorage only. The large records
+ * kept in IndexedDB are not in it until P3d (docs/lgd/deferred.md). Shown under the data buttons and in the confirmation
+ * before reading. **Rewrite it when P3d adds them.**
+ */
+export const EXPORT_SCOPE_NOTE = '書き出しと読み込みの対象は、設定と記録（メモ・TODO・予定など）です。表・会話・スケッチなど、端末の中の大きな記録は含まれません。';
+
 /** `2026/12/04 10:24` (local). */
 function stamp(t: number): string {
   const x = new Date(t);
@@ -300,7 +309,7 @@ export function importText(d: Dashboard, txt: string, emptyText = '読み込め�
   const what = '画面' + String(pv.boards) + '・ウィジェット' + String(pv.placements) + (pv.at ? '、' + stamp(pv.at) + 'に書き出したデータ' : 'のデータ');
   d.confirm({
     title: '読み込んで置き換えますか',
-    msg: '今の設定と記録（メモ・TODO・予定など）を、読み込むデータ（' + what + '）で置き換えます。',
+    msg: '今の設定と記録（メモ・TODO・予定など）を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE,
     two: true, bad: true, okLabel: '置き換える',
     onOk: () => { applyImport(d, txt); },
   });
@@ -320,6 +329,20 @@ function applyImport(d: Dashboard, txt: string): void {
     d.restoreSnapshot(before);
     d.toast('元に戻しました', 'info');
   };
+  // 「読み込みました」 only when the store took everything (review 2026-12-05 #22). Otherwise the screen shows the file
+  // but a reload would bring back the old sections: say so, and let the user go back or keep it (written again on the
+  // next change, and the file can be saved meanwhile).
+  const left = d.saveAllNow();
+  if (left.length) {
+    d.confirm({
+      title: '一部をまだ保存できていません',
+      msg: '容量がいっぱいで、読み込んだデータのうち' + String(left.length) + '件を保存できていません。このまま再読み込みすると、その分は読み込む前の内容に戻ります。',
+      two: true, bad: true, okLabel: '読み込む前に戻す', onOk: undo,
+      cancelLabel: 'このまま使う',
+      onCancel: () => { d.toast('まだ保存できていないデータがあります。次に変更したときにもう一度保存します', 'warn', { label: 'ファイルに保存', fn: () => { void d.exportFile(); } }); },
+    });
+    return;
+  }
   d.toast('読み込みました', 'info', { label: '元に戻す', fn: () => {
     if (done) return;
     if (d.stateSignature() === after) { undo(); return; }
@@ -345,7 +368,7 @@ export async function importFromClipboard(d: Dashboard): Promise<boolean> {
 export async function importFromFile(d: Dashboard, file: Pick<File, 'size' | 'text'>): Promise<boolean> {
   const bad = (): false => { d.toast('このファイルは読み込めません', 'warn'); return false; };
   // UTF-8 bytes ≥ characters, so a file over twice the limit cannot fit.
-  if (file.size > IMPORT_LIMITS.chars * 2) { d.toast(IMPORT_LIMIT_REASON, 'warn'); return false; }
+  if (file.size > DATA_LIMITS.chars * 2) { d.toast(IMPORT_LIMIT_REASON, 'warn'); return false; }
   let txt: string;
   try { txt = await file.text(); } catch { return bad(); }
   return importText(d, txt, 'このファイルは読み込めるデータではありません');
@@ -590,10 +613,14 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
   const v = raw === undefined ? '' : String(raw).trim();
   const kind = kindOf(id);
   if (kind === 'search' && k === 'url') {
-    if (!v) return { hint: '空のときは「検索先」で選んだサービスを使います' };
-    if ((!v.startsWith('https://') && !v.startsWith('http://')) || v.includes(' ')) return { err: '「https://」で始まるURLを入れてください' };
-    if (!v.includes('%s')) return { err: '%s が入っていません。検索語を入れる場所に %s を書いてください' };
-    return { hint: '%s のところに検索語が入ります' };
+    // The same rule as the search itself (review 2026-12-05 #22).
+    switch (checkCustomUrl(v)) {
+      case 'empty': return { hint: '空のときは「検索先」で選んだサービスを使います' };
+      case 'scheme': return { err: '「https://」で始まるURLを入れてください' };
+      case 'nomark': return { err: '%s が入っていません。検索語を入れる場所に %s を書いてください' };
+      case 'host': return { err: '%s はサイト名の部分には書けません。/ や ? のあとに書いてください' };
+      case 'ok': return { hint: '%s のところに検索語が入ります' };
+    }
   }
   if (kind === 'tax' && k === 'rates') {
     const p = v.split(/[,、 ]+/).filter(Boolean);
