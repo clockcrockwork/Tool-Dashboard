@@ -141,8 +141,8 @@ describe('run (実行の寿命と開始の条件、p2a-followup.md 1章)', () =>
     expect(def('countdown').refresh).toEqual({ every: 60, visible: true });
     for (const id of ['todo', 'memo', 'links']) { expect(def(id).run).toBe('none'); expect(def(id).refresh).toBeUndefined(); }
   });
-  it('handlers of the runtime exist only for kinds that wait for a deadline, and match their class', () => {
-    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['agenda', 'alarm', 'countdown', 'pomo']);
+  it('handlers of the runtime exist only for kinds that wait for a deadline or an event (受け渡しの未読・帯), and match their class', () => {
+    expect(Object.keys(WIDGET_RUNNERS).sort()).toEqual(['agenda', 'alarm', 'countdown', 'pomo', 'share']);
     for (const k of Object.keys(WIDGET_RUNNERS)) expect(['continuous', 'watch'], k).toContain(def(k).run);
     // The stopwatch is computed from its start time: no handler.
     expect(WIDGET_RUNNERS.stopwatch).toBeUndefined();
@@ -164,7 +164,7 @@ describe('許可のお願い（共通の枠）と states', () => {
     const by = (p: string): string[] => defs.filter(r => r.perm.some(x => x === p)).map(r => r.id).sort();
     expect(by('mic')).toEqual(['recorder']);
     expect(by('geo')).toEqual(['rain', 'sun', 'weather']);
-    expect(by('clipboard')).toEqual(['clip', 'share']);
+    expect(by('clipboard')).toEqual(['clip', 'script', 'share']);
     for (const p of ['mic', 'geo', 'clipboard']) for (const id of by(p)) expect(def(id).states, id).toContain('perm');
   });
 });

@@ -8,7 +8,8 @@
  *   言い、ファイルに保存できる導線を出す（次の変更のときにもう一度書く）。レビュー 2026-12-04 #27.
  * - パスワード生成で作った文字（`../shared/secrets.ts` の指紋で分かる）は、保存する前に確かめる（「パスワードは覚えません」）.
  * - 行を押したらその文字を書く。書けたことを確かめてから「コピーしました」と言う（開発フロー 5章「結果を正しく言う」）。
- * - 「別の端末へ送る」は受け渡し（P2d の後半）が入るまで「受け渡しは準備中です」と知らせ、送ったことにしない（review #9）。
+ * - 「別の端末へ送る」は受け渡し（`share/status.ts` の `sendFromWidget`）へ。送受信は P4 なので、受け渡しの一覧に「未送信」で残し、
+ *   送ったことにしない（review #9）。
  */
 import type { Dashboard } from '../../app/store/store';
 import { askPerm, setPermAsk, type AskOpts } from '../../app/runtime/permission';
@@ -16,6 +17,7 @@ import { CLIP_ASK, addClip, undoAddClip } from './clip';
 import { clipDevice } from './device';
 import type { ClipData } from './data';
 import { copyText } from '../../app/store/copy';
+import { sendFromWidget } from '../share/status';
 import { isSecret } from '../shared/secrets';
 
 export function clipsOf(d: Dashboard, id: string): ClipData {
@@ -62,9 +64,9 @@ export function clipCopy(d: Dashboard, text: string): Promise<boolean> {
   return copyText(d, text);
 }
 
-/** 「〜を別の端末へ送る」: 受け渡しはまだ無いので送らない（成功扱いにしない）. */
-export function clipSend(d: Dashboard): void {
-  d.toast('受け渡しは準備中です', 'info');
+/** 「〜を別の端末へ送る」 (prototype `shareSendTo`): to 受け渡し's last target. Not sent in P2 (「未送信」, no success). */
+export function clipSend(d: Dashboard, text: string): Promise<boolean> {
+  return sendFromWidget(d, text);
 }
 
 /** Stories and tests: show the request (`ask`) or the refusal (`no`) as is. */

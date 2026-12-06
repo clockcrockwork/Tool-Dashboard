@@ -2,6 +2,7 @@
 /** 下部バー `.nav` (仕様書 4章「下部バーの並び」). Normal: ⌂ ‹ dots › 一覧 編集 設定. Edit mode: 元に戻す ボード ウィジェット 完了. */
 import { computed } from 'vue';
 import { useDash } from '../context';
+import { badgeText, unreadTotal } from '../store/overlays';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 
@@ -22,10 +23,8 @@ const dots = computed(() => Array.from({ length: L.value.total }, (_v, i) => {
     cur: i === page.value ? 'page' : 'false',
   };
 }));
-const unread = computed(() => {
-  const share = d.dataOf<{ items?: { dir: string; seen: boolean; pending?: boolean }[] } | undefined>('share');
-  return (share?.items ?? []).filter(y => y.dir === 'in' && !y.seen && !y.pending).length;
-});
+/** 未読の件数 (受け渡しの記録から、その runner が `d.ui.unread` に書く。利用者の決定 2026-11-30). */
+const unread = computed(() => unreadTotal(d));
 const pgLabel = computed(() => d.screenLabel(page.value, 'の') + '、' + String(page.value + 1) + ' / ' + String(L.value.total) + '。押すと一覧を開きます');
 const k1 = computed(() => d.g.gs.keys1);
 const curGid = computed(() => {
@@ -74,7 +73,7 @@ function addBoard(): void {
           :aria-keyshortcuts="k1 ? '/' : undefined" :data-key="k1 ? '/' : ''"
           :aria-pressed="d.ui.panel === 'index'" @click="togglePanel('index')"
         ><Icon :d="IC.grid" /></button>
-        <span v-if="unread > 0" class="bdg" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
+        <span v-if="unread > 0" class="bdg" aria-hidden="true">{{ badgeText(unread) }}</span>
       </span>
       <button
         class="nb" :class="[d.ui.edit ? 'on' : '', hl('edit')]" aria-label="ウィジェットを編集"

@@ -10,6 +10,7 @@ import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
 import { agendaRunner } from './agenda/runner';
 import { countdownRunner } from './countdown/runner';
+import { shareRunner } from './share/runner';
 import { countdownData } from './countdown/data';
 import { todoData } from './todo/data';
 import { linksData } from './links/data';
@@ -25,6 +26,7 @@ import { taxData } from './tax/data';
 import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
+import { shareData } from './share/data';
 import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
@@ -72,6 +74,12 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   slides: defineAsyncComponent(() => import('./slides/SlidesWidget.vue')),
   music: defineAsyncComponent(() => import('./music/MusicWidget.vue')),
   mixer: defineAsyncComponent(() => import('./mixer/MixerWidget.vue')),
+  // P2d-2 道具（後半）. 表・スクリプト・受け渡しの一覧は非同期の記録の保存先（IndexedDB、`<配置ID>:table` など）。スクリプトの結果・
+  // 画像変換の一覧と画像は保存しない（各 status.ts の runtime）.
+  table: defineAsyncComponent(() => import('./table/TableWidget.vue')),
+  script: defineAsyncComponent(() => import('./script/ScriptWidget.vue')),
+  imgconv: defineAsyncComponent(() => import('./imgconv/ImgconvWidget.vue')),
+  share: defineAsyncComponent(() => import('./share/ShareWidget.vue')),
 };
 
 /**
@@ -110,6 +118,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   // クリップボード履歴は保存した文字（最大20件）、環境音ミキサーは音量（実装ガイド 6章の `clips`・`mix`）.
   clip: clipData as WidgetDataDef<unknown>,
   mixer: mixerData as WidgetDataDef<unknown>,
+  // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先 `<配置ID>:items`）。表・スクリプトの記録は区画に入れず `<配置ID>:table`・`<配置ID>:scripts`.
+  share: shareData as WidgetDataDef<unknown>,
   // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
   rss: rssData as WidgetDataDef<unknown>,
 };
@@ -126,4 +136,6 @@ export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   agenda: agendaRunner,
   // 当日の知らせ（利用者の決定 2026-11-29、docs/lgd/p2a-followup.md 7章）.
   countdown: countdownRunner,
+  // 受け渡しの未読の件数と上部の帯（利用者の決定 2026-11-30）。受信（P4）もここに入る.
+  share: shareRunner,
 };
