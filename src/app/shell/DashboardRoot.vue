@@ -55,7 +55,8 @@ const snaps = computed(() => Array.from({ length: L.value.total }, (_v, i) => '1
  * needs its own branch here. A kind without an implementation shows 「準備中」 (`PendingWidget`, review #9).
  */
 const shown = computed(() => gridPlacements(d));
-const viewOf = (id: string): Component => WIDGETS[kindOf(id)] ?? PendingWidget;
+// The store's list of implemented kinds (`d.isReady`) decides, so the shell and 「＋ 追加」 agree (one source).
+const viewOf = (id: string): Component => (d.isReady(kindOf(id)) ? WIDGETS[kindOf(id)] : undefined) ?? PendingWidget;
 /** Edit-mode marks for pinned / size-locked / hidden-in-public widgets (部品シート 7章「編集中の固定の印」). */
 const marks = computed(() => {
   if (!d.ui.edit) return [];

@@ -583,6 +583,19 @@ export class Dashboard {
     const saved = def?.toSaved ? def.toSaved(d, k => this.cfgOf(id, k)) : d;
     return JSON.stringify(def ? { v: SECTION_VERSION, dv: def.version, cfg: this.cfg[id] ?? {}, data: saved } : { v: SECTION_VERSION, cfg: this.cfg[id] ?? {} });
   }
+  /**
+   * Characters kept in the settings store (localStorage): every key and value of this origin, since they share one limit
+   * (about 5MB). For the meter's 「設定の保存先」 (利用者の決定 2026-12-04 U7). NaN when the store cannot be read.
+   */
+  savedChars(): number {
+    try {
+      let n = 0;
+      for (const k of this.store.keys()) n += k.length + (this.store.get(k)?.length ?? 0);
+      return n;
+    } catch {
+      return NaN;
+    }
+  }
   /** Keys kept read-only this session (newer or broken sections). */
   lockedKeys(): string[] {
     return [...this.locked.keys()];

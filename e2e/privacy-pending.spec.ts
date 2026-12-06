@@ -7,7 +7,7 @@ import type { Dashboard } from '../src/app/store/store';
  * review #9: 未実装の種類は「準備中」で置き換え、追加を成功扱いにしない。
  */
 const T0 = new Date('2026-11-19T10:24:36+09:00');
-/** An unimplemented kind for the 準備中 checks (P2a implemented アラーム; メーター is in the last category, P2f). */
+/** The kind treated as unimplemented for the 準備中 checks. All kinds are implemented since P2f, so the page opens with the dev-only `?lgd-pending=meter` (src/main.ts). */
 const PENDING = 'meter';
 const PN = REGISTRY[PENDING]?.n ?? PENDING;
 
@@ -22,7 +22,8 @@ async function open(page: Page, seed: Seed = {}): Promise<void> {
     for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v);
     sessionStorage.setItem('seeded', '1');
   }, items);
-  await page.goto('/');
+  // All 51 kinds are implemented (P2f): the dev-only switch marks メーター as unimplemented for these checks (src/main.ts).
+  await page.goto('/?lgd-pending=' + PENDING);
   await expect(page.locator('.w[data-w="todo"]')).toBeVisible();
 }
 
