@@ -95,7 +95,7 @@ export async function keepOffConfirm(d: Dashboard, id: string): Promise<DialogSp
   if (!n) return null;
   return {
     title: '保存した会話を消しますか',
-    msg: '「会話を保存」をオフにすると、保存済みの会話（' + String(n) + '件）を消します。この画面の会話は再読み込みまで残ります。',
+    msg: '「会話を保存」をオフにすると、保存済みの会話（' + String(n) + '件）を消します。消した会話は元に戻せません。この画面の会話は再読み込みまで残ります。',
     two: true, okLabel: '消してオフにする', bad: true,
   };
 }

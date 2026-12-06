@@ -80,10 +80,13 @@ export type ImportResult = { ok: true } | { ok: false; reason: string };
 export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null } | { ok: false; reason: string };
 
 /**
- * Upper bounds of a file that can be read (review 2026-12-04 #22). Far above what the screens can show, low enough that a
- * crafted file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all.
+ * The product's upper bounds, one place for all (利用者の決定 2026-12-05 U8): adding a board or a placement stops here,
+ * and a file over them is not read. So whatever can be made can be written out and read back (review 2026-12-05 #22:
+ * 51 boards could be made but their export was refused). Far above what the screens can show, low enough that a crafted
+ * file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all. Data already over them (made by
+ * an older build) is never cut down.
  */
-export const IMPORT_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
+export const DATA_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
 
 /**
  * Result of saving the export file: `saved` = the user picked a place and the file was written
@@ -99,7 +102,7 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
   broken: 'データの一部が壊れているため読み込めません',
   migrate: '古い形式の記録を移せないため読み込めません',
 };
-export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(IMPORT_LIMITS.boards) + '・ウィジェット' + String(IMPORT_LIMITS.placements) + '・約5MBまで）';
+export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・約5MBまで）';
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 /** JSON with object keys sorted: the same content compares equal whatever order its keys were put in. */
@@ -133,11 +136,16 @@ const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lo
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
 
-/** Toasts shown at once: 3 ordinary ones, plus up to `STAY_MAX` that stay until pressed. */
+/**
+ * Toasts shown at once: 3 ordinary ones, plus the newest `STAY_MAX` that stay until pressed. Older ones that stay are kept
+ * (up to `STAY_KEEP`) and wait behind 「ほか N 件の知らせがあります」; one comes up when a shown one is stopped (review
+ * 2026-12-05 #23: two days of alarms while away must not disappear unseen).
+ */
 const TOAST_MAX = 3;
-const STAY_MAX = 3;
+export const STAY_MAX = 3;
+const STAY_KEEP = 100;
 function keepToasts(list: readonly Toast[]): Toast[] {
-  const stay = list.filter(x => x.stay).slice(-STAY_MAX);
+  const stay = list.filter(x => x.stay).slice(-STAY_KEEP);
   const rest = list.filter(x => !x.stay).slice(-TOAST_MAX);
   return list.filter(x => stay.includes(x) || rest.includes(x));
 }
@@ -174,6 +182,8 @@ export class Dashboard {
   /** Writes that failed (quota…); retried on the next write. */
   private pending = new Map<string, string>();
   private saveFailing = false;
+  /** `saveAllNow` is writing: its caller tells the user about a failure. */
+  private quietSave = false;
   /** Keys never written this session (newer or broken sections); value = the parsed saved JSON, if any. */
   private locked = new Map<string, { reason: LockReason; raw: unknown }>();
   private toastHold = false;
@@ -262,6 +272,27 @@ export class Dashboard {
     this.cfg[id] = { ...(this.cfg[id] ?? {}), [key]: ok };
     return true;
   }
+  /**
+   * Like `setCfg`, but the change is not undone by 「元に戻す」: used after an irreversible confirmation (AIチャットの「会話を
+   * 保存」をオフ deletes the saved conversation, which undo cannot bring back; review 2026-12-05 #29). Earlier history entries
+   * get the new value too, so undoing an earlier change does not turn it back either.
+   */
+  setCfgFinal(id: string, key: string, v: FieldValue): boolean {
+    if (!this.setCfg(id, key, v)) return false;
+    const now = this.cfg[id]?.[key];
+    this.hist = this.hist.map((sig) => {
+      try {
+        const o = JSON.parse(sig) as { cfg?: Record<string, Record<string, unknown>> };
+        const cfg = o.cfg ?? {};
+        o.cfg = { ...cfg, [id]: { ...(cfg[id] ?? {}), [key]: now } };
+        return JSON.stringify(o);
+      } catch {
+        return sig;
+      }
+    });
+    this.histSig = this.histSignature();
+    return true;
+  }
   setG<K extends keyof GlobalSettings>(key: K, v: GlobalSettings[K]): void {
     this.g.gs[key] = v;
   }
@@ -324,6 +355,16 @@ export class Dashboard {
    */
   veiled(id: string): boolean {
     return this.g.gs.veil && !this.ui.peek[id] && this.veilOf(id);
+  }
+  /** The toasts on screen, and how many notices that stay wait behind them (「ほか N 件」). */
+  shownToasts(): { list: Toast[]; more: number } {
+    const stays = this.ui.toasts.filter(t => t.stay && !t.out);
+    const wait = new Set(stays.slice(0, Math.max(0, stays.length - STAY_MAX)));
+    return { list: this.ui.toasts.filter(t => !wait.has(t)), more: wait.size };
+  }
+  /** The text a toast shows now: a notice of a placement hidden in public shows its hidden-content text (U10). */
+  toastText(t: Toast): string {
+    return t.of !== undefined && t.veil !== undefined && this.veiled(t.of) ? t.veil : t.text;
   }
   /** The kind has an implementation (see `DashOptions.implemented`); other kinds show 「準備中」 (review #9). */
   isReady(kind: string): boolean {
@@ -415,11 +456,15 @@ export class Dashboard {
   // ---------- toasts (仕様書 5章) ----------
   /**
    * Shows a toast. At most 3 at a time, the oldest going first; a `stay` toast (with its action, e.g. 「止める」) stays until
-   * the action is pressed and is not pushed out (at most `STAY_MAX` of them; review 2026-12-04 #23).
+   * the action is pressed and is not pushed out (the newest `STAY_MAX` of them are shown, see `shownToasts`; review
+   * 2026-12-04 #23, 2026-12-05 #23).
    */
-  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean } = {}): number {
+  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean; of?: string; veil?: string } = {}): number {
     const id = ++this.toastSeq;
-    const t: Toast = { id, text, kind, act, ...(opts.stay ? { stay: true } : {}) };
+    const t: Toast = {
+      id, text, kind, act, ...(opts.stay ? { stay: true } : {}),
+      ...(opts.of !== undefined && opts.veil !== undefined ? { of: opts.of, veil: opts.veil } : {}),
+    };
     this.ui.toasts = keepToasts([...this.ui.toasts, t]);
     if (opts.stay) return id;
     const fade = (): void => {
@@ -452,7 +497,8 @@ export class Dashboard {
   dialogCancel(): void {
     const d = this.ui.dlg;
     this.ui.dlg = null;
-    if (d?.two) this.toast('キャンセルしました', 'info');
+    if (d?.onCancel) d.onCancel();
+    else if (d?.two) this.toast('キャンセルしました', 'info');
   }
 
   // ---------- undo (仕様書 7章「元に戻すの履歴」) ----------
@@ -563,12 +609,15 @@ export class Dashboard {
   }
   /**
    * Creates another placement of `kind` (`links#2`) on board `gid` (default: the first board) and returns its ID.
-   * Refused (null) for unknown kinds and for kinds with `multi: false`, whose only placement is the kind ID itself.
+   * Refused (null) for unknown kinds, for kinds with `multi: false`, whose only placement is the kind ID itself, and at
+   * `DATA_LIMITS.placements`.
    * The UI for this (「ここにも置く」) and shared records (`share`) are P3; records are independent by default.
    */
   addInstance(kind: string, gid?: string): string | null {
     const def = REGISTRY[kind];
     if (!def?.multi) return null;
+    // The same upper bound as reading a file (U8).
+    if (this.g.order.length >= DATA_LIMITS.placements) return null;
     const taken = [...this.g.order];
     try { for (const k of this.store.keys()) if (k.startsWith(WIDGET_KEY_PREFIX)) taken.push(k.slice(WIDGET_KEY_PREFIX.length)); } catch { /* ignore */ }
     const id = nextInstanceId(kind, taken);
@@ -580,7 +629,16 @@ export class Dashboard {
     this.g.place = { ...this.g.place, [id]: board };
     return id;
   }
-  addBoard(): string {
+  /**
+   * Adds a board, up to `DATA_LIMITS.boards` (利用者の決定 2026-12-05 U8: what can be made can always be read back from
+   * an export). At the limit nothing is added, the reason is shown, and null is returned. Boards already over the limit
+   * (an older build) are kept as they are.
+   */
+  addBoard(): string | null {
+    if (this.g.groups.length >= DATA_LIMITS.boards) {
+      this.toast('画面は' + String(DATA_LIMITS.boards) + '枚までです。これ以上追加できません', 'warn');
+      return null;
+    }
     const id = 'g' + String(this.now().toString(36));
     this.g.groups = renumber([...this.g.groups, { id, n: '' }]);
     return id;
@@ -707,6 +765,23 @@ export class Dashboard {
     else this.pending.set(key, value);
     if (this.pending.size) this.flush();
   }
+  /**
+   * Writes every section now (not waiting for the watchers) and returns the keys the store did not take (full). The
+   * caller tells the user (no 「容量がいっぱい」 toast of its own here). Used after reading a file, so that 「読み込みました」
+   * is said only when everything read is saved (review 2026-12-05 #22).
+   */
+  saveAllNow(): string[] {
+    this.quietSave = true;
+    try {
+      this.write(GLOBAL_KEY, this.serializeGlobal());
+      for (const id of this.g.order) this.write(widgetKey(id), this.serializeWidget(id));
+    } finally {
+      this.quietSave = false;
+    }
+    // Still failing: the next failed write does not toast again (the caller has told the user).
+    this.saveFailing = this.pending.size > 0;
+    return [...this.pending.keys()];
+  }
   /** Writes every pending section; a failed one stays pending and is retried on the next write. */
   private flush(): void {
     let failed = false;
@@ -721,7 +796,7 @@ export class Dashboard {
         failed = true;
       }
     }
-    if (failed && !this.saveFailing) {
+    if (failed && !this.saveFailing && !this.quietSave) {
       this.toast('容量がいっぱいで保存できません', 'warn', { label: 'ファイルに保存', fn: () => { void this.exportFile(); } });
     }
     this.saveFailing = failed;
@@ -744,9 +819,11 @@ export class Dashboard {
    * records); nothing is applied unless everything is usable. Within supported versions unknown items are dropped and
    * missing ones fall back to defaults; sections of kinds this build does not know are skipped.
    */
-  private planImport(text: string): ImportPlan {
+  private planImport(raw: string): ImportPlan {
     const fail = (r: keyof typeof IMPORT_REASONS): ImportPlan => ({ ok: false, reason: IMPORT_REASONS[r] });
-    if (text.length > IMPORT_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (raw.length > DATA_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    // A byte order mark (Windows のメモ帳 adds one when saving as UTF-8) is not part of the data (review 2026-12-05 #22).
+    const text = raw.startsWith('\ufeff') ? raw.slice(1) : raw;
     let o: unknown;
     try { o = JSON.parse(text); } catch { return fail('format'); }
     const env = envelopeHeader.safeParse(o);
@@ -755,11 +832,11 @@ export class Dashboard {
       return fail(newer ? 'future' : 'format');
     }
     if (env.data.v > EXPORT_VERSION) return fail('future');
-    if (Object.keys(env.data.widgets).length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (Object.keys(env.data.widgets).length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const t = this.now();
     const g = parseGlobalSection(env.data.global, t);
     if (!g.ok) return fail(g.reason);
-    if (g.value.groups.length > IMPORT_LIMITS.boards || g.value.order.length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (g.value.groups.length > DATA_LIMITS.boards || g.value.order.length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const sections: Record<string, WidgetSection> = {};
     for (const [id, raw] of Object.entries(env.data.widgets)) {
       if (!isInstanceId(id)) continue;

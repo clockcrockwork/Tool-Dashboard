@@ -37,7 +37,7 @@ describe('準備中の種類 (review #9)', () => {
   });
   it('moving an already placed unimplemented kind (e.g. from a saved layout) still works', () => {
     const d = make();
-    const g1 = d.addBoard();
+    const g1 = d.addBoard() ?? '';
     const off = { ...d.g.off };
     delete off.alarm;
     d.g.off = off;

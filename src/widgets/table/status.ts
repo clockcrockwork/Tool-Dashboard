@@ -11,7 +11,7 @@ import { copyText } from '../../app/store/copy';
 import { asyncRecord } from '../shared/record';
 import { tempState } from '../shared/temp-state';
 import {
-  TABLE_LOCKED, addCol, addRow, colName, cycFixC, cycFixR, cycFmt, delCol, delRow, fmtName, initialTable, readTable, setCell,
+  TABLE_LOCKED, addCol, escapedCells, escapedNote, addRow, colName, cycFixC, cycFixR, cycFmt, delCol, delRow, fmtName, initialTable, readTable, setCell,
   tableFile, tableRecord, tableText, type TableRec, type TableSel,
 } from './table';
 
@@ -104,12 +104,14 @@ export const tableCycFmt = (d: Dashboard, id: string): void => { put(d, id, cycF
 /** 「CSVでコピー」: through the one copy entry (success only once the clipboard took it). */
 export function tableCopy(d: Dashboard, id: string): Promise<boolean> {
   const t = tableOf(d, id);
-  return copyText(d, tableText(t.rows, t.fmt), fmtName(t.fmt) + 'でコピーしました');
+  const n = escapedCells(t.rows, t.fmt);
+  return copyText(d, tableText(t.rows, t.fmt), fmtName(t.fmt) + 'でコピーしました' + (n ? '。' + escapedNote(n) : ''));
 }
 
 /** 「CSVのファイルに保存」: a download (the prototype gives no success toast; neither do we). */
 export function tableSave(d: Dashboard, id: string): void {
-  const f = tableFile(tableOf(d, id));
+  const t = tableOf(d, id);
+  const f = tableFile(t);
   try {
     const url = URL.createObjectURL(new Blob([f.body], { type: f.type }));
     const a = document.createElement('a');
@@ -117,6 +119,9 @@ export function tableSave(d: Dashboard, id: string): void {
     a.download = f.name;
     a.click();
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch { /* gone */ } }, 2000);
+    // No success toast (as the prototype), but the 「'」 is said (review 2026-12-05 #28).
+    const n = escapedCells(t.rows, t.fmt);
+    if (n) d.toast(fmtName(t.fmt) + 'のファイルでは、' + escapedNote(n), 'info');
   } catch {
     d.toast('保存できませんでした', 'warn');
   }
