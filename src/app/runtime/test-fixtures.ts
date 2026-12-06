@@ -9,7 +9,8 @@ import { WIDGETS, WIDGET_DATA, WIDGET_RUNNERS } from '../../widgets';
 import { setNotifyApi } from './notify';
 import { setPermBrowser, type BrowserPerm, type PermBrowser } from './permission';
 import type { Permission } from '../registry/registry';
-import { runtimeOf, type PageVisibility } from './runtime';
+import { runtimeOf, type PageVisibility, type RuntimeOptions } from './runtime';
+import type { LockManagerLike } from './owner';
 
 export type FakePerms = PermBrowser & {
   /** What the browser says now, per permission. */
@@ -98,15 +99,56 @@ export type RunDash = { d: Dashboard; store: SectionStore; page: FakePage; stop:
  * A Dashboard as the app starts it (persistence watchers + the runtime with the app's runners), without any view.
  * Uses the global (fake) timers and `Date.now`.
  */
-export function runDash(store: SectionStore = memoryStore()): RunDash {
+export function runDash(store: SectionStore = memoryStore(), opts: RuntimeOptions = {}): RunDash {
   const d = new Dashboard({ store, dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS) });
   d.ui.tour = -1;
   const page = fakePage();
   const scope = effectScope(true);
   const stopSave = scope.run(() => d.start());
-  const stopRun = runtimeOf(d).start(WIDGET_RUNNERS, { page });
+  const stopRun = runtimeOf(d).start(WIDGET_RUNNERS, { page, ...opts });
   return { d, store, page, stop: () => { stopRun(); stopSave?.(); scope.stop(); } };
 }
 
 /** Texts of the toasts now on screen. */
 export const toastTexts = (d: Dashboard): string[] => d.ui.toasts.map(t => t.text);
+
+/** A lock manager shared by "tabs" (exclusive locks, a queue per name, ifAvailable, abort and steal), like navigator.locks. */
+export function fakeLocks(): LockManagerLike {
+  let seq = 0;
+  const holder = new Map<string, { id: number; fail: (e: unknown) => void }>();
+  const queue = new Map<string, (() => void)[]>();
+  const grant = (name: string, cb: (lock: unknown) => Promise<void> | void, done: (v: unknown) => void, fail: (e: unknown) => void): void => {
+    const id = ++seq;
+    holder.set(name, { id, fail });
+    // Granted asynchronously, like the browser.
+    void Promise.resolve().then(() => cb({ name })).then((v) => {
+      if (holder.get(name)?.id !== id) return; // stolen: already released and rejected
+      holder.delete(name);
+      done(v);
+      queue.get(name)?.shift()?.();
+    });
+  };
+  return {
+    request: (name, opts, cb) => new Promise((done, fail) => {
+      const h = holder.get(name);
+      if (opts.steal) {
+        if (h) { holder.delete(name); h.fail(new DOMException('Lock broken by another request with the "steal" option.', 'AbortError')); }
+        grant(name, cb, done, fail);
+        return;
+      }
+      if (!h) { grant(name, cb, done, fail); return; }
+      if (opts.ifAvailable) { void Promise.resolve(cb(null)).then(done); return; }
+      const go = (): void => { grant(name, cb, done, fail); };
+      const q = queue.get(name) ?? [];
+      q.push(go);
+      queue.set(name, q);
+      opts.signal?.addEventListener('abort', () => {
+        const i = q.indexOf(go);
+        if (i >= 0) { q.splice(i, 1); fail(new DOMException('Aborted', 'AbortError')); }
+      });
+    }),
+  };
+}
+
+/** Lets queued promise callbacks run (lock grants are asynchronous). */
+export const flushMicro = async (): Promise<void> => { for (let i = 0; i < 10; i++) await Promise.resolve(); };

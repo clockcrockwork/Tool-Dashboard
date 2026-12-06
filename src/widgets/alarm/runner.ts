@@ -7,12 +7,13 @@
  * - 時刻（設定 a1・a2）やスイッチ（記録）が変わったら、すぐ予定を立て直す。変えた時刻の分にいても、その分は鳴らさない。
  * - 期限で呼ばれたら、そのときの時刻で判定する（`alarmsDue`）: 1分より前に過ぎた期限は鳴らさない（スリープ・裏のタブ）。
  *   同じアラームの同じ分は2度鳴らさない（最後に鳴らした分を覚える。通知の key も分ごと）。
- * - 鳴らすのは担当のタブだけ（P3 の Web Locks、今は常に担当）。知らせは共通の通知（伏せ方・出し分け・重複の防止はそちら）。
+ * - 鳴らすのは担当のタブだけ（P3a の Web Locks、`ctx.fire`）。担当でないタブが判定した分は、1分のうちに担当になれば鳴らす。
+ *   どのタブが鳴らしても、同じ発火（アラームと分）は一度だけ（`fired.ts`）。知らせは共通の通知（伏せ方・出し分けはそちら）。
  * - 鳴った・鳴らしていないは保存しない。
  */
 import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
-import { alarmTimes, alarmsDue, nextAlarmAt, occurrence } from './alarm';
+import { ALARM_LATE_MS, alarmTimes, alarmsDue, nextAlarmAt, occurrence } from './alarm';
 import type { AlarmData } from './data';
 
 export const alarmRunner: Runner = {
@@ -37,7 +38,7 @@ export const alarmRunner: Runner = {
         const at = occurrence(hm, now);
         if (at === null || rung.get(i) === at) continue;
         rung.set(i, at);
-        if (ctx.owns('alarm')) ctx.notify({ key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info', stay: true });
+        ctx.fire('alarm', { key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info', stay: true }, at + ALARM_LATE_MS);
       }
       prev = now;
       plan();

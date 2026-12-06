@@ -56,20 +56,27 @@ export function webLockOwner(
   const held = new Set<string>();
   const asked = new Set<string>();
   const fns = new Set<() => void>();
-  /** The queued (waiting) request of each task, aborted to steal or to stop. */
+  /**
+   * The queued (waiting) request of each task, aborted to steal or to stop. Only while it waits: it leaves the map when
+   * granted, so that losing the lock later can queue a new one (review 2026-12-05 #33: after a second handover no tab
+   * was in charge any more).
+   */
   const waits = new Map<string, AbortController>();
-  const releases: (() => void)[] = [];
+  /** Per held task: ends the callback's Promise (releases the lock, or lets a stolen request finish). */
+  const releases = new Map<string, () => void>();
   let stopped = false;
   const changed = (): void => { for (const f of [...fns]) f(); };
   /** Holds the lock until `stop` (the callback's Promise never resolves before that) or until another tab steals it. */
   const hold = (task: string): Promise<void> => {
     held.add(task);
     changed();
-    return new Promise<void>((r) => { releases.push(r); });
+    return new Promise<void>((r) => { releases.set(task, r); });
   };
   /** The request ended while held: another tab stole it. Not in charge any more; wait in line again. */
   const ended = (task: string): void => {
     if (stopped || !held.delete(task)) return;
+    releases.get(task)?.();
+    releases.delete(task);
     changed();
     wait(task);
   };
@@ -84,7 +91,8 @@ export function webLockOwner(
     if (stopped || waits.has(task)) return;
     const c = new AbortController();
     waits.set(task, c);
-    void take(task, { signal: c.signal }).finally(() => { if (waits.get(task) === c) waits.delete(task); });
+    const done = (): void => { if (waits.get(task) === c) waits.delete(task); };
+    void take(task, { signal: c.signal }, done).finally(done);
   };
   const steal = (task: string): void => {
     if (stopped || held.has(task)) return;
@@ -117,7 +125,8 @@ export function webLockOwner(
       for (const w of waits.values()) w.abort();
       waits.clear();
       held.clear();
-      for (const r of releases.splice(0)) r();
+      for (const r of releases.values()) r();
+      releases.clear();
       changed();
     },
   };

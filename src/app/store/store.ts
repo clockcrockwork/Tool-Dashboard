@@ -109,6 +109,26 @@ function canonical(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
+/**
+ * Three-way merge of a map (mine, the base both started from, theirs): every entry this tab did not change takes theirs
+ * (added, changed or removed there); entries this tab changed stay as this tab has them.
+ */
+function merge3Map(m: Record<string, unknown>, b: Record<string, unknown>, o: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...m };
+  for (const k of new Set([...Object.keys(b), ...Object.keys(o)])) {
+    if (!same(m[k], b[k])) continue;
+    if (k in o) out[k] = o[k];
+    else delete out[k];
+  }
+  return out;
+}
+/** Three-way merge of a list of IDs (or of items with an `id`): additions and removals of both sides; this tab's order. */
+function merge3List(m: readonly unknown[], b: readonly unknown[], o: readonly unknown[]): unknown[] {
+  const id = (x: unknown): string => (isPlain(x) && typeof x.id === 'string' ? x.id : canonical(x));
+  const inB = new Set(b.map(id)), inM = new Set(m.map(id)), inO = new Set(o.map(id));
+  const gone = new Set([...inB].filter(k => !inO.has(k)));
+  return [...m.filter(x => !gone.has(id(x))), ...o.filter(x => !inB.has(id(x)) && !inM.has(id(x)))];
+}
 const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lockSz', 'pgW'] as const;
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
@@ -494,7 +514,7 @@ export class Dashboard {
     for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
       const b = before[k], a = after[k];
       if (same(b, a)) continue;
-      if ((k === 'cfg' || k === 'gs') && isPlain(b) && isPlain(a)) {
+      if (isPlain(b) && isPlain(a)) {
         for (const sub of new Set([...Object.keys(b), ...Object.keys(a)])) {
           if (same(b[sub], a[sub])) continue;
           moves.push((o) => { const inner = isPlain(o[k]) ? { ...o[k] } : {}; inner[sub] = a[sub]; o[k] = inner; });
@@ -618,8 +638,10 @@ export class Dashboard {
   }
   /**
    * Before writing the global section: if another tab wrote it since this tab last read or wrote it (its event not
-   * handled yet), take in the parts this tab did not change (per item, and per setting of `gs`) so that neither tab's
-   * change is lost to the other's whole-section write (review 2026-12-04 #33). Returns what to write.
+   * handled yet), take in the parts this tab did not change so that neither tab's change is lost to the other's
+   * whole-section write (review 2026-12-04 #33). Maps are merged per entry (each setting of `gs`, each placement of `off`,
+   * `place`, `sizes`, `pins`…), the order and the boards by what each side added or removed (review 2026-12-05 #33).
+   * Returns what to write.
    */
   private mergeGlobal(mine: string): string {
     let cur: string | null;
@@ -638,11 +660,12 @@ export class Dashboard {
     const merged: Record<string, unknown> = {};
     for (const k of Object.keys(theirs)) {
       const m = g[k], b = baseRaw[k], o = theirs[k];
-      if (k === 'gs' && isPlain(m) && isPlain(b) && isPlain(o)) {
-        const gs: Record<string, unknown> = { ...m };
-        for (const sub of Object.keys(o)) if (same(m[sub], b[sub])) gs[sub] = o[sub];
-        merged[k] = gs;
-      } else merged[k] = same(m, b) ? o : m;
+      if (same(m, b)) merged[k] = o;
+      // Per entry: settings (gs), and per placement (off, place, sizes, pins, lockSz, pgW…). Review 2026-12-05 #33.
+      else if (isPlain(m) && isPlain(b) && isPlain(o)) merged[k] = merge3Map(m, b, o);
+      // The order and the boards: what each side added or removed.
+      else if ((k === 'order' || k === 'groups') && Array.isArray(m) && Array.isArray(b) && Array.isArray(o)) merged[k] = merge3List(m, b, o);
+      else merged[k] = m;
     }
     const q = parseGlobalSection({ v: GLOBAL_VERSION, ...merged }, t);
     if (!q.ok) return mine;

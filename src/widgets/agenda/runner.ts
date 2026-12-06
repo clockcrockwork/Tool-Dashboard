@@ -9,7 +9,9 @@
  *   同じ予定・同じ期限は2度知らせない（知らせた key を覚える。通知の key も予定と期限ごと）。予定の時刻やタイミングを変えると
  *   期限が変わるので、新しい期限でもう一度知らせる。
  * - 文は「14:00 レビュー」（時刻と名前）。人前では隠すの伏せ方・出し分け・重複の防止は共通の通知（`notify.ts`）。
- * - 知らせた・知らせていないは保存しない（再読み込みのあと、1分以内に過ぎた期限はもう一度知らせることがある）。
+ * - 知らせるのは担当のタブだけ（P3a の Web Locks、`ctx.fire`）。担当でないタブが判定した分は、1分のうちに担当になれば知らせる。
+ *   どのタブが知らせても、同じ予定・同じ期限は一度だけ（`fired.ts`。アプリではタブ間で共有し、再読み込みのあとも残る）。
+ * - このタブで判定した key は覚える（`sent`。メモリだけ）。
  * - 既定は「1時間前」（利用者の決定 2026-11-30）。設定を「しない」以外のタイミングに変えたとき（明示の操作）は、許否がまだなら共通の
  *   許可のお願いを出す（`askAgendaNotify`。断っても画面の中のトーストで知らせる）。既定のまま開いただけでは出さない。
  */
@@ -17,7 +19,7 @@ import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
 import { askPerm } from '../../app/runtime/permission';
 import type { Dashboard } from '../../app/store/store';
-import { AGENDA_ASK, type AgendaNotice, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
+import { AGENDA_ASK, AGENDA_LATE_MS, type AgendaNotice, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
 import { agendaEvents } from './data';
 
 /** Keys remembered as sent (oldest dropped first): far more than the 50 events can need. */
@@ -48,7 +50,7 @@ export const agendaRunner: Runner = {
         sent.add(n.key);
         if (sent.size > SENT_MAX) sent.delete(sent.values().next().value ?? '');
         const text = agendaNoticeText(n.ev, now);
-        if (ctx.owns('agenda')) ctx.notify({ key: n.key, text, title: '予定', body: text, kind: 'info', stay: true });
+        ctx.fire('agenda', { key: n.key, text, title: '予定', body: text, kind: 'info', stay: true }, n.at + AGENDA_LATE_MS);
       }
       plan();
     }

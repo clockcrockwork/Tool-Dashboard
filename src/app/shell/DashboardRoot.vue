@@ -11,6 +11,7 @@ import { kindOf } from '../registry/instances';
 import { FULLSCREEN, WIDGETS, WIDGET_RUNNERS } from '../../widgets';
 import { runtimeOf, startRuntime } from '../runtime/runtime';
 import { OWNER_KEY } from '../runtime/owner';
+import { FIRED_KEY } from '../runtime/fired';
 import { tabTitle, unreadTotal } from '../store/overlays';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
@@ -26,6 +27,7 @@ import { fullScreenViews, gridPlacements } from './render';
 const props = defineProps<{ dash: Dashboard }>();
 const d = props.dash;
 const owner = inject(OWNER_KEY, null);
+const fired = inject(FIRED_KEY, undefined);
 provideDash(d);
 
 const root = ref<HTMLElement | null>(null);
@@ -179,7 +181,7 @@ onMounted(() => {
   if (owner) {
     let gone = false;
     cleanups.push(() => { gone = true; });
-    void owner.ready.then(() => { if (!gone) cleanups.push(startRuntime(d, WIDGET_RUNNERS, { owner })); });
+    void owner.ready.then(() => { if (!gone) cleanups.push(startRuntime(d, WIDGET_RUNNERS, fired ? { owner, fired } : { owner })); });
   } else cleanups.push(startRuntime(d, WIDGET_RUNNERS));
   d.onGo = (p, smooth) => { scrollTo(p, smooth); };
   measure();

@@ -1,43 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { THIS_TAB, webLockOwner, type LockManagerLike, type PageLike } from './owner';
+import { THIS_TAB, webLockOwner, type PageLike } from './owner';
+import { fakeLocks } from './test-fixtures';
 
-/** A lock manager shared by "tabs" (exclusive locks, a queue per name, ifAvailable, abort and steal), like navigator.locks. */
-function fakeLocks(): LockManagerLike {
-  let seq = 0;
-  const holder = new Map<string, { id: number; fail: (e: unknown) => void }>();
-  const queue = new Map<string, (() => void)[]>();
-  const grant = (name: string, cb: (lock: unknown) => Promise<void> | void, done: (v: unknown) => void, fail: (e: unknown) => void): void => {
-    const id = ++seq;
-    holder.set(name, { id, fail });
-    // Granted asynchronously, like the browser.
-    void Promise.resolve().then(() => cb({ name })).then((v) => {
-      if (holder.get(name)?.id !== id) return; // stolen: already released and rejected
-      holder.delete(name);
-      done(v);
-      queue.get(name)?.shift()?.();
-    });
-  };
-  return {
-    request: (name, opts, cb) => new Promise((done, fail) => {
-      const h = holder.get(name);
-      if (opts.steal) {
-        if (h) { holder.delete(name); h.fail(new DOMException('Lock broken by another request with the "steal" option.', 'AbortError')); }
-        grant(name, cb, done, fail);
-        return;
-      }
-      if (!h) { grant(name, cb, done, fail); return; }
-      if (opts.ifAvailable) { void Promise.resolve(cb(null)).then(done); return; }
-      const go = (): void => { grant(name, cb, done, fail); };
-      const q = queue.get(name) ?? [];
-      q.push(go);
-      queue.set(name, q);
-      opts.signal?.addEventListener('abort', () => {
-        const i = q.indexOf(go);
-        if (i >= 0) { q.splice(i, 1); fail(new DOMException('Aborted', 'AbortError')); }
-      });
-    }),
-  };
-}
 /** A tab's document: in front or not, and its visibilitychange. */
 function fakePage(hidden: boolean): PageLike & { show: () => void; hide: () => void } {
   const fns = new Set<() => void>();
@@ -125,6 +89,37 @@ describe('担当のタブ (Web Locks)', () => {
     expect([a.owns('alarm'), b.owns('alarm')]).toEqual([true, false]);
     // A closes: B (waiting in line again) takes over.
     a.stop();
+    await flush();
+    expect(b.owns('alarm')).toBe(true);
+    b.stop();
+  });
+
+  it('handed over again and again (closed, taken to the front, closed): some open tab is always in charge (review 2026-12-05 #33)', async () => {
+    const locks = fakeLocks();
+    const pa = fakePage(false), pb = fakePage(true), pc = fakePage(true);
+    const a = webLockOwner(locks, ['alarm'], pa);
+    await a.ready;
+    const b = webLockOwner(locks, ['alarm'], pb);
+    await b.ready;
+    const c = webLockOwner(locks, ['alarm'], pc);
+    await c.ready;
+    a.stop();
+    await flush();
+    expect([b.owns('alarm'), c.owns('alarm')]).toEqual([true, false]);
+    pc.show();
+    await flush();
+    expect([b.owns('alarm'), c.owns('alarm')]).toEqual([false, true]);
+    c.stop();
+    await flush();
+    expect(b.owns('alarm')).toBe(true);
+    // Once more with a new tab: B (granted from the queue twice now) still waits in line after losing it.
+    const pd = fakePage(true);
+    const dd = webLockOwner(locks, ['alarm'], pd);
+    await dd.ready;
+    pd.show();
+    await flush();
+    expect([b.owns('alarm'), dd.owns('alarm')]).toEqual([false, true]);
+    dd.stop();
     await flush();
     expect(b.owns('alarm')).toBe(true);
     b.stop();

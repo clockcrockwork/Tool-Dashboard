@@ -194,6 +194,49 @@ describe('タブ間の同期 (storage event)', () => {
     stop();
   });
 
+  it('global section: A removes the memo and B removes the TODO close together — both stay removed (per placement, review 2026-12-05 #33)', async () => {
+    const { shared, tab, deliver } = twoTabs(true);
+    const a = tab(), b = tab();
+    await nextTick();
+    a.d.unplace('memo');
+    await nextTick();
+    b.d.unplace('todo');
+    await nextTick();
+    deliver();
+    await nextTick();
+    const g = JSON.parse(shared.get(GLOBAL_KEY) ?? '{}') as { off: Record<string, boolean> };
+    expect([g.off.memo, g.off.todo]).toEqual([true, true]);
+    expect([a.d.g.off.memo, a.d.g.off.todo]).toEqual([true, true]);
+    expect([b.d.g.off.memo, b.d.g.off.todo]).toEqual([true, true]);
+    // Each tab's undo puts back its own removal only.
+    a.d.undo();
+    await nextTick();
+    deliver();
+    await nextTick();
+    expect([a.d.g.off.memo, a.d.g.off.todo]).toEqual([undefined, true]);
+    expect([b.d.g.off.memo, b.d.g.off.todo]).toEqual([undefined, true]);
+    a.stop(); b.stop();
+  });
+
+  it('global section: a placement added in each tab close together — both are in the order with their records', async () => {
+    const { shared, tab, deliver } = twoTabs(true);
+    const a = tab(), b = tab();
+    await nextTick();
+    const ia = a.d.addInstance('memo') ?? '';
+    a.d.setData<Memo>(ia, { text: 'A の2つ目' });
+    await nextTick();
+    const ib = b.d.addInstance('memo') ?? '';
+    await nextTick();
+    deliver();
+    await nextTick(); await nextTick();
+    const order = (JSON.parse(shared.get(GLOBAL_KEY) ?? '{}') as { order: string[] }).order;
+    expect(ia).not.toBe('');
+    expect(order).toContain(ia);
+    expect(order).toContain(ib);
+    expect(b.d.dataOf<Memo>(ia).text).toBe('A の2つ目');
+    a.stop(); b.stop();
+  });
+
   it('a saved global section that differs only in form (an older build, fewer keys) is not taken as another tab\'s change: undo still works', async () => {
     const shared = memoryStore({ [GLOBAL_KEY]: JSON.stringify({ v: 1, tourDone: true }) });
     let t = 1_000_000;
