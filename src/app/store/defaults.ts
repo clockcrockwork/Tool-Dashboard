@@ -4,7 +4,7 @@ import type { Board } from '../layout/layout';
 import type { GlobalSection, GlobalSettings, UiState } from './types';
 
 export function defaultSettings(): GlobalSettings {
-  return { theme: null, acc: 0, glass: 60, rad: 26, dens: 1, wheel: true, autoq: true, keys1: true, home: '', veil: false };
+  return { theme: null, acc: 0, glass: 60, rad: 26, dens: 1, wheel: true, autoq: true, keys1: true, home: '', veil: false, aiModel: '標準', aiEngine: '自動' };
 }
 
 export function defaultOff(): Record<string, boolean> {

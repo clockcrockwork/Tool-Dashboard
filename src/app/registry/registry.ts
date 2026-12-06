@@ -241,6 +241,9 @@ const KEYS: Readonly<Record<string, readonly KeyName[]>> = {
   split: ['PageUp', 'PageDown'],
   table: ['Tab', 'Shift+Tab', 'Enter', 'Shift+Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'],
   script: ['Mod+Enter', 'Tab', 'Shift+Tab', 'Enter', 'Escape', 'Alt+Digit1-9'],
+  // P2e: 翻訳は Ctrl/⌘+Enter で訳す、AIチャットは Enter で送り Shift+Enter で改行（変換中は送らない）。どちらも Esc で前面表示を閉じる.
+  translate: ['Mod+Enter', 'Escape'],
+  chat: ['Enter', 'Shift+Enter', 'Escape'],
 };
 
 /** Kinds rendered only when shown (`lazy`). None of the implemented kinds are heavy yet. */

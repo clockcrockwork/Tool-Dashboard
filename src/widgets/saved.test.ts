@@ -38,6 +38,8 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   mixer: [['levels'], '', []],
   // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先）。表・スクリプトは区画に記録を持たない.
   share: [['to'], '', []],
+  // P2e: 翻訳は言語の組だけ（入力と訳文は保存しない）。AIチャットの会話は区画に入れない（非同期の記録の保存先 `<配置ID>:chat`）.
+  translate: [['from', 'to'], '', []],
   rss: [['feed'], '', []],
 };
 

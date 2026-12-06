@@ -75,7 +75,7 @@ npm run vrt -- --help
 
 ## シナリオ
 
-定義は `vrt/scenarios.ts`。基本は desktop / mobile × light / dark の4通り。共通の 12 シナリオ（48 枚）、P2a の 5 シナリオ（16 枚。うち `p2a-board-2`・`p2a-board-3` は mobile だけ）、P2b の 6 シナリオ（20 枚。うち `p2b-board-2`・`p2b-board-3` は mobile だけ）、P2c の 6 シナリオ（22 枚。うち `p2c-board-2` は mobile だけ）、P2d-1 の 9 シナリオ（28 枚。うち `p2d1-board-a-2`・`p2d1-board-a-3`・`p2d1-board-b-2`・`p2d1-board-b-3` は mobile だけ）、P2d-2 の 12 シナリオ（38 枚。うち `p2d2-board-2`・`p2d2-board-3`・`p2d2-share-notice` は mobile だけ、`p2d2-table-more`・`p2d2-imgconv-side` は desktop だけ）で、合わせて 50 シナリオ・172 枚。
+定義は `vrt/scenarios.ts`。基本は desktop / mobile × light / dark の4通り。共通の 12 シナリオ（48 枚）、P2a の 5 シナリオ（16 枚。うち `p2a-board-2`・`p2a-board-3` は mobile だけ）、P2b の 6 シナリオ（20 枚。うち `p2b-board-2`・`p2b-board-3` は mobile だけ）、P2c の 6 シナリオ（22 枚。うち `p2c-board-2` は mobile だけ）、P2d-1 の 9 シナリオ（28 枚。うち `p2d1-board-a-2`・`p2d1-board-a-3`・`p2d1-board-b-2`・`p2d1-board-b-3` は mobile だけ）、P2d-2 の 12 シナリオ（38 枚。うち `p2d2-board-2`・`p2d2-board-3`・`p2d2-share-notice` は mobile だけ、`p2d2-table-more`・`p2d2-imgconv-side` は desktop だけ）、P2e の 8 シナリオ（30 枚。うち `p2e-chat-front` は mobile だけ）で、合わせて 58 シナリオ・202 枚。
 
 | 名前 | 状態 | seed | 手順（共通セレクタ） | 撮影前の目印 |
 | --- | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ npm run vrt -- --help
 
 - `dialog`: プロトタイプの「初期状態に戻す」「ボードを削除」は確認ダイアログを出さずに「元に戻す」付きトーストで済ませる作りなので、本番にもある確認ダイアログとして「端末の接続解除」を使う（`削除の確認` ボタンは表示テスト用なので使わない）。
 - `fullscreen-clock`: seed で全画面にした時計は最後のページになる。編集 → 時計 → 大きさ「全画面」→ 完了でも同じ状態になるが、手順が長いので seed を使う。
-- P2a（分類「時間」）・P2b（分類「予定と記録」）・P2c（分類「情報」）・P2d-1（分類「道具」の前半）・P2d-2（分類「道具」の後半）のシナリオは下の「P2a のシナリオ」「P2b のシナリオ」「P2c のシナリオ」「P2d-1 のシナリオ」「P2d-2 のシナリオ」を参照。
+- P2a（分類「時間」）・P2b（分類「予定と記録」）・P2c（分類「情報」）・P2d-1（分類「道具」の前半）・P2d-2（分類「道具」の後半）・P2e（分類「ローカルAI」）のシナリオは下の「P2a のシナリオ」「P2b のシナリオ」「P2c のシナリオ」「P2d-1 のシナリオ」「P2d-2 のシナリオ」「P2e のシナリオ」を参照。
 - 長押しは CDP の `Input.dispatchTouchEvent`（touchStart → 待つ → touchEnd）で行う。Playwright の `touchscreen` には押し続ける API が無いため。
 
 ### P2a のシナリオ（世界時計・アラーム・ポモドーロ・ストップウォッチ・カウントダウン・タイムログ・打刻・タイムスケジュール）
@@ -326,6 +326,31 @@ order = sun, today, quote, github, rss
 - **スクリプトの実行の結果・エラーは撮らない**: 本実装はダッシュボードの中でコードを実行しない（`deferred.md`「P2d-2」、schema v0 R17）。結果・エラーの見た目は Storybook の `ScriptWidget`（見本の状態を入れる）とギャラリーの12章で確かめる。
 - 画像変換の「見本で試す」は本番のビルドには入らないが、再現度テストは開発用のサーバー（`npm run dev`）で撮るので両対象に出る。
 - 受け渡しの行と画像変換のファイル行の見出しは、プロトタイプの実行環境の差し込みの span に `.cn span` が効いた小さく薄い文字が正本の見た目（`deferred.md`「プロトタイプの差し込みの span」）。本実装も同じ入れ子にしてある。
+
+### P2e のシナリオ（翻訳・AIチャット）
+
+**seed `P2E_BOARD`**（`vrt/scenarios.ts`）: `P2D1_BOARD_*` と同じ作り（`tourDone: true`、`groups: [{id: 'g0'}]`、`order` は翻訳・AIチャット、`off: {}`、`place` は2種とも `g0`。既定の置き場所は2種とも `g2`）。記録は seed しない（本実装は会話の保存先が空、翻訳の入力はプロトタイプの初期の文）。
+
+| seed | ビューポート | 配置 |
+| --- | --- | --- |
+| `P2E_BOARD` | desktop 1440×900 | 1〜2行目 翻訳(2×2)、1〜3行目 AIチャット(2×3) |
+| `P2E_BOARD` | mobile 390×844 | 1ページ目に2種（翻訳が1〜2行目、AIチャットが3〜5行目）。点は1つ |
+
+| 名前 | 状態 | 手順 | 撮影前の目印 | 覆い |
+| --- | --- | --- | --- | --- |
+| `p2e-board` | 2種の初期状態（AIの帯、例の依頼3つ） | なし | `.w[data-w="chat"] .sugg .chip` | mobile は**AIの帯（`.ais`）**（下） |
+| `p2e-translate-swap` | 「言語を入れ替える」（自動 → 英語 が 英語 → 日本語。訳文が無いので入力はそのまま） | `button[aria-label="言語を入れ替える"]` | `.lrow` | mobile は**AIの帯（`.ais`）**（下） |
+| `p2e-chat-tool` | 定型の依頼「要約」（入力欄の先頭に「次の文章を要約して：」、入力欄が 64px に伸びる。フォーカスは移さない） | `.ab button.abb:has-text("要約")` | `.cin textarea` | mobile は**AIの帯（`.ais`）**（下） |
+| `p2e-translate-big` | 翻訳の「大きく表示」（前面表示。desktop は入力と訳文が左右） | `button[aria-label="大きく表示"]` → 0.6 秒 | `button[aria-label="元の大きさに戻す"]` | なし |
+| `p2e-chat-front` | スマホで AIチャットの入力欄に触れた前面表示（**mobile だけ**） | `.cin textarea` → 0.6 秒 | 同上 | なし |
+| `p2e-translate-settings` | 編集中に翻訳をタップした「ウィジェットの設定」 | 編集 → `.w[data-w="translate"]` | `.sheet.open[aria-label="ウィジェットの設定"]` | なし |
+| `p2e-chat-settings` | 編集中に AIチャットをタップした「ウィジェットの設定」 | 編集 → `.w[data-w="chat"]` | 同上 | なし |
+| `p2e-settings-ai` | 全体の設定の「ローカルAI」の節（seed `dsO: {look: false, layout: false, ai: true}`） | 全体の設定 | `button:has-text("準備する（約1.0GB）")` | なし |
+
+- **AIの帯の覆い（利用者の指摘 2026-11-30）**: この版には実行部分（エンジン）が無いので、本実装の帯は最初から「この版ではローカルAIを使えません」（ボタンなし）、プロトタイプは「端末内で動くAIです。初回のみ約1.0GB」［準備する］（`deferred.md`「利用者の指摘・決定で、P2e を変えたもの」1）。基準画像の考え方は変えず、合格ラインを割った画面だけ帯の範囲 `.w[data-w="translate"] .ais`・`.w[data-w="chat"] .ais` を両対象とも覆う: mobile の `p2e-board`・`p2e-translate-swap`・`p2e-chat-tool`（覆う前は SSIM 0.9456〜0.9459・差分率 1.85〜1.87% で不合格）。帯の文字だけでなく帯全体を覆うのは、プロトタイプの帯にはボタン［準備する］があり、文字の幅もボタンの有無で変わるため。基準画像はこの3シナリオの mobile だけプロトタイプから覆って撮り直した。desktop と、前面表示・設定シートの画面は覆わずに合格する（帯が小さく写る。数値は [vrt-results.md](./vrt-results.md)）。
+- **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプはダウンロードと読み込みを時間と乱数で模擬し、見本の文を流す。本実装（P2）は何もダウンロード・生成しない（`deferred.md`「P2e」）。モデルの軸の帯（GPU で動かせない・読み込み失敗など）も実行部分が無いと出ないので撮らない（前の版の `p2e-nogpu`・`p2e-ai-err` は外し、基準画像も消した）。ダウンロード中・読み込み中・生成中・訳文・応答・モデルの軸の帯の見た目は Storybook の `TranslateWidget`・`ChatWidget`（見本の状態）とギャラリーの12章で確かめる。
+- `p2e-settings-ai` は、状態の行（本実装「この版では使えません・標準・…」、プロトタイプ「未準備・標準・…」）と「準備する（約1.0GB）」が押せない見た目が違うが、覆わずに合格する。
+- 帯の「GPU」かどうか（`navigator.gpu`）と全体設定の動かし方の文は、両対象とも同じ Chromium で撮るので揃う。
 
 ### seed（保存データ）
 

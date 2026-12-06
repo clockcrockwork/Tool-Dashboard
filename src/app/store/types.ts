@@ -20,6 +20,10 @@ export type GlobalSettings = {
   home: string;
   /** 中身を隠す */
   veil: boolean;
+  /** ローカルAIのモデルの区分（仕様書 8章、実装ガイド 6章 `aiCfg`）. */
+  aiModel: '軽量' | '標準' | '高品質';
+  /** ローカルAIの動かし方（自動は WebGPU があれば GPU、無ければ CPU）. */
+  aiEngine: '自動' | 'GPU' | 'CPU';
 };
 
 /** Persisted layout + global state (区画「全体」). */
