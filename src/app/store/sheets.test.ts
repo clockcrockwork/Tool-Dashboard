@@ -76,7 +76,7 @@ describe('placement operations', () => {
   });
   it('deleting a board unplaces its widgets and renumbers', () => {
     const d = make();
-    const id = d.addBoard();
+    const id = d.addBoard() ?? '';
     d.addBoard();
     placeAt(d, 'calc', id, true);
     deleteBoard(d, id);
@@ -137,6 +137,13 @@ describe('fieldCheck (入力欄の補足とエラー)', () => {
     expect(fieldCheck('search', 'url', 'example.com', now).err).toContain('https://');
     expect(fieldCheck('search', 'url', 'https://x.jp/?q=', now).err).toContain('%s');
     expect(fieldCheck('search', 'url', 'https://x.jp/?q=%s', now)).toEqual({ hint: '%s のところに検索語が入ります' });
+  });
+  it('the custom search URL is checked by the same rule as the search itself (review 2026-12-05 #22)', () => {
+    // Upper-case scheme: valid when searching, so valid here too.
+    expect(fieldCheck('search', 'url', 'HTTPS://x.com/?q=%s', now).err).toBeUndefined();
+    // %s in the host: invalid when searching (the search would silently go to Google), so an error here.
+    expect(fieldCheck('search', 'url', 'https://%s.example.com', now).err).toContain('サイト名');
+    expect(fieldCheck('search', 'url', 'https://x.com@%s/', now).err).toBeDefined();
   });
   it('checks tax rates', () => {
     expect(fieldCheck('tax', 'rates', '10, 8', now).hint).toBeDefined();

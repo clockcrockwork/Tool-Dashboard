@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import { useDash } from '../../context';
 import { ACCENTS } from '../../store/defaults';
 import {
-  detectEnv, exportCopy, homeBoardIndex, importFromClipboard, importFromFile, lastExportText, presetAll, presetMinimal, resetAll, sectionOpen,
+  EXPORT_SCOPE_NOTE, detectEnv, exportCopy, homeBoardIndex, importFromClipboard, importFromFile, lastExportText, presetAll, presetMinimal, resetAll, sectionOpen,
   selectExpanded, selectLabel, setVeil, sheetState, toggleSection,
 } from '../../store/sheets';
 import { DIALOG_SAMPLES, install, installPrompt, pageLoading, tourStart } from '../../store/overlays';
@@ -155,7 +155,7 @@ function pickFile(e: Event): void {
         <button class="chip" @click="resetAll(d)">初期状態に戻す</button>
       </div>
       <p class="cap" style="margin: 10px 0 0">{{ lastExportText(d) }}</p>
-      <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。</p>
+      <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。{{ EXPORT_SCOPE_NOTE }}</p>
       <input ref="fileIn" type="file" accept="application/json,.json" hidden aria-hidden="true" tabindex="-1" @change="pickFile">
     </CollapseSection>
     <a v-if="DEV" href="/design/claude-design/Spec.dc.html" class="chip" style="width: 100%; margin-top: 12px; text-decoration: none; color: inherit">仕様書を開く</a>
