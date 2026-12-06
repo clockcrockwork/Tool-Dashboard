@@ -108,11 +108,16 @@ const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lo
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
 
-/** Toasts shown at once: 3 ordinary ones, plus up to `STAY_MAX` that stay until pressed. */
+/**
+ * Toasts shown at once: 3 ordinary ones, plus the newest `STAY_MAX` that stay until pressed. Older ones that stay are kept
+ * (up to `STAY_KEEP`) and wait behind 「ほか N 件の知らせがあります」; one comes up when a shown one is stopped (review
+ * 2026-12-05 #23: two days of alarms while away must not disappear unseen).
+ */
 const TOAST_MAX = 3;
-const STAY_MAX = 3;
+export const STAY_MAX = 3;
+const STAY_KEEP = 100;
 function keepToasts(list: readonly Toast[]): Toast[] {
-  const stay = list.filter(x => x.stay).slice(-STAY_MAX);
+  const stay = list.filter(x => x.stay).slice(-STAY_KEEP);
   const rest = list.filter(x => !x.stay).slice(-TOAST_MAX);
   return list.filter(x => stay.includes(x) || rest.includes(x));
 }
@@ -283,6 +288,16 @@ export class Dashboard {
   veiled(id: string): boolean {
     return this.g.gs.veil && !this.ui.peek[id] && this.veilOf(id);
   }
+  /** The toasts on screen, and how many notices that stay wait behind them (「ほか N 件」). */
+  shownToasts(): { list: Toast[]; more: number } {
+    const stays = this.ui.toasts.filter(t => t.stay && !t.out);
+    const wait = new Set(stays.slice(0, Math.max(0, stays.length - STAY_MAX)));
+    return { list: this.ui.toasts.filter(t => !wait.has(t)), more: wait.size };
+  }
+  /** The text a toast shows now: a notice of a placement hidden in public shows its hidden-content text (U10). */
+  toastText(t: Toast): string {
+    return t.of !== undefined && t.veil !== undefined && this.veiled(t.of) ? t.veil : t.text;
+  }
   /** The kind has an implementation (see `DashOptions.implemented`); other kinds show 「準備中」 (review #9). */
   isReady(kind: string): boolean {
     return this.ready ? this.ready.has(kind) : kind in REGISTRY;
@@ -373,11 +388,15 @@ export class Dashboard {
   // ---------- toasts (仕様書 5章) ----------
   /**
    * Shows a toast. At most 3 at a time, the oldest going first; a `stay` toast (with its action, e.g. 「止める」) stays until
-   * the action is pressed and is not pushed out (at most `STAY_MAX` of them; review 2026-12-04 #23).
+   * the action is pressed and is not pushed out (the newest `STAY_MAX` of them are shown, see `shownToasts`; review
+   * 2026-12-04 #23, 2026-12-05 #23).
    */
-  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean } = {}): number {
+  toast(text: string, kind: ToastKind = 'info', act: ToastAct | null = null, opts: { stay?: boolean; of?: string; veil?: string } = {}): number {
     const id = ++this.toastSeq;
-    const t: Toast = { id, text, kind, act, ...(opts.stay ? { stay: true } : {}) };
+    const t: Toast = {
+      id, text, kind, act, ...(opts.stay ? { stay: true } : {}),
+      ...(opts.of !== undefined && opts.veil !== undefined ? { of: opts.of, veil: opts.veil } : {}),
+    };
     this.ui.toasts = keepToasts([...this.ui.toasts, t]);
     if (opts.stay) return id;
     const fade = (): void => {

@@ -17,6 +17,8 @@ export type FakeNotify = NotifyApi & {
   /** The page has the focus (false: another app is in front of the browser). */
   tabFocused: boolean;
   shown: { title: string; body: string; tag: string }[];
+  /** Tags of the browser notifications closed by the page. */
+  closed: string[];
   requests: number;
   /** Simulates a change in the browser settings (Permissions API `change`). */
   change: (p: NotificationPermission) => void;
@@ -25,10 +27,11 @@ export type FakeNotify = NotifyApi & {
 export function fakeNotify(perm: NotificationPermission | null = 'default'): FakeNotify {
   const listeners = new Set<() => void>();
   const f: FakeNotify = {
-    perm, answer: 'granted', tabHidden: false, tabFocused: true, shown: [], requests: 0,
+    perm, answer: 'granted', tabHidden: false, tabFocused: true, shown: [], closed: [], requests: 0,
     permission: () => f.perm,
     request: () => { f.requests++; f.perm = f.answer; return Promise.resolve(f.answer); },
     show: (title, body, tag) => { f.shown.push({ title, body, tag }); },
+    close: (tag) => { f.closed.push(tag); },
     hidden: () => f.tabHidden,
     focused: () => f.tabFocused,
     onChange: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
@@ -67,4 +70,4 @@ export function runDash(store: SectionStore = memoryStore()): RunDash {
 }
 
 /** Texts of the toasts now on screen. */
-export const toastTexts = (d: Dashboard): string[] => d.ui.toasts.map(t => t.text);
+export const toastTexts = (d: Dashboard): string[] => d.shownToasts().list.map(t => d.toastText(t));
