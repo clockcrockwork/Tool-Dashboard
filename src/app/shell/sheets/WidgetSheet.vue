@@ -80,20 +80,23 @@ function fx(fv: FieldView): { it: string; w: string; bad: boolean; err: string; 
 }
 function touch(k: string): void { st.touched = { ...st.touched, [k]: true }; }
 /** Saved only when valid (same check as restore/import); otherwise kept as a draft so the field can show the error. */
-function writeField(id: string, k: string, v: FieldValue): void {
+function writeField(id: string, k: string, v: FieldValue, final = false): void {
   const dk = id + '.' + k;
   const draft = { ...st.draft };
-  if (d.setCfg(id, k, v)) delete draft[dk]; else draft[dk] = v;
+  if (final ? d.setCfgFinal(id, k, v) : d.setCfg(id, k, v)) delete draft[dk]; else draft[dk] = v;
   st.draft = draft;
 }
-/** A kind may ask first (`WIDGET_CFG_CONFIRM`, e.g. AIチャットの「会話を保存」をオフ): written on 「OK」 only. */
+/**
+ * A kind may ask first (`WIDGET_CFG_CONFIRM`, e.g. AIチャットの「会話を保存」をオフ): written on 「OK」 only. What is confirmed is
+ * irreversible, so that change is not undone by 「元に戻す」 (`setCfgFinal`; review 2026-12-05 #29).
+ */
 function setField(k: string, v: FieldValue): void {
   const id = sel.value;
   if (!id) return;
   const ask = WIDGET_CFG_CONFIRM[kindOf(id)];
   if (!ask) { writeField(id, k, v); return; }
   void ask(d, id, k, v).then((spec) => {
-    if (spec) d.confirm({ ...spec, onOk: () => { writeField(id, k, v); } });
+    if (spec) d.confirm({ ...spec, onOk: () => { writeField(id, k, v, true); } });
     else writeField(id, k, v);
   });
 }

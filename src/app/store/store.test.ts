@@ -99,6 +99,32 @@ describe('Dashboard store', () => {
     expect(d.dataOf<Items>('links').items).toEqual(['a']);
     stop();
   });
+  it('setCfgFinal: a confirmed, irreversible setting change is not undone, neither directly nor by undoing an earlier change (review 2026-12-05 #29)', async () => {
+    const { d } = make();
+    const stop = d.start();
+    d.unplace('clock');
+    await nextTick();
+    d.setCfg('chat', 'len', '短め');
+    await nextTick();
+    expect(d.setCfgFinal('chat', 'keep', false)).toBe(true);
+    await nextTick();
+    // Undo takes back the earlier changes (len, then unplace), and keep stays off through both.
+    d.undo();
+    await nextTick();
+    expect(d.cfgOf('chat', 'keep')).toBe(false);
+    expect(d.cfgOf('chat', 'len')).not.toBe('短め');
+    d.undo();
+    await nextTick();
+    expect(d.g.off.clock).toBeUndefined();
+    expect(d.cfgOf('chat', 'keep')).toBe(false);
+    // An ordinary setCfg is still undone.
+    d.setCfg('chat', 'keep', true);
+    await nextTick();
+    d.undo();
+    await nextTick();
+    expect(d.cfgOf('chat', 'keep')).toBe(false);
+    stop();
+  });
   it('offers 元に戻す on unplace and keeps action toasts for 10 seconds', () => {
     const { d } = make();
     d.unplace('todo');

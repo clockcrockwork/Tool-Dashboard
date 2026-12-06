@@ -239,6 +239,27 @@ export class Dashboard {
     this.cfg[id] = { ...(this.cfg[id] ?? {}), [key]: ok };
     return true;
   }
+  /**
+   * Like `setCfg`, but the change is not undone by 「元に戻す」: used after an irreversible confirmation (AIチャットの「会話を
+   * 保存」をオフ deletes the saved conversation, which undo cannot bring back; review 2026-12-05 #29). Earlier history entries
+   * get the new value too, so undoing an earlier change does not turn it back either.
+   */
+  setCfgFinal(id: string, key: string, v: FieldValue): boolean {
+    if (!this.setCfg(id, key, v)) return false;
+    const now = this.cfg[id]?.[key];
+    this.hist = this.hist.map((sig) => {
+      try {
+        const o = JSON.parse(sig) as { cfg?: Record<string, Record<string, unknown>> };
+        const cfg = o.cfg ?? {};
+        o.cfg = { ...cfg, [id]: { ...(cfg[id] ?? {}), [key]: now } };
+        return JSON.stringify(o);
+      } catch {
+        return sig;
+      }
+    });
+    this.histSig = this.histSignature();
+    return true;
+  }
   setG<K extends keyof GlobalSettings>(key: K, v: GlobalSettings[K]): void {
     this.g.gs[key] = v;
   }
