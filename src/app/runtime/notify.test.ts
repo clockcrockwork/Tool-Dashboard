@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { Dashboard } from '../store/store';
+import { Dashboard, STAY_MAX } from '../store/store';
 import { memoryStore } from '../store/persist';
 import { REGISTRY } from '../registry/registry';
 import { WIDGET_DATA } from '../../widgets';
@@ -143,6 +143,58 @@ describe('人前では隠す: 判定と知らせは続け、中身は伏せる�
   });
 });
 
+describe('人前では隠すをオンにしたとき、表示済みの知らせも伏せる（利用者の決定 2026-12-05 U10）', () => {
+  it('a notice already on screen shows the hidden-content text at once; 止める stays and works; turning it off shows it again', () => {
+    fakeNotify('granted');
+    const d = make();
+    d.setCfg('alarm', 'veil', true);
+    expect(notify(d, 'alarm', { ...MSG, stay: true })).toBe('shown');
+    expect(toastTexts(d)).toEqual(['アラーム 07:00']);
+    d.setG('veil', true);
+    expect(toastTexts(d)).toEqual([VEILED_TOAST]);
+    // The notice itself is unchanged: it still stays until 止める (a minute later too), with its action.
+    vi.advanceTimersByTime(60_000);
+    const t = d.ui.toasts[0];
+    expect(t?.stay).toBe(true);
+    expect(t?.act?.label).toBe('止める');
+    d.setG('veil', false);
+    expect(toastTexts(d)).toEqual(['アラーム 07:00']);
+    d.setG('veil', true);
+    t?.act?.fn();
+    d.dropToast(t?.id ?? 0);
+    expect(d.ui.toasts).toEqual([]);
+  });
+  it('only notices of a hidden placement are covered; 「表示する」 shows that one', () => {
+    fakeNotify('granted');
+    const d = make();
+    d.setCfg('alarm', 'veil', true);
+    d.setCfg('pomo', 'veil', false);
+    notify(d, 'alarm', { ...MSG, stay: true });
+    notify(d, 'pomo', { key: 'pomo:pomo:3', text: 'ポモドーロ完了', stay: true });
+    d.setG('veil', true);
+    expect(toastTexts(d)).toEqual([VEILED_TOAST, 'ポモドーロ完了']);
+    d.ui.peek = { alarm: true };
+    expect(toastTexts(d)).toEqual(['アラーム 07:00', 'ポモドーロ完了']);
+  });
+  it('a browser notification with the content is closed (it cannot be changed); later ones use the generic texts', () => {
+    const f = fakeNotify('granted');
+    f.tabHidden = true;
+    const d = make();
+    d.setCfg('alarm', 'veil', true);
+    notify(d, 'alarm', { ...MSG, stay: true });
+    expect(f.shown.map(x => x.tag)).toEqual(['lgd-' + MSG.key]);
+    expect(f.closed).toEqual([]);
+    d.setG('veil', true);
+    expect(f.closed).toEqual(['lgd-' + MSG.key]);
+    // Closed once: turning it off and on again does not close anything more.
+    d.setG('veil', false);
+    d.setG('veil', true);
+    expect(f.closed).toEqual(['lgd-' + MSG.key]);
+    notify(d, 'alarm', { ...MSG, key: 'alarm:alarm:0:2' });
+    expect(f.shown.at(-1)).toEqual({ title: VEILED_TITLE, body: VEILED_BODY, tag: VEILED_TAG });
+  });
+});
+
 describe('重複の防止', () => {
   it('the same key is sent once', () => {
     const f = fakeNotify('granted');
@@ -261,6 +313,19 @@ describe('鳴っている知らせは止めるまで残る (review 2026-12-04 #2
     expect(d.ui.toasts.filter(x => !x.stay)).toEqual([]);
     d.dropToast(t?.id ?? -1);
     expect(toastTexts(d)).toEqual([]);
+  });
+  it('more than STAY_MAX: the newest are shown, the others wait behind 「ほか N 件」 and come up when one is stopped (review 2026-12-05 #23)', () => {
+    fakeNotify('granted');
+    const d = make();
+    for (const k of ['1', '2', '3', '4', '5']) notify(d, 'alarm', { ...MSG, key: 'k' + k, text: 'アラーム ' + k, stay: true });
+    vi.advanceTimersByTime(2 * 24 * 60 * 60 * 1000);
+    expect(STAY_MAX).toBe(3);
+    expect(toastTexts(d)).toEqual(['アラーム 3', 'アラーム 4', 'アラーム 5']);
+    expect(d.shownToasts().more).toBe(2);
+    const five = d.ui.toasts.find(t => t.text === 'アラーム 5');
+    d.dropToast(five?.id ?? -1);
+    expect(toastTexts(d)).toEqual(['アラーム 2', 'アラーム 3', 'アラーム 4']);
+    expect(d.shownToasts().more).toBe(1);
   });
   it('an ordinary notice still fades', () => {
     fakeNotify('granted');
