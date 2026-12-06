@@ -80,10 +80,13 @@ export type ImportResult = { ok: true } | { ok: false; reason: string };
 export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null } | { ok: false; reason: string };
 
 /**
- * Upper bounds of a file that can be read (review 2026-12-04 #22). Far above what the screens can show, low enough that a
- * crafted file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all.
+ * The product's upper bounds, one place for all (利用者の決定 2026-12-05 U8): adding a board or a placement stops here,
+ * and a file over them is not read. So whatever can be made can be written out and read back (review 2026-12-05 #22:
+ * 51 boards could be made but their export was refused). Far above what the screens can show, low enough that a crafted
+ * file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all. Data already over them (made by
+ * an older build) is never cut down.
  */
-export const IMPORT_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
+export const DATA_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
 
 /**
  * Result of saving the export file: `saved` = the user picked a place and the file was written
@@ -99,7 +102,7 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
   broken: 'データの一部が壊れているため読み込めません',
   migrate: '古い形式の記録を移せないため読み込めません',
 };
-export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(IMPORT_LIMITS.boards) + '・ウィジェット' + String(IMPORT_LIMITS.placements) + '・約5MBまで）';
+export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・約5MBまで）';
 
 const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lockSz', 'pgW'] as const;
 /** Kinds whose records are part of undo history (項目: habit, links). */
@@ -135,6 +138,8 @@ export class Dashboard {
   /** Writes that failed (quota…); retried on the next write. */
   private pending = new Map<string, string>();
   private saveFailing = false;
+  /** `saveAllNow` is writing: its caller tells the user about a failure. */
+  private quietSave = false;
   /** Keys never written this session (newer or broken sections); value = the parsed saved JSON, if any. */
   private locked = new Map<string, { reason: LockReason; raw: unknown }>();
   private toastHold = false;
@@ -390,7 +395,8 @@ export class Dashboard {
   dialogCancel(): void {
     const d = this.ui.dlg;
     this.ui.dlg = null;
-    if (d?.two) this.toast('キャンセルしました', 'info');
+    if (d?.onCancel) d.onCancel();
+    else if (d?.two) this.toast('キャンセルしました', 'info');
   }
 
   // ---------- undo (仕様書 7章「元に戻すの履歴」) ----------
@@ -463,12 +469,15 @@ export class Dashboard {
   }
   /**
    * Creates another placement of `kind` (`links#2`) on board `gid` (default: the first board) and returns its ID.
-   * Refused (null) for unknown kinds and for kinds with `multi: false`, whose only placement is the kind ID itself.
+   * Refused (null) for unknown kinds, for kinds with `multi: false`, whose only placement is the kind ID itself, and at
+   * `DATA_LIMITS.placements`.
    * The UI for this (「ここにも置く」) and shared records (`share`) are P3; records are independent by default.
    */
   addInstance(kind: string, gid?: string): string | null {
     const def = REGISTRY[kind];
     if (!def?.multi) return null;
+    // The same upper bound as reading a file (U8).
+    if (this.g.order.length >= DATA_LIMITS.placements) return null;
     const taken = [...this.g.order];
     try { for (const k of this.store.keys()) if (k.startsWith(WIDGET_KEY_PREFIX)) taken.push(k.slice(WIDGET_KEY_PREFIX.length)); } catch { /* ignore */ }
     const id = nextInstanceId(kind, taken);
@@ -480,7 +489,16 @@ export class Dashboard {
     this.g.place = { ...this.g.place, [id]: board };
     return id;
   }
-  addBoard(): string {
+  /**
+   * Adds a board, up to `DATA_LIMITS.boards` (利用者の決定 2026-12-05 U8: what can be made can always be read back from
+   * an export). At the limit nothing is added, the reason is shown, and null is returned. Boards already over the limit
+   * (an older build) are kept as they are.
+   */
+  addBoard(): string | null {
+    if (this.g.groups.length >= DATA_LIMITS.boards) {
+      this.toast('画面は' + String(DATA_LIMITS.boards) + '枚までです。これ以上追加できません', 'warn');
+      return null;
+    }
     const id = 'g' + String(this.now().toString(36));
     this.g.groups = renumber([...this.g.groups, { id, n: '' }]);
     return id;
@@ -506,6 +524,23 @@ export class Dashboard {
     else this.pending.set(key, value);
     if (this.pending.size) this.flush();
   }
+  /**
+   * Writes every section now (not waiting for the watchers) and returns the keys the store did not take (full). The
+   * caller tells the user (no 「容量がいっぱい」 toast of its own here). Used after reading a file, so that 「読み込みました」
+   * is said only when everything read is saved (review 2026-12-05 #22).
+   */
+  saveAllNow(): string[] {
+    this.quietSave = true;
+    try {
+      this.write(GLOBAL_KEY, this.serializeGlobal());
+      for (const id of this.g.order) this.write(widgetKey(id), this.serializeWidget(id));
+    } finally {
+      this.quietSave = false;
+    }
+    // Still failing: the next failed write does not toast again (the caller has told the user).
+    this.saveFailing = this.pending.size > 0;
+    return [...this.pending.keys()];
+  }
   /** Writes every pending section; a failed one stays pending and is retried on the next write. */
   private flush(): void {
     let failed = false;
@@ -518,7 +553,7 @@ export class Dashboard {
         failed = true;
       }
     }
-    if (failed && !this.saveFailing) {
+    if (failed && !this.saveFailing && !this.quietSave) {
       this.toast('容量がいっぱいで保存できません', 'warn', { label: 'ファイルに保存', fn: () => { void this.exportFile(); } });
     }
     this.saveFailing = failed;
@@ -541,9 +576,11 @@ export class Dashboard {
    * records); nothing is applied unless everything is usable. Within supported versions unknown items are dropped and
    * missing ones fall back to defaults; sections of kinds this build does not know are skipped.
    */
-  private planImport(text: string): ImportPlan {
+  private planImport(raw: string): ImportPlan {
     const fail = (r: keyof typeof IMPORT_REASONS): ImportPlan => ({ ok: false, reason: IMPORT_REASONS[r] });
-    if (text.length > IMPORT_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (raw.length > DATA_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    // A byte order mark (Windows のメモ帳 adds one when saving as UTF-8) is not part of the data (review 2026-12-05 #22).
+    const text = raw.startsWith('\ufeff') ? raw.slice(1) : raw;
     let o: unknown;
     try { o = JSON.parse(text); } catch { return fail('format'); }
     const env = envelopeHeader.safeParse(o);
@@ -552,11 +589,11 @@ export class Dashboard {
       return fail(newer ? 'future' : 'format');
     }
     if (env.data.v > EXPORT_VERSION) return fail('future');
-    if (Object.keys(env.data.widgets).length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (Object.keys(env.data.widgets).length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const t = this.now();
     const g = parseGlobalSection(env.data.global, t);
     if (!g.ok) return fail(g.reason);
-    if (g.value.groups.length > IMPORT_LIMITS.boards || g.value.order.length > IMPORT_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (g.value.groups.length > DATA_LIMITS.boards || g.value.order.length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const sections: Record<string, WidgetSection> = {};
     for (const [id, raw] of Object.entries(env.data.widgets)) {
       if (!isInstanceId(id)) continue;

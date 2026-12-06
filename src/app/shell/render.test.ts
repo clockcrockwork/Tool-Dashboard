@@ -9,7 +9,7 @@ import { fullScreenViews, gridPlacements } from './render';
 
 function board4() {
   const d = new Dashboard({ store: memoryStore(), dataDefs: {}, setTimeout: () => 0 });
-  const g1 = d.addBoard(), g2 = d.addBoard(), g3 = d.addBoard();
+  const g1 = d.addBoard() ?? '', g2 = d.addBoard() ?? '', g3 = d.addBoard() ?? '';
   // links on the 4th board (screen 4), search on the 2nd; the rest stay on board 1.
   d.g.place = { ...d.g.place, links: g3, search: g1 };
   void g2;

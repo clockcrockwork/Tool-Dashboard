@@ -78,6 +78,10 @@ export type DialogSpec = {
   okLabel: string;
   bad?: boolean;
   onOk?: () => void;
+  /** Label of the cancel button (default キャンセル). */
+  cancelLabel?: string;
+  /** Called on キャンセル (button, Esc, the scrim) instead of the 「キャンセルしました」 toast. */
+  onCancel?: () => void;
 };
 
 export type MenuSpec = {

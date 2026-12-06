@@ -34,4 +34,7 @@ describe('search', () => {
     expect(newTabText('Bing', '', 1)).toBe('Bing の画像検索を新しいタブで開きます');
     expect(newTabText('Bing', 'https://e.com/%s', 1)).toBe('検索を新しいタブで開きます');
   });
+  it('every %s takes the words (review 2026-12-05 #22)', () => {
+    expect(buildSearchUrl({ eng: 'Google', url: 'https://x.jp/?q=%s&hl=%s', scope: 0, q: 'a b' })).toBe('https://x.jp/?q=a%20b&hl=a%20b');
+  });
 });
