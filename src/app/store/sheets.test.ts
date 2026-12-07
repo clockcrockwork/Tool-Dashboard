@@ -144,6 +144,9 @@ describe('fieldCheck (入力欄の補足とエラー)', () => {
     // %s in the host: invalid when searching (the search would silently go to Google), so an error here.
     expect(fieldCheck('search', 'url', 'https://%s.example.com', now).err).toContain('サイト名');
     expect(fieldCheck('search', 'url', 'https://x.com@%s/', now).err).toBeDefined();
+    // %s as the port: the reason is where %s is, not the scheme (review 2026-12-06 #22).
+    expect(fieldCheck('search', 'url', 'https://example.com:%s/', now).err).toContain('サイト名');
+    expect(fieldCheck('search', 'url', 'https://example.com:8080/?q=%s', now).err).toBeUndefined();
   });
   it('checks tax rates', () => {
     expect(fieldCheck('tax', 'rates', '10, 8', now).hint).toBeDefined();
