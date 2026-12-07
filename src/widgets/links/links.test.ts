@@ -57,4 +57,15 @@ describe('links', () => {
     expect(linkUrl('https://user@evil.example')).toEqual({ url: null, why: 'mail' });
     expect(linkView({ id: 1, label: '連絡', ic: 'link', url: 'user@example.com' }).missing).toContain('メールアドレス');
   });
+  it('only the scheme and the host are read as ASCII; the path, query and fragment open as typed (review 2026-12-06 #22)', () => {
+    expect(linkUrl('https://ja.wikipedia.org/wiki/㈱').url).toBe('https://ja.wikipedia.org/wiki/㈱');
+    expect(linkUrl('https://example.com/ｶﾀｶﾅ').url).toBe('https://example.com/ｶﾀｶﾅ');
+    expect(linkUrl('https://example.com/?q=①').url).toBe('https://example.com/?q=①');
+    expect(linkUrl('https://example.com#①').url).toBe('https://example.com#①');
+    expect(linkUrl('ｈｔｔｐｓ：／／ｅｘａｍｐｌｅ．ｃｏｍ／ｗｉｋｉ／㈱').url).toBe('https://example.com/ｗｉｋｉ／㈱');
+    expect(linkUrl('ｅｘａｍｐｌｅ．ｃｏｍ？ｑ＝①').url).toBe('https://example.com?ｑ＝①');
+    expect(linkUrl('　https://example.com/ａ　').url).toBe('https://example.com/ａ');
+    expect(linkUrl('user＠example.com')).toEqual({ url: null, why: 'mail' });
+    expect(linkUrl('ｊａｖａｓｃｒｉｐｔ：alert(1)')).toEqual({ url: null, why: 'scheme' });
+  });
 });
