@@ -225,6 +225,53 @@ describe('5つの状態', () => {
     expect(v.val).toBe('v:k');
     expect(s.state(d)).toBe('ok');
   });
+  it('戻って取り直している途中にまた離れても、次に戻ったとき取り直す（review 2026-12-06 #26）', async () => {
+    const s = src(null);
+    const d = make();
+    const a = counting();
+    const { v } = mount(() => s.use(d, 'rss', () => 'k', { adapter: a }));
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'k', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(500);
+    // Back: the second fetch starts; away again before it ends (it is aborted).
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    await nextTick();
+    expect(a.calls).toEqual(['k']);
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(v.val).toBe('init:k');
+    // Back again: fetched once more, and it settles (not left 「読み込み中」).
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    await nextTick();
+    expect(a.calls).toEqual(['k', 'k']);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(v.val).toBe('v:k');
+    expect(s.state(d)).toBe('ok');
+  });
+  it('取り直しの途中で部品を閉じても、作り直したとき取り直す（review 2026-12-06 #26）', async () => {
+    const s = src(null);
+    const d = make();
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'k', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await vi.advanceTimersByTimeAsync(500);
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    const a = counting();
+    const first = mount(() => s.use(d, 'rss', () => 'k', { adapter: a }));
+    await nextTick();
+    expect(a.calls).toEqual(['k']);
+    first.unmount();
+    const b = counting();
+    const { v } = mount(() => s.use(d, 'rss', () => 'k', { adapter: b }));
+    await nextTick();
+    expect(b.calls).toEqual(['k']);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(v.val).toBe('v:k');
+    expect(s.state(d)).toBe('ok');
+  });
   it('離れている間に終わった「もう一度」は、戻ったとき（部品を作り直したときも）取り直す。失敗なら失敗', async () => {
     const s = src(null);
     const d = make();
