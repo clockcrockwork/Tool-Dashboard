@@ -133,14 +133,19 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const refreshMs = opts.refreshMs === undefined ? def.refreshMs : opts.refreshMs;
     const r = runtime(d);
     const p = place(d, id, key());
-    let running: { ac: AbortController; key: string; g: number } | null = null;
+    let running: { ac: AbortController; key: string; g: number; again: boolean } | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
 
     const endStale = (): void => { if (r.st === 'stale') r.st = 'ok'; };
-    const cancel = (): void => {
+    /**
+     * `away`: stopped because the placement is not shown (or the part closed). A fetch of 「もう一度」 stopped so is fetched
+     * again on the next showing (review 2026-12-06 #26: it stayed 「読み込み中」 with the old content).
+     */
+    const cancel = (away = false): void => {
       if (!running) return;
       const ac = running.ac;
+      if (away && running.again) p.again = true;
       running = null;
       ac.abort();
       p.busy = false;
@@ -171,7 +176,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     function sync(): void {
       if (stopped) return;
       if (timer !== null) { clearTimeout(timer); timer = null; }
-      if (!isShown(d, id)) { cancel(); return; }
+      if (!isShown(d, id)) { cancel(true); return; }
       const k = key();
       if (p.again) { p.again = false; start(k, true); return; }
       if (p.key !== k) { start(k); return; }
@@ -186,7 +191,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     onScopeDispose(() => {
       stopped = true;
       if (timer !== null) clearTimeout(timer);
-      cancel();
+      cancel(true);
     });
     return p;
   };

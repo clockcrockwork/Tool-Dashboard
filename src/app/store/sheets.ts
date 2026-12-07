@@ -617,7 +617,7 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
       case 'empty': return { hint: '空のときは「検索先」で選んだサービスを使います' };
       case 'scheme': return { err: '「https://」で始まるURLを入れてください' };
       case 'nomark': return { err: '%s が入っていません。検索語を入れる場所に %s を書いてください' };
-      case 'host': return { err: '%s はサイト名の部分には書けません。/ や ? のあとに書いてください' };
+      case 'host': return { err: '%s はサイト名（ポート番号を含む）の部分には書けません。/ や ? のあとに書いてください' };
       case 'ok': return { hint: '%s のところに検索語が入ります' };
     }
   }
