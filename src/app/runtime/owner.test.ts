@@ -125,6 +125,28 @@ describe('担当のタブ (Web Locks)', () => {
     b.stop();
   });
 
+  it('a tab opened in front takes the charge at once (review 2026-12-06 #33: only visibilitychange did, which a new tab never gets)', async () => {
+    const locks = fakeLocks();
+    const a = webLockOwner(locks, ['alarm', 'agenda'], fakePage(true));
+    await a.ready;
+    const b = webLockOwner(locks, ['alarm', 'agenda'], fakePage(false));
+    let told = 0;
+    b.onChange(() => { told++; });
+    await b.ready;
+    await flush();
+    expect([a.owns('alarm'), a.owns('agenda'), b.owns('alarm'), b.owns('agenda')]).toEqual([false, false, true, true]);
+    expect(told).toBeGreaterThan(0);
+    // A opened in the background waits in line (as before).
+    const c = webLockOwner(locks, ['alarm', 'agenda'], fakePage(true));
+    await c.ready;
+    await flush();
+    expect([b.owns('alarm'), c.owns('alarm')]).toEqual([true, false]);
+    b.stop();
+    await flush();
+    expect(a.owns('alarm') || c.owns('alarm')).toBe(true);
+    a.stop(); c.stop();
+  });
+
   it('a stopped tab does not steal when shown', async () => {
     const locks = fakeLocks();
     const a = webLockOwner(locks, ['alarm'], fakePage(false));

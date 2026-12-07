@@ -44,22 +44,28 @@ test('片方のタブで書いたメモが、もう片方のタブにも出る�
   await expect(a.locator('.w[data-wid="memo"] textarea')).toHaveValue('タブ A で書いた');
 });
 
-test('アラームは担当の1枚だけが知らせ、そのタブを閉じると別のタブが引き継ぐ', async ({ context }) => {
+/** The lock `lgd:alarm`, held and queued (one tab in charge, the other waiting in line). */
+const alarmLock = (page: Page) => page.evaluate(async () => {
+  const q = await navigator.locks.query();
+  return [q.held?.filter(l => l.name === 'lgd:alarm').length, q.pending?.filter(l => l.name === 'lgd:alarm').length];
+});
+
+test('アラームは担当の1枚だけが知らせ、そのタブを閉じると別のタブが引き継ぐ。前面で新しく開いたタブが担当を引き取る', async ({ context }) => {
   await context.clock.install({ time: new Date('2026-11-19T06:59:00+09:00') });
   await seed(context, [true, true]);
   const a = await openTab(context);
+  // B opens in front (a new page is shown, as a tab opened from a bookmark): it takes the charge from A at once (review
+  // 2026-12-06 #33: it used to wait in line behind A, which kept the charge from the background).
   const b = await openTab(context);
+  await expect.poll(() => alarmLock(b)).toEqual([1, 1]);
   await context.clock.pauseAt(new Date('2026-11-19T06:59:50+09:00'));
   await context.clock.runFor(11_000);
-  await expect(alarmToasts(a, '07:00')).toHaveCount(1);
-  await expect(alarmToasts(b, '07:00')).toHaveCount(0);
-  await a.close();
-  // The lock passes to B shortly after A closes (the browser releases it asynchronously); wait until nobody is queued.
-  await expect.poll(() => b.evaluate(async () => {
-    const q = await navigator.locks.query();
-    return [q.held?.filter(l => l.name === 'lgd:alarm').length, q.pending?.filter(l => l.name === 'lgd:alarm').length];
-  })).toEqual([1, 0]);
+  await expect(alarmToasts(b, '07:00')).toHaveCount(1);
+  await expect(alarmToasts(a, '07:00')).toHaveCount(0);
+  await b.close();
+  // The lock passes back to A shortly after B closes (the browser releases it asynchronously); wait until nobody is queued.
+  await expect.poll(() => alarmLock(a)).toEqual([1, 0]);
   await context.clock.pauseAt(new Date('2026-11-19T22:29:50+09:00'));
   await context.clock.runFor(11_000);
-  await expect(alarmToasts(b, '22:30')).toHaveCount(1);
+  await expect(alarmToasts(a, '22:30')).toHaveCount(1);
 });

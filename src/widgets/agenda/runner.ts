@@ -50,7 +50,9 @@ export const agendaRunner: Runner = {
         sent.add(n.key);
         if (sent.size > SENT_MAX) sent.delete(sent.values().next().value ?? '');
         const text = agendaNoticeText(n.ev, now);
-        ctx.fire('agenda', { key: n.key, text, title: '予定', body: text, kind: 'info', stay: true }, n.at + AGENDA_LATE_MS);
+        // The same notice (event, time and lead) is still there when a waiting firing is told (review 2026-12-06 #33).
+        const still = (): boolean => notices().some(x => x.key === n.key);
+        ctx.fire('agenda', { key: n.key, text, title: '予定', body: text, kind: 'info', stay: true }, n.at + AGENDA_LATE_MS, still);
       }
       plan();
     }

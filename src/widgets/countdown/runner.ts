@@ -44,7 +44,8 @@ export const countdownRunner: Runner = {
       if (!day || dt !== date() || !on() || now < day.start) { plan(); return; }
       if (now >= day.end) return;
       d.setData<CountdownData>(id, { told: dt });
-      ctx.fire('countdown', countdownMsg(id, label(), dt), day.end);
+      // Still on, for the same date, when a waiting firing is told (review 2026-12-06 #33).
+      ctx.fire('countdown', countdownMsg(id, label(), dt), day.end, () => on() && date() === dt);
     }
     watch(() => [date(), label(), on()] as const, (cur, prev) => {
       const explicit = prev !== undefined && settingsOpen(d) && d.ui.sel === id;

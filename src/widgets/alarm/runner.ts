@@ -38,7 +38,9 @@ export const alarmRunner: Runner = {
         const at = occurrence(hm, now);
         if (at === null || rung.get(i) === at) continue;
         rung.set(i, at);
-        ctx.fire('alarm', { key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info', stay: true }, at + ALARM_LATE_MS);
+        // Still on, at the same time, when a waiting firing is told (review 2026-12-06 #33).
+        const still = (): boolean => on()[i] === true && times()[i] === hm;
+        ctx.fire('alarm', { key: 'alarm:' + id + ':' + String(i) + ':' + String(at), text: 'アラーム ' + hm, title: 'アラーム', body: hm, kind: 'info', stay: true }, at + ALARM_LATE_MS, still);
       }
       prev = now;
       plan();

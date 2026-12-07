@@ -104,8 +104,20 @@ export function webLockOwner(
   const ask = (task: string): Promise<void> => {
     asked.add(task);
     // `ready`: answered once held here, or once another tab is known to hold it (then wait in line).
+    // Held by another tab: a tab in front takes the charge (as on visibilitychange, which a tab opened in front never
+    // gets; review 2026-12-06 #33), one in the background waits in line.
+    // The steal comes after the `ifAvailable` request has ended (its end would otherwise be read as the stolen lock's).
+    const front = (): boolean => !!page && !page.hidden;
     return new Promise<void>((answered) => {
-      void take(task, { ifAvailable: true }, (granted) => { answered(); if (!granted) wait(task); }).finally(answered);
+      let granted = false;
+      void take(task, { ifAvailable: true }, (g) => {
+        granted = g;
+        answered();
+        if (!g && !front()) wait(task);
+      }).finally(() => {
+        answered();
+        if (!granted && front()) steal(task);
+      });
     });
   };
   const onVis = (): void => { if (page && !page.hidden) for (const t of asked) steal(t); };

@@ -13,6 +13,7 @@ import { resetNotifyApi } from './notify';
 import { webLockOwner, type LockManagerLike, type PageLike, type TabOwner } from './owner';
 import { runtimeOf, type PageVisibility } from './runtime';
 import { fakeLocks, fakeNotify, flushMicro, runDash, type RunDash } from './test-fixtures';
+import type { AgendaData } from '../../widgets/agenda/data';
 
 const at = (h: number, m: number, s = 0): number => new Date(2026, 10, 20, h, m, s).getTime();
 
@@ -117,3 +118,97 @@ describe('アラームを2枚以上のタブで（担当の引き取り・発火
     expect(rings(a) + rings(c)).toBe(0);
   });
 });
+
+describe('新しく前面で開いたタブ（レビュー 2026-12-06 #33）', () => {
+  it('裏の担当 A、前面で新しく開いた B（show は呼ばない）: B が担当になり 07:00 に一度だけ鳴らす。遅れて来た A は鳴らさない', async () => {
+    const locks = fakeLocks(), fired = memoryFiredLog();
+    const a = await openTab(locks, fired, true);
+    const b = await openTab(locks, fired, false);
+    await flushMicro();
+    expect([a.owner.owns('alarm'), b.owner.owns('alarm')]).toEqual([false, true]);
+    vi.advanceTimersByTime(10_000);
+    expect(rings(b)).toBe(1);
+    // A's background timer, held back to once a minute, comes at 07:01:01.
+    vi.setSystemTime(at(7, 1, 1));
+    runtimeOf(a.r.d).sched.run();
+    expect(rings(a)).toBe(0);
+    expect(rings(b)).toBe(1);
+  });
+});
+
+/**
+ * B judges a firing while A is in charge (it waits), then the setting changes in B, then A closes and B takes the charge.
+ * `change` null: nothing changes (the firing is told once, as before).
+ */
+async function waitThenChange(prep: (t: Tab) => void, change: ((t: Tab) => void) | null): Promise<Tab> {
+  const locks = fakeLocks(), fired = memoryFiredLog();
+  const a = await openTab(locks, fired, true);
+  const b = await openTab(locks, fired, true);
+  // A's timers are held back (only the clock moves); B judges.
+  prep(b);
+  vi.setSystemTime(at(7, 0, 10));
+  runtimeOf(b.r.d).sched.run();
+  expect(runtimeOf(b.r.d).waitingKeys()).toHaveLength(1);
+  vi.setSystemTime(at(7, 0, 20));
+  change?.(b);
+  a.close();
+  await flushMicro();
+  expect(b.owner.owns('alarm')).toBe(true);
+  expect(runtimeOf(b.r.d).waitingKeys()).toEqual([]);
+  return b;
+}
+
+describe('待っている発火は、知らせる前に今の設定で確かめる（レビュー 2026-12-06 #33）', () => {
+  const alarmOnly = (): void => {};
+  it('アラーム: 何も変えなければ一度鳴る', async () => {
+    const b = await waitThenChange(alarmOnly, null);
+    expect(rings(b)).toBe(1);
+  });
+  it('アラーム: 待っている間にオフにすると鳴らない', async () => {
+    const b = await waitThenChange(alarmOnly, (t) => { t.r.d.setData('alarm', { on: [false, false] }); });
+    expect(rings(b)).toBe(0);
+  });
+  it('アラーム: 待っている間に時刻を変えると鳴らない', async () => {
+    const b = await waitThenChange(alarmOnly, (t) => { t.r.d.setCfg('alarm', 'a1', '07:30'); });
+    expect(rings(b)).toBe(0);
+  });
+
+  const meeting = (t: Tab): void => {
+    t.r.d.setData('alarm', { on: [false, false] });
+    // 08:00 の会議、既定の1時間前 → 07:00 に知らせる.
+    t.r.d.setData<AgendaData>('agenda', { events: [{ id: 99, ts: at(8, 0), hasTime: true, n: '会議', c: 'a1' }] });
+  };
+  const told = (t: Tab): number => t.log.filter(x => x.includes('会議')).length;
+  it('予定: 何も変えなければ一度知らせる', async () => {
+    const b = await waitThenChange(meeting, null);
+    expect(told(b)).toBe(1);
+  });
+  it('予定: 待っている間に予定を消すと知らせない', async () => {
+    const b = await waitThenChange(meeting, (t) => { t.r.d.setData<AgendaData>('agenda', { events: [] }); });
+    expect(told(b)).toBe(0);
+  });
+  it('予定: 待っている間に通知を「しない」にすると知らせない', async () => {
+    const b = await waitThenChange(meeting, (t) => { t.r.d.setCfg('agenda', 'lead', 'しない'); });
+    expect(told(b)).toBe(0);
+  });
+
+  const deadline = (t: Tab): void => {
+    t.r.d.setData('alarm', { on: [false, false] });
+    t.r.d.setCfg('countdown', 'label', '締め切り');
+    t.r.d.setCfg('countdown', 'date', '2026-11-20');
+  };
+  const day = (t: Tab): number => t.log.filter(x => x.includes('締め切り')).length;
+  it('カウントダウン: 何も変えなければ一度知らせる', async () => {
+    const b = await waitThenChange(deadline, null);
+    expect(day(b)).toBe(1);
+  });
+  it('カウントダウン: 待っている間に「当日に通知」をオフにすると知らせない', async () => {
+    const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'notify', false); });
+    expect(day(b)).toBe(0);
+  });
+  it('カウントダウン: 待っている間に日付を変えると知らせない', async () => {
+    const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'date', '2026-12-24'); });
+    expect(day(b)).toBe(0);
+  });
+});
+

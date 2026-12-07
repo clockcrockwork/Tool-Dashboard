@@ -51,8 +51,10 @@ export type RunCtx = Readonly<{
    * A firing of a shared notice (アラーム・予定・カウントダウン, task `task`): notified once across the tabs, by the tab in
    * charge. In a tab not in charge it is kept waiting until `until` and notified if this tab takes the charge before then
    * and no tab has notified it yet (`fired.ts`). The runner counts the firing as judged either way.
+   * `still`: whether the firing is still meant under the settings now (asked before a waiting firing is notified; review
+   * 2026-12-06 #33: an alarm turned off while its firing waited rang when the charge came).
    */
-  fire: (task: string, msg: NotifyMsg, until: number) => void;
+  fire: (task: string, msg: NotifyMsg, until: number, still?: () => boolean) => void;
   /** The shared notification (`notify.ts`) for this placement. */
   notify: (msg: NotifyMsg) => NotifySent;
   /** Shows (or with null, clears) this placement in the 実行中 bar (see `Activity`). Cleared when the handler stops. */
@@ -84,7 +86,7 @@ export type Runner = Readonly<{ start: (ctx: RunCtx) => void }>;
 export type RequestPhase = 'run' | 'done' | 'fail' | 'cancel' | 'limit';
 
 export type RuntimeOptions = Readonly<{ owner?: OwnerLock; page?: PageVisibility; fired?: FiredLog }>;
-type Waiting = Readonly<{ id: string; task: string; msg: NotifyMsg; until: number }>;
+type Waiting = Readonly<{ id: string; task: string; msg: NotifyMsg; until: number; still?: () => boolean }>;
 
 type Slot = Readonly<{ rid: number; v: unknown }>;
 
@@ -281,7 +283,7 @@ export class Runtime {
   /** See `RunCtx.fire`. */
   private fire(w: Waiting): void {
     const key = w.msg.key;
-    if (this.d.now() >= w.until || this.fired.has(key) || !this.d.g.order.includes(w.id)) { this.waiting.delete(key); return; }
+    if (this.d.now() >= w.until || this.fired.has(key) || !this.d.g.order.includes(w.id) || (w.still && !w.still())) { this.waiting.delete(key); return; }
     if (!this.owner.owns(w.task)) { this.waiting.set(key, w); return; }
     this.waiting.delete(key);
     this.fired.add(key, this.d.now());
@@ -302,7 +304,7 @@ export class Runtime {
       at: (at, fn, sub) => { this.sched.at(key(sub), at, fn); },
       cancel: (sub) => { this.sched.cancel(key(sub)); },
       owns: task => this.owner.owns(task),
-      fire: (task, msg, until) => { this.fire({ id, task, msg, until }); },
+      fire: (task, msg, until, still) => { this.fire({ id, task, msg, until, ...(still ? { still } : {}) }); },
       notify: msg => notify(this.d, id, msg),
       active: (a) => { this.setActivity(id, a); },
     };
