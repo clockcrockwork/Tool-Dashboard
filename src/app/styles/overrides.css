@@ -27,6 +27,10 @@
   -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:var(--rim),var(--el2)}
 .runlist .run{display:flex;align-items:center;gap:6px}
 .runlist .rn{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* review 2026-12-06 #23: notices shown at the bottom (設定「トースト」の表示位置「下」) sit above the running bar while it is shown,
+   and the list it opens is in front of them (notices that stay until 止める covered 「実行中 N件」 and the list's 止める). */
+.dash:has(.runbar.open) .toasts.btm{bottom:calc(80px + var(--bh-r) + var(--sab,0px))}
+.runlist{z-index:41}
 .runbar .run,.runmeas .run{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .runbar .run+.run,.runmeas .run+.run{margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
 .runbar .rdot,.runlist .rdot,.runmeas .rdot{width:8px;height:8px;border-radius:50%;background:var(--a2);flex:none}

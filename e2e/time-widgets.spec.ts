@@ -170,6 +170,37 @@ test('実行中の表示: 一行に入らない幅では「実行中 N件」に�
   await expect(bar.getByRole('button', { name: '止める' })).toHaveCount(3);
 });
 
+test('実行中の表示: トーストを「下」にしても、残る知らせがバー・一覧を覆わない (review 2026-12-06 #23)', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 839 });
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5, notify: false } }, toast: { cfg: { pos: '下' } } });
+  await toWidget(page, 'pomo');
+  await w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' }).click();
+  await addRunning(page, [['recorder', '録音'], ['music', 'ミュージック'], ['mixer', '環境音']]);
+  // Five notices that stay until 止める (alarms and the like): three are shown, and 「ほか 2 件」.
+  await page.evaluate(() => {
+    const d = (window as unknown as { __lgdDash: { toast: (t: string, k: string, a: unknown, o: unknown) => number } }).__lgdDash;
+    for (let i = 1; i <= 5; i++) d.toast('アラーム 07:0' + String(i), 'info', { label: '止める', fn: () => {} }, { stay: true });
+  });
+  await expect(page.locator('.toasts.btm')).toContainText('ほか 2 件');
+  /** Whether the centre of each element is the element itself (nothing covers it). */
+  const free = (sel: string) => page.locator(sel).evaluateAll(els => els.map((e) => {
+    const r = e.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit && (hit === e || e.contains(hit));
+  }));
+  const toggle = page.locator('.runbar.open').getByRole('button', { name: '実行中 4件' });
+  await expect(toggle).toBeVisible();
+  expect(await free('.runbar.open .rn')).toEqual([true]);
+  // The notices themselves stay usable too.
+  expect(await free('.toasts.btm .toast button')).not.toContain(false);
+  await toggle.click();
+  await expect(page.locator('.runlist').getByRole('listitem')).toHaveCount(4);
+  expect(await free('.runlist .chip')).toEqual([true, true, true, true]);
+  expect(await free('.runlist .rn')).toEqual([true, true, true, true]);
+  await page.locator('.runlist').getByRole('listitem').filter({ hasText: '環境音' }).getByRole('button', { name: '止める' }).click();
+  expect(await page.evaluate(() => (window as unknown as { __stopped?: string[] }).__stopped)).toEqual(['mixer']);
+});
+
 test('アラーム: オンの時刻の分に入ると鳴る。スイッチは保存される', async ({ page }) => {
   await open(page, '2026-11-19T06:59:20+09:00');
   const alarm = w(page, 'alarm');
