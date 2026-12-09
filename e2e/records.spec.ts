@@ -255,7 +255,8 @@ async function browserPerms(page: Page, init: { mic?: BrowserPerm; notify?: Brow
         throw e;
       }
     };
-    Object.defineProperty(Notification, 'permission', { get: () => (state.notifications === 'prompt' ? 'default' : state.notifications) });
+    // WebKit on iPhone has no Notification API: leave it missing (throwing here also stopped the later init scripts).
+    if (typeof Notification !== 'undefined') Object.defineProperty(Notification, 'permission', { get: () => (state.notifications === 'prompt' ? 'default' : state.notifications) });
   }, init);
 }
 
@@ -470,6 +471,7 @@ test('予定の通知: 設定「通知」が10分前なら、未配置でも開�
 test('予定の通知: 既定は「1時間前」。設定でタイミングを選ぶと、共通の許可のお願いを予定のウィジェットに出す（利用者の決定 2026-11-30）', async ({ page }) => {
   await browserPerms(page, { notify: 'prompt' });
   await open(page);
+  test.skip(!await page.evaluate(() => 'Notification' in window), 'この環境には通知の仕組みが無い（iPhone の WebKit）');
   await toWidget(page, 'agenda');
   const ag = w(page, 'agenda');
   await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
@@ -489,6 +491,7 @@ test('予定の通知: 既定は「1時間前」。設定でタイミングを�
 test('予定の通知: 前に断った通知（ブラウザが拒否のまま）では、タイミングを選んでもお願いを出さず、設定は選んだまま', async ({ page }) => {
   await browserPerms(page, { notify: 'denied' });
   await open(page);
+  test.skip(!await page.evaluate(() => 'Notification' in window), 'この環境には通知の仕組みが無い（iPhone の WebKit）');
   await toWidget(page, 'agenda');
   const ag = w(page, 'agenda');
   await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
