@@ -185,6 +185,18 @@ export class Dashboard {
     this.saved[GLOBAL_KEY] = this.serializeGlobal();
     for (const id of this.g.order) this.saved[widgetKey(id)] = this.serializeWidget(id);
     if (this.locked.size) this.toast('この版では読めない保存データがあります。上書きせずに残しています', 'warn');
+    this.syncSaveState();
+  }
+  /** `ui.saveLocked` / `ui.saveFailing` from the sections now (after every change of `locked` or `pending`). */
+  private syncSaveState(): void {
+    this.ui.saveLocked = this.locked.size;
+    this.ui.saveFailing = this.pending.size > 0;
+  }
+  /** 「もう一度保存」: writes what is still pending. True when everything is saved now. */
+  retrySave(): boolean {
+    this.quietSave = true;
+    try { this.flush(); } finally { this.quietSave = false; }
+    return this.pending.size === 0;
   }
 
   /** Starts persistence/history watchers (one per section). Call once from the root component. */
@@ -539,6 +551,7 @@ export class Dashboard {
     }
     // Still failing: the next failed write does not toast again (the caller has told the user).
     this.saveFailing = this.pending.size > 0;
+    this.syncSaveState();
     return [...this.pending.keys()];
   }
   /** Writes every pending section; a failed one stays pending and is retried on the next write. */
@@ -557,6 +570,7 @@ export class Dashboard {
       this.toast('容量がいっぱいで保存できません', 'warn', { label: 'ファイルに保存', fn: () => { void this.exportFile(); } });
     }
     this.saveFailing = failed;
+    this.syncSaveState();
   }
   /** Whole export (実装ガイド 5章). Credentials/keys are never included. Locked sections are exported as saved. */
   exportJson(): string {
@@ -638,6 +652,7 @@ export class Dashboard {
       const key = widgetKey(id);
       if (this.locked.delete(key)) { delete this.saved[key]; this.write(key, this.serializeWidget(id)); }
     }
+    this.syncSaveState();
     // The shared history is about the replaced state; a reading is undone with its own snapshot (`restoreSnapshot`).
     this.resetHistory([]);
     return { ok: true };
@@ -686,6 +701,7 @@ export class Dashboard {
     this.saved = { ...s.saved };
     this.pending = new Map(s.pending);
     this.locked = new Map(s.locked);
+    this.syncSaveState();
     this.resetHistory(s.hist);
     this.go(s.page, false);
   }

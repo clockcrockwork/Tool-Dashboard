@@ -142,6 +142,12 @@ export type UiState = {
   mn: MenuSpec | null;
   mnQ: string;
   online: boolean;
+  /**
+   * Save problems, shown until they are gone (利用者の決定 2026-12-08: a toast of a few seconds was all, while changes
+   * were not saved): the sections kept read-only (newer or broken, never written), and whether some writes failed.
+   */
+  saveLocked: number;
+  saveFailing: boolean;
   /** 新しい版の帯 */
   upd: boolean;
   updLater: boolean;
