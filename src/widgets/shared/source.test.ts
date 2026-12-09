@@ -251,6 +251,49 @@ describe('5つの状態', () => {
     expect(v.val).toBe('v:k');
     expect(s.state(d)).toBe('ok');
   });
+  it('戻って取り直している途中に別のフィードへ変え、その取得が失敗したら失敗を出す（review 2026-12-08 #26）', async () => {
+    const s = src(null);
+    const d = make();
+    const key = ref('old');
+    let fail = false;
+    const calls: string[] = [];
+    const base = sampleAdapter((k: string) => 'v:' + k, FETCH);
+    const a: SourceAdapter<string> = { fetch: (k, signal) => { calls.push(k); return fail ? new Promise<string>((_r, rej) => { setTimeout(() => { rej(new Error('net')); }, FETCH); }) : base.fetch(k, signal); } };
+    const { v } = mount(() => s.use(d, 'rss', () => key.value, { adapter: a }));
+    s.setState(d, 'err');
+    s.retry(d, 'rss', 'old', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    d.g.place = { ...d.g.place, rss: 'g1' };
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(500);
+    // Back: fetched again automatically; another feed is chosen before it ends, and that fetch fails.
+    d.g.place = { ...d.g.place, rss: 'g0' };
+    await nextTick();
+    expect(calls).toEqual(['old']);
+    fail = true;
+    key.value = 'new';
+    await nextTick();
+    expect(calls).toEqual(['old', 'new']);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(s.state(d)).toBe('err');
+    expect(v.val).toBe('init:old');
+    // From the failure, 「もう一度」 works.
+    s.retry(d, 'rss', 'new', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
+    expect(s.state(d)).toBe('load');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(s.state(d)).toBe('ok');
+  });
+  it('表示テストで決めた「読み込み中」は、取得の失敗で上書きしない', async () => {
+    const s = src(null);
+    const d = make();
+    const key = ref('a');
+    const a: SourceAdapter<string> = { fetch: () => new Promise<string>((_r, rej) => { setTimeout(() => { rej(new Error('net')); }, FETCH); }) };
+    mount(() => s.use(d, 'rss', () => key.value, { adapter: a }));
+    s.setState(d, 'load');
+    key.value = 'b';
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(s.state(d)).toBe('load');
+  });
   it('取り直しの途中で部品を閉じても、作り直したとき取り直す（review 2026-12-06 #26）', async () => {
     const s = src(null);
     const d = make();
