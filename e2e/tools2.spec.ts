@@ -103,7 +103,9 @@ test.describe('表', () => {
     await expect(w(page, 'table').locator('input[aria-label="A5"]')).toHaveValue('もも');
   });
 
-  test('CSV のコピーは書けたことを確かめてから「CSVでコピーしました」。形式を切り替えると Markdown', async ({ page, context }) => {
+  test('CSV のコピーは書けたことを確かめてから「CSVでコピーしました」。形式を切り替えると Markdown', async ({ page, context, browserName }) => {
+    // WebKit cannot be given the clipboard permissions (grantPermissions: Unknown permission: clipboard-write). Same as tools.spec.
+    test.skip(browserName !== 'chromium', 'クリップボードの許可は Chromium で確かめる。WebKit は未確認');
     await allowClipboard(context);
     await open(page);
     await toWidget(page, 'table');
