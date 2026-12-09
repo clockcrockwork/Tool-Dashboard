@@ -15,3 +15,7 @@
 
 /* 全画面の隠し方はプロトタイプに無い。通常と同じ .veilc（目の印と「表示する」）を出し、中身は描かない（FullScreenVeil）。 */
 .fsw.veil>.veilc{display:grid}
+/* review 2026-12-08 #22: the root is the screen's height, never more (it had min-height 480px, so a phone turned sideways,
+   342–360px high, put the bottom bar and the running bar below the screen). 100dvh: the height with the browser's bars
+   shown (100vh is the height with them hidden, which can hide the bottom bar behind them); 100vh where dvh is unknown. */
+.dash{height:100vh;height:100dvh}

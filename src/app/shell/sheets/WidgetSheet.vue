@@ -24,6 +24,7 @@ import SizeGrid from '../../parts/SizeGrid.vue';
 import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { openSel } from './selectMenu';
+import { linkFieldErr } from '../../../widgets/links/links';
 
 const d = useDash();
 const st = sheetState(d);
@@ -90,9 +91,9 @@ const items = computed(() => {
   const id = sel.value;
   if (!id || !hasItems.value) return [];
   return itemsOf(d, id).map((it, i) => {
-    const u = String(it.url ?? '').trim();
-    const bad = !!(u && !u.startsWith('http://') && !u.startsWith('https://') && st.touched['link.' + String(it.id)]);
-    return { it, i, d: iconPath(it.ic), open: st.pick === it.id, ubad: bad };
+    // The same check as opening the link (review 2026-12-08 #22: full-width input, no scheme or a mail address differed).
+    const err = st.touched['link.' + String(it.id)] ? linkFieldErr(String(it.url ?? '')) : null;
+    return { it, i, d: iconPath(it.ic), open: st.pick === it.id, ubad: !!err, uerr: err ?? '' };
   });
 });
 const bulkNo = computed(() => !parseBulkLinks(st.bulkTx).length);
@@ -137,7 +138,7 @@ function onFile(e: Event, itemId: number): void {
       <div class="sl">項目</div>
       <template v-for="ir in items" :key="ir.it.id">
         <div class="itr"><button class="btn" :class="ir.open ? 'on' : ''" aria-label="アイコンを選ぶ" :aria-expanded="ir.open ? 'true' : 'false'" @click="st.pick = ir.open ? null : ir.it.id"><Icon v-if="!ir.it.img" :d="ir.d" /><img v-else class="hbi" alt="" :src="ir.it.img"></button><input class="inp" aria-label="名前" placeholder="名前" :value="ir.it.label" @input="patchItem(d, sel, ir.it.id, { label: val($event) })" @keydown.stop><button class="nb" aria-label="この項目を削除" @click="removeItem(d, sel, ir.it.id)"><Icon :d="IC.close" :size="16" /></button></div>
-        <template v-if="isLinks"><div class="itr" style="margin-top: 4px"><input class="inp" :class="ir.ubad ? 'err' : ''" type="url" inputmode="url" aria-label="リンク先のURL" :aria-invalid="ir.ubad ? 'true' : 'false'" :aria-describedby="ir.ubad ? 'lu-' + ir.i : undefined" placeholder="https://" :value="ir.it.url ?? ''" @input="patchItem(d, sel, ir.it.id, { url: val($event) })" @blur="touch('link.' + ir.it.id)" @keydown.stop></div><span v-if="ir.ubad" :id="'lu-' + ir.i" class="ferr" style="margin-top: 4px"><Icon :d="SI.err" />「https://」で始まるURLを入れてください</span></template>
+        <template v-if="isLinks"><div class="itr" style="margin-top: 4px"><input class="inp" :class="ir.ubad ? 'err' : ''" type="url" inputmode="url" aria-label="リンク先のURL" :aria-invalid="ir.ubad ? 'true' : 'false'" :aria-describedby="ir.ubad ? 'lu-' + ir.i : undefined" placeholder="https://" :value="ir.it.url ?? ''" @input="patchItem(d, sel, ir.it.id, { url: val($event) })" @blur="touch('link.' + ir.it.id)" @keydown.stop></div><span v-if="ir.ubad" :id="'lu-' + ir.i" class="ferr" style="margin-top: 4px"><Icon :d="SI.err" />{{ ir.uerr }}</span></template>
         <div v-if="ir.open" class="ipg" role="group" aria-label="アイコン">
           <button v-for="ic in ITEM_ICONS" :key="ic[0]" class="nb" :class="!ir.it.img && ir.it.ic === ic[0] ? 'on' : ''" :aria-label="ic[1]" :aria-pressed="!ir.it.img && ir.it.ic === ic[0] ? 'true' : 'false'" @click="patchItem(d, sel, ir.it.id, { ic: ic[0], img: null }); st.pick = null"><Icon :d="ic[2]" /></button>
           <label class="nb" aria-label="画像を読み込む" style="cursor: pointer"><Icon :d="SI.image" /><input class="vh" type="file" accept="image/*" @change="onFile($event, ir.it.id)"></label>

@@ -215,7 +215,7 @@ watch(() => d.ui.page, p => {
     :class="{ edit: d.ui.edit }"
     :data-theme="theme"
     tabindex="0"
-    :style="[{ position: 'relative', height: '100vh', minHeight: '480px', overflow: 'hidden' }, d.rootVars()]"
+    :style="[{ position: 'relative', overflow: 'hidden' }, d.rootVars()]"
     @keydown="onKey"
   >
     <div class="amb" aria-hidden="true" />
