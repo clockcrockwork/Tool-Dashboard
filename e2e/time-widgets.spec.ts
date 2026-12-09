@@ -12,10 +12,15 @@ import { REGISTRY } from '../src/app/registry/registry';
 const KINDS = ['gantt', 'world', 'alarm', 'pomo', 'countdown', 'stopwatch', 'punch', 'timelog'];
 const VEILED_TOAST = '通知があります。人前では隠すがオンなので、内容はウィジェットで確認してください';
 
-type Seed = { gs?: Record<string, unknown>; unplaced?: string[] };
+/**
+ * `paused`: the clock stands still at `at` from before the page loads (review 2026-12-08 #23: an installed clock also follows
+ * real time, so a load slower than the margin put a later `pauseAt` in the past). Move it with `page.clock.runFor`.
+ */
+type Seed = { gs?: Record<string, unknown>; unplaced?: string[]; paused?: boolean };
 
 async function open(page: Page, at: string, widgets: Record<string, Record<string, unknown>> = {}, seed: Seed = {}): Promise<void> {
   await page.clock.install({ time: new Date(at) });
+  if (seed.paused) await page.clock.pauseAt(new Date(at));
   const placed = KINDS.filter(k => !(seed.unplaced ?? []).includes(k));
   const items: Record<string, string> = {
     'lgd.v1:global': JSON.stringify({
@@ -202,16 +207,30 @@ test('実行中の表示: トーストを「下」にしても、残る知らせ
   expect(await page.evaluate(() => (window as unknown as { __stopped?: string[] }).__stopped)).toEqual(['mixer']);
 });
 
+test('実行中の表示: スマホの横向き（高さ 360px）でもバーが画面の中に出る (review 2026-12-08 #22)', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 360 });
+  await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5, notify: false } } });
+  await toWidget(page, 'pomo');
+  await w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' }).click();
+  const bar = page.locator('.runbar.open');
+  await expect(bar).toContainText('ポモドーロ');
+  for (const sel of ['.runbar.open', '.nav']) {
+    const box = await page.locator(sel).boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= 360).toBe(true);
+  }
+  await bar.getByRole('button', { name: '止める' }).click();
+  await expect(bar).toHaveCount(0);
+});
+
 test('アラーム: オンの時刻の分に入ると鳴る。スイッチは保存される', async ({ page }) => {
-  // `clock.install` の時計は実時間でも進む（読み込みとクリックで約1秒）。境目の前後を確かめるため、準備のあとで止めてから進める.
-  await open(page, '2026-11-19T06:59:00+09:00');
+  await open(page, '2026-11-19T06:59:20+09:00', {}, { paused: true });
   const alarm = w(page, 'alarm');
   await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
   await expect(page.locator('.toast').filter({ hasText: '22:30 オン' })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('lgd.v1:w:alarm') ?? '')).toContain('"on":[true,true]');
-  // Rings at 07:00:00, and the notice stays until 止める (review 2026-12-04 #23). The clock is stopped first: an installed
-  // clock also follows real time, so slow steps above could pass 07:00 before the check (the failure seen in review #23).
-  await page.clock.pauseAt(new Date('2026-11-19T06:59:50+09:00'));
+  // Rings at 07:00:00, and the notice stays until 止める (review 2026-12-04 #23). The clock stands still from the start
+  // (`paused`), so slow steps above cannot pass 07:00 before the check.
+  await page.clock.runFor(30_000);
   const ring = page.locator('.toast').filter({ hasText: 'アラーム 07:00' });
   await page.clock.runFor(9_000);
   await expect(ring).toHaveCount(0);
@@ -273,9 +292,8 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
   });
 
   test('アラーム: 鳴っている知らせは、あとから「中身を隠す」をオンにするとすぐ伏せる。止めるはそのまま (利用者の決定 U10)', async ({ page }) => {
-    await open(page, '2026-11-19T06:59:50+09:00', { alarm: { cfg: { veil: true }, dv: 1, data: { on: [true, false] } } });
-    await page.clock.pauseAt(new Date('2026-11-19T06:59:55+09:00'));
-    await page.clock.runFor(6_000);
+    await open(page, '2026-11-19T06:59:50+09:00', { alarm: { cfg: { veil: true }, dv: 1, data: { on: [true, false] } } }, { paused: true });
+    await page.clock.runFor(11_000);
     const ring = page.locator('.toast').filter({ hasText: 'アラーム 07:00' });
     await expect(ring).toBeVisible();
     // Turned on from the list sheet (the eye button), as before sharing the screen.
