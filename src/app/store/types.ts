@@ -159,6 +159,8 @@ export type UiState = {
    */
   saveLocked: number;
   saveFailing: boolean;
+  /** The save problem band was put away (「しまう」): the bottom bar keeps a mark until the problem is gone or a new one comes. */
+  saveBandHidden: boolean;
   /** 新しい版の帯 */
   upd: boolean;
   updLater: boolean;

@@ -171,6 +171,11 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
     // reload (more than 3 seconds before the check) does not make it gone already (review 2026-12-05 #23).
     await open(page, '2026-11-19T10:24:36+09:00', { punch: raw }, { paused: true });
     await expect(page.locator('.toast').filter({ hasText: LOCKED_TOAST })).toBeVisible();
+    // The state stays shown until the section is readable again (利用者の決定 2026-12-09); put away, a mark stays.
+    const band = page.locator('.offp.savep[data-save="locked"]');
+    await expect(band).toBeVisible();
+    await band.getByRole('button', { name: /^しまう/ }).click();
+    await expect(page.getByRole('button', { name: '保存の問題を表示' })).toBeVisible();
     await page.clock.resume();
     await toWidget(page, 'punch');
     const punch = w(page, 'punch');
@@ -186,6 +191,7 @@ test.describe('(c) v1 の記録（打刻の並び）', () => {
     await page.reload();
     expect(await savedPunch(page)).toBe(raw);
     await expect(page.locator('.toast').filter({ hasText: LOCKED_TOAST })).toBeVisible();
+    await expect(page.locator('.offp.savep[data-save="locked"]')).toBeVisible();
   });
 });
 
