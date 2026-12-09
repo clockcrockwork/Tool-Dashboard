@@ -307,6 +307,13 @@ describe('#2 変わった区画だけ書く', () => {
     expect(d.retrySave()).toBe(true);
     expect(d.ui.saveFailing).toBe(false);
     expect(JSON.parse(store.get(widgetKey('memo')) ?? '{}')).toMatchObject({ data: { text: 'big' } });
+    // Put away, then a new failure: the band comes back.
+    d.showSaveBand(false);
+    failNext();
+    d.setData('memo', { text: 'bigger' });
+    await nextTick();
+    expect(d.ui.saveFailing).toBe(true);
+    expect(d.ui.saveBandHidden).toBe(false);
     stop();
   });
   it('the save problem stays shown until it is gone: unreadable sections until a file replaces them', () => {
