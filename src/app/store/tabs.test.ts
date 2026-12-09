@@ -194,6 +194,21 @@ describe('タブ間の同期 (storage event)', () => {
     stop();
   });
 
+  it('the save problem band follows what other tabs write: a section another tab made unreadable shows it, a readable write clears it (利用者の決定 2026-12-09)', async () => {
+    const shared = memoryStore();
+    let t = 1_000_000;
+    const d = new Dashboard({ store: shared, dataDefs: DEFS, now: () => (t += 1000), setTimeout: () => 0 });
+    const stop = d.start();
+    await nextTick();
+    expect(d.ui.saveLocked).toBe(0);
+    shared.remote(widgetKey('memo'), JSON.stringify({ v: 99, cfg: {}, data: { text: 'newer' } }));
+    expect(d.ui.saveLocked).toBe(1);
+    shared.remote(widgetKey('memo'), JSON.stringify({ v: 1, dv: 1, cfg: {}, data: { text: 'readable again' } }));
+    expect(d.lockedKeys()).toEqual([]);
+    expect(d.ui.saveLocked).toBe(0);
+    stop();
+  });
+
   it('global section: A removes the memo and B removes the TODO close together — both stay removed (per placement, review 2026-12-05 #33)', async () => {
     const { shared, tab, deliver } = twoTabs(true);
     const a = tab(), b = tab();

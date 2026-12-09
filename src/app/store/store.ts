@@ -678,6 +678,9 @@ export class Dashboard {
    * was already replaced never puts the older text back.
    */
   applyRemote(key: string, event: string | null): void {
+    try { this.applyRemoteKey(key, event); } finally { this.syncSaveState(); }
+  }
+  private applyRemoteKey(key: string, event: string | null): void {
     if (!key.startsWith(KEY_PREFIX)) return;
     let value: string | null;
     try { value = this.store.get(key); } catch { value = event; }
