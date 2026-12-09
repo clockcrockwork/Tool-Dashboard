@@ -168,3 +168,24 @@ test('クイックリンクの設定欄は、開くときと同じ判定で URL 
   expect(await tell('user@example.com')).toContain('メールアドレス');
 });
 
+
+test('読めない保存データがあるあいだ、保存の状態が出たままになる (利用者の決定 2026-12-08 「保存エラー」)', async ({ page }) => {
+  // A memo saved by a newer version (dv 9): this version keeps it and does not write over it.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seededLocked')) {
+      localStorage.setItem('lgd.v1:w:memo', JSON.stringify({ v: 1, dv: 9, cfg: {}, data: { text: 'newer' } }));
+      sessionStorage.setItem('seededLocked', '1');
+    }
+  });
+  await open(page);
+  const band = page.locator('.offp.savep[data-save="locked"]');
+  await expect(band).toBeVisible();
+  await expect(band).toContainText('この版で読めない保存データがあります');
+  // The first toast goes away; the band stays (the problem has not gone).
+  await page.clock.runFor(30_000);
+  await expect(page.locator('.toast', { hasText: '上書きせずに残しています' })).toHaveCount(0);
+  await expect(band).toBeVisible();
+  await expect(band.getByRole('button', { name: 'ファイルに保存' })).toBeVisible();
+  await expect(page.locator('.offp.savep[data-save="failing"]')).toBeHidden();
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('lgd.v1:w:memo') ?? '{}')).dv).toBe(9);
+});
