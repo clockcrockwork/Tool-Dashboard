@@ -75,7 +75,7 @@ test('打刻: 出勤でタイムログにも記録し、元に戻すはその行
 test('ポモドーロ: 通知の許否がまだなら共通の枠の許可のお願い。「通知しない」で設定を切って始める', async ({ page }) => {
   await open(page, '2026-11-19T10:24:36+09:00');
   const pomo = w(page, 'pomo');
-  const perm = await page.evaluate(() => Notification.permission);
+  const perm = await page.evaluate(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
   test.skip(perm !== 'default', 'この環境の通知の許可が ' + perm);
   await pomo.getByRole('button', { name: 'スタート・一時停止' }).click();
   await expect(pomo.locator('.pmw .perm')).toContainText('終わったら通知しますか？');
@@ -313,7 +313,7 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
 
   test('アラーム: スイッチをオンにしたとき、通知の許否がまだなら共通の枠の許可のお願い（オンのまま）', async ({ page }) => {
     await open(page, '2026-11-19T10:24:36+09:00');
-    const perm = await page.evaluate(() => Notification.permission);
+    const perm = await page.evaluate(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
     test.skip(perm !== 'default', 'この環境の通知の許可が ' + perm);
     const alarm = w(page, 'alarm');
     await alarm.getByRole('switch', { name: 'アラーム 22:30' }).click();
@@ -329,7 +329,8 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
 
   test('ポモドーロ: 一時利用で始めて閉じても一度だけ終わる。開き直しても二重に始まらない', async ({ page, context }) => {
     await context.grantPermissions(['notifications']);
-    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } }, { unplaced: ['pomo'] });
+    // The clock stands still between the steps (WebKit on CI took more than 6 seconds from Start to the check: 02:54).
+    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } }, { unplaced: ['pomo'], paused: true });
     await useWithoutPlacing(page, 'ポモドーロ');
     const pomo = w(page, 'pomo');
     await expect(pomo).toHaveClass(/\btmp\b/);
