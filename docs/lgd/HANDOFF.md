@@ -131,6 +131,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium npx playwright tes
 - 作業ツリーを複数使うときは**ポートがぶつかる**。e2e は上のように別の番号の設定を作って回し、終わったら消す。再現度テストは `npx vite --host 127.0.0.1 --port 4399 --strictPort` を別に起こして `npm run vrt -- --url http://127.0.0.1:4399/`。
 - この環境の Chromium は `/opt/pw-browsers/chromium`。Playwright を入れ直さない。
 - 再現度テストは時刻を 2026-11-19 10:24:36（JST）に固定している。値の決め方は [vrt.md](./vrt.md)。
+- 再現度テストは**基準画像と同じ Chromium**（`chromium_headless_shell` 1243、157.0.8103.78）で撮る。e2e のために新しい Chromium（1254）を入れると、再現度テストもそちらで撮ってしまい、合格の境目にある画面（`p2e-settings-ai` の mobile）が落ちる（2026-12-09）。そのときは `VRT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell` を付けて回す（[vrt-results](./vrt-results.md) の help mobile の切り分けと同じ原因）。
 
 ## 6. 決まりごと（コミット・PR・資料）
 
