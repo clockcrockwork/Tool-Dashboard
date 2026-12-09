@@ -26,3 +26,4 @@
 .offp.savep>span{flex:1 1 220px;min-width:0}
 .offp.savep>.chip{font-weight:600;background:none;margin:-6px -6px -6px 0}
 .offp.savep>span+.chip{margin-left:auto}
+.nb.savei{color:var(--a2)}

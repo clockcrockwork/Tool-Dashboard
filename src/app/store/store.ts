@@ -189,8 +189,15 @@ export class Dashboard {
   }
   /** `ui.saveLocked` / `ui.saveFailing` from the sections now (after every change of `locked` or `pending`). */
   private syncSaveState(): void {
-    this.ui.saveLocked = this.locked.size;
-    this.ui.saveFailing = this.pending.size > 0;
+    const failing = this.pending.size > 0, locked = this.locked.size;
+    // A new problem shows the band again, even if it was put away.
+    if ((failing && !this.ui.saveFailing) || locked > this.ui.saveLocked) this.ui.saveBandHidden = false;
+    this.ui.saveLocked = locked;
+    this.ui.saveFailing = failing;
+  }
+  /** 「しまう」 the save problem band (false), or show it again from the bottom bar's mark (true). */
+  showSaveBand(show: boolean): void {
+    this.ui.saveBandHidden = !show;
   }
   /** 「もう一度保存」: writes what is still pending. True when everything is saved now. */
   retrySave(): boolean {
