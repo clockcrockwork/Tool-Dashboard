@@ -292,6 +292,33 @@ describe('#2 変わった区画だけ書く', () => {
     expect(writes.sort()).toEqual([widgetKey('clock'), widgetKey('memo')].sort());
     expect(JSON.parse(store.get(widgetKey('memo')) ?? '{}')).toMatchObject({ data: { text: 'big' } });
   });
+  it('the save problem stays shown until it is gone: failed writes until a write goes through (review 2026-12-08 「保存エラー」)', async () => {
+    const { store, failNext } = spied();
+    const { d } = make(store);
+    const stop = d.start();
+    expect(d.ui.saveFailing).toBe(false);
+    failNext();
+    d.setData('memo', { text: 'big' });
+    await nextTick();
+    expect(d.ui.saveFailing).toBe(true);
+    // The toast may be gone; the state stays until a write goes through.
+    d.dropToast(d.ui.toasts.at(-1)?.id ?? -1);
+    expect(d.ui.saveFailing).toBe(true);
+    expect(d.retrySave()).toBe(true);
+    expect(d.ui.saveFailing).toBe(false);
+    expect(JSON.parse(store.get(widgetKey('memo')) ?? '{}')).toMatchObject({ data: { text: 'big' } });
+    stop();
+  });
+  it('the save problem stays shown until it is gone: unreadable sections until a file replaces them', () => {
+    const init = { [widgetKey('memo')]: JSON.stringify({ v: 1, dv: 9, cfg: {}, data: { text: 'from v9' } }) };
+    const { store } = spied(init);
+    const { d } = make(store);
+    expect(d.ui.saveLocked).toBe(1);
+    const r = d.importJson(d.exportJson().replace('"dv":9', '"dv":1').replace('from v9', 'read again'));
+    expect(r.ok).toBe(true);
+    expect(d.lockedKeys()).toEqual([]);
+    expect(d.ui.saveLocked).toBe(0);
+  });
   it('setCfg applies the same check as restore and import', () => {
     const { d } = make();
     expect(d.setCfg('memo', 'size', 1_000_000)).toBe(false);
