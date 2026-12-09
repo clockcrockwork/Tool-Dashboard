@@ -35,3 +35,7 @@
 .runbar .run+.run,.runmeas .run+.run{margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
 .runbar .rdot,.runlist .rdot,.runmeas .rdot{width:8px;height:8px;border-radius:50%;background:var(--a2);flex:none}
 .runbar .rn,.runlist .rn,.runmeas .rn{appearance:none;border:0;background:none;color:inherit;font-size:var(--fs-m);min-height:var(--bh);padding:0 4px;cursor:pointer}
+/* review 2026-12-08 #22: the root is the screen's height, never more (it had min-height 480px, so a phone turned sideways,
+   342–360px high, put the bottom bar and the running bar below the screen). 100dvh: the height with the browser's bars
+   shown (100vh is the height with them hidden, which can hide the bottom bar behind them); 100vh where dvh is unknown. */
+.dash{height:100vh;height:100dvh}
