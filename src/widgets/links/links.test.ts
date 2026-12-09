@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addLink, initialLinks, linksData, removeLink, updateLink } from './data';
-import { linkUrl, linkView } from './links';
+import { linkFieldErr, linkUrl, linkView } from './links';
 import { iconPath } from '../../app/registry/icons';
 
 describe('links', () => {
@@ -56,6 +56,14 @@ describe('links', () => {
     expect(linkUrl('mailto:user@example.com')).toEqual({ url: null, why: 'mail' });
     expect(linkUrl('https://user@evil.example')).toEqual({ url: null, why: 'mail' });
     expect(linkView({ id: 1, label: '連絡', ic: 'link', url: 'user@example.com' }).missing).toContain('メールアドレス');
+  });
+  it('the settings field tells the same as opening (review 2026-12-08 #22)', () => {
+    expect(linkFieldErr('')).toBeNull();
+    expect(linkFieldErr('ｈｔｔｐｓ：／／ｅｘａｍｐｌｅ．ｃｏｍ/㈱?q=①')).toBeNull();
+    expect(linkFieldErr('example.com/docs')).toBeNull();
+    expect(linkFieldErr('javascript:alert(1)')).toContain('https://');
+    expect(linkFieldErr('ftp://example.com')).toContain('https://');
+    expect(linkFieldErr('user@example.com')).toContain('メールアドレス');
   });
   it('only the scheme and the host are read as ASCII; the path, query and fragment open as typed (review 2026-12-06 #22)', () => {
     expect(linkUrl('https://ja.wikipedia.org/wiki/㈱').url).toBe('https://ja.wikipedia.org/wiki/㈱');
