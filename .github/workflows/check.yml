@@ -1,8 +1,9 @@
 name: Tool-Dashboard checks
 
 on:
+  # Every pull request, also those stacked on another PR's branch (the liquid-glass dashboard is a stack of PRs, each
+  # based on the one below; with `branches: [main]` only the bottom one was ever checked).
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 

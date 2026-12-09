@@ -39,3 +39,10 @@
    342–360px high, put the bottom bar and the running bar below the screen). 100dvh: the height with the browser's bars
    shown (100vh is the height with them hidden, which can hide the bottom bar behind them); 100vh where dvh is unknown. */
 .dash{height:100vh;height:100dvh}
+/* 利用者の決定 2026-12-08 「保存エラー 解消されるまで状態を表示」: the save problem bands stay while the problem lasts,
+   in the toast column (above the toasts), and take clicks (the column itself lets them through). */
+.offp.savep{pointer-events:auto;flex-wrap:wrap;row-gap:4px;max-width:min(560px,calc(100vw - 24px))}
+.offp.savep>.i{width:18px;height:18px}
+.offp.savep>span{flex:1 1 220px;min-width:0}
+.offp.savep>.chip{font-weight:600;background:none;margin:-6px -6px -6px 0}
+.offp.savep>span+.chip{margin-left:auto}
