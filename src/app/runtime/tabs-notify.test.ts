@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, watch } from 'vue';
-import { memoryStore } from '../store/persist';
+import { memoryStore, type SectionStore } from '../store/persist';
 import { memoryFiredLog, type FiredLog } from './fired';
 import { resetNotifyApi } from './notify';
 import { webLockOwner, type LockManagerLike, type PageLike, type TabOwner } from './owner';
@@ -34,11 +34,12 @@ function tabDoc(hidden: boolean): { doc: PageLike; page: PageVisibility; show: (
 type Tab = { r: RunDash; owner: TabOwner; show: () => void; hide: () => void; log: string[]; close: () => void };
 const tabs: Tab[] = [];
 
-async function openTab(locks: LockManagerLike, fired: FiredLog, hidden: boolean): Promise<Tab> {
+/** `store`: the saved data (one store for several tabs, or a reopen, shares what was saved). */
+async function openTab(locks: LockManagerLike, fired: FiredLog, hidden: boolean, store: SectionStore = memoryStore()): Promise<Tab> {
   const t = tabDoc(hidden);
   const owner = webLockOwner(locks, ['alarm', 'agenda', 'countdown'], t.doc);
   await owner.ready;
-  const r = runDash(memoryStore(), { owner, fired, page: t.page });
+  const r = runDash(store, { owner, fired, page: t.page });
   const log: string[] = [];
   const scope = effectScope(true);
   const seen = new Set<number>();
@@ -209,6 +210,68 @@ describe('待っている発火は、知らせる前に今の設定で確かめ�
   it('カウントダウン: 待っている間に日付を変えると知らせない', async () => {
     const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'date', '2026-12-24'); });
     expect(day(b)).toBe(0);
+  });
+});
+
+describe('知らせる文と、知らせた記録（レビュー 2026-12-08 #33）', () => {
+  it('予定: 待っている間に予定名を直すと、新しい名前で知らせる', async () => {
+    const b = await waitThenChange((t) => {
+      t.r.d.setData('alarm', { on: [false, false] });
+      t.r.d.setData<AgendaData>('agenda', { events: [{ id: 99, ts: at(8, 0), hasTime: true, n: '旧会議', c: 'a1' }] });
+    }, (t) => { t.r.d.setData<AgendaData>('agenda', { events: [{ id: 99, ts: at(8, 0), hasTime: true, n: '新会議', c: 'a1' }] }); });
+    expect(b.log.filter(x => x.includes('新会議'))).toHaveLength(1);
+    expect(b.log.filter(x => x.includes('旧会議'))).toHaveLength(0);
+  });
+  it('カウントダウン: 待っている間に名前を直すと、新しい名前で知らせる', async () => {
+    const b = await waitThenChange((t) => {
+      t.r.d.setData('alarm', { on: [false, false] });
+      t.r.d.setCfg('countdown', 'label', '旧締め切り');
+      t.r.d.setCfg('countdown', 'date', '2026-11-20');
+    }, (t) => { t.r.d.setCfg('countdown', 'label', '新締め切り'); });
+    expect(b.log.filter(x => x.includes('新締め切り'))).toHaveLength(1);
+    expect(b.log.filter(x => x.includes('旧締め切り'))).toHaveLength(0);
+  });
+
+  /** A in charge with its timers held back, B (not in charge, the same saved data) judges the day of the countdown. */
+  async function judgedByB(): Promise<{ store: SectionStore; locks: LockManagerLike; fired: FiredLog; a: Tab; b: Tab }> {
+    const locks = fakeLocks(), fired = memoryFiredLog(), store = memoryStore();
+    const a = await openTab(locks, fired, true, store);
+    const b = await openTab(locks, fired, true, store);
+    b.r.d.setData('alarm', { on: [false, false] });
+    b.r.d.setCfg('countdown', 'label', '締め切り');
+    b.r.d.setCfg('countdown', 'date', '2026-11-20');
+    runtimeOf(b.r.d).sched.run();
+    expect(runtimeOf(b.r.d).waitingKeys()).toHaveLength(1);
+    await flushMicro();
+    return { store, locks, fired, a, b };
+  }
+  const dayOf = (t: Tab): number => t.log.filter(x => x.includes('締め切り')).length;
+
+  it('カウントダウン: 担当でないタブが判定しただけでは「知らせた」と保存しない。どのタブも知らせずに閉じたら、同じ日に開き直すと知らせる', async () => {
+    const { store, fired, a, b } = await judgedByB();
+    expect(b.r.d.dataOf<{ told?: string } | undefined>('countdown')?.told).not.toBe('2026-11-20');
+    expect(dayOf(a) + dayOf(b)).toBe(0);
+    b.close();
+    a.close();
+    await flushMicro();
+    const c = await openTab(fakeLocks(), fired, false, store);
+    await flushMicro();
+    runtimeOf(c.r.d).sched.run();
+    expect(dayOf(c)).toBe(1);
+  });
+  it('カウントダウン: 知らせたタブが「知らせた」と保存し、同じ日に開き直しても二度は知らせない', async () => {
+    const { store, fired, a, b } = await judgedByB();
+    a.close();
+    await flushMicro();
+    expect(dayOf(b)).toBe(1);
+    expect(b.r.d.dataOf<{ told?: string } | undefined>('countdown')?.told).toBe('2026-11-20');
+    b.close();
+    await flushMicro();
+    const c = await openTab(fakeLocks(), memoryFiredLog(), false, store);
+    await flushMicro();
+    runtimeOf(c.r.d).sched.run();
+    expect(dayOf(c)).toBe(0);
+    void fired;
   });
 });
 

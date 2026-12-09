@@ -17,10 +17,11 @@
  */
 import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
+import type { NotifyMsg } from '../../app/runtime/notify';
 import { askPerm } from '../../app/runtime/permission';
 import type { Dashboard } from '../../app/store/store';
 import { AGENDA_ASK, AGENDA_LATE_MS, type AgendaNotice, agendaDue, agendaNoticeText, agendaNotices, leadMs, nextAgendaAt } from './agenda';
-import { agendaEvents } from './data';
+import { agendaEvents, type AgendaEvent } from './data';
 
 /** Keys remembered as sent (oldest dropped first): far more than the 50 events can need. */
 const SENT_MAX = 400;
@@ -49,10 +50,17 @@ export const agendaRunner: Runner = {
       for (const n of agendaDue(notices(), sent, now)) {
         sent.add(n.key);
         if (sent.size > SENT_MAX) sent.delete(sent.values().next().value ?? '');
-        const text = agendaNoticeText(n.ev, now);
-        // The same notice (event, time and lead) is still there when a waiting firing is told (review 2026-12-06 #33).
-        const still = (): boolean => notices().some(x => x.key === n.key);
-        ctx.fire('agenda', { key: n.key, text, title: '予定', body: text, kind: 'info', stay: true }, n.at + AGENDA_LATE_MS, still);
+        const msgOf = (ev: AgendaEvent, t: number): NotifyMsg => {
+          const text = agendaNoticeText(ev, t);
+          return { key: n.key, text, title: '予定', body: text, kind: 'info', stay: true };
+        };
+        const cur = (): AgendaNotice | undefined => notices().find(x => x.key === n.key);
+        ctx.fire('agenda', msgOf(n.ev, now), n.at + AGENDA_LATE_MS, {
+          // The same notice (event, time and lead) is still there when a waiting firing is told (review 2026-12-06 #33),
+          // and it is told with the event as it is then (a name changed meanwhile; review 2026-12-08 #33).
+          still: () => !!cur(),
+          msg: () => msgOf(cur()?.ev ?? n.ev, d.now()),
+        });
       }
       plan();
     }
