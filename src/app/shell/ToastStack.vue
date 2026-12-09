@@ -30,16 +30,18 @@ function run(t: Toast): void {
   >
     <div class="offp" :class="{ open: !d.ui.online }"><Icon :d="IC.offline" :size="18" style="color: var(--a2)" /><span>オフライン。前回の内容を表示しています</span></div>
     <!-- Save problems stay shown until they are gone (利用者の決定 2026-12-08); the toasts that first told stay as they were. -->
-    <div class="offp savep" :class="{ open: d.ui.saveFailing }" data-save="failing">
+    <div class="offp savep" :class="{ open: d.ui.saveFailing && !d.ui.saveBandHidden }" data-save="failing">
       <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
       <span>容量不足で、一部の変更をまだ保存できていません</span>
       <button class="chip" @click="retry">もう一度保存</button>
       <button class="chip" @click="exportNow">ファイルに保存</button>
+      <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
     </div>
-    <div class="offp savep" :class="{ open: d.ui.saveLocked > 0 }" data-save="locked">
+    <div class="offp savep" :class="{ open: d.ui.saveLocked > 0 && !d.ui.saveFailing && !d.ui.saveBandHidden }" data-save="locked">
       <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
       <span>この版で読めない保存データがあります。その部分は上書きも保存もしません</span>
       <button class="chip" @click="exportNow">ファイルに保存</button>
+      <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
     </div>
     <div v-if="shown.more" class="toast more">
       <svg class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ color: COLOR.info }"><path :d="ICON.info" /></svg>
