@@ -78,4 +78,6 @@ export const envelopeHeader = z.looseObject({
   v: z.number().int().min(1),
   global: z.record(z.string(), z.unknown()),
   widgets: z.record(z.string(), z.unknown()),
+  /** Large records by record key (`<配置ID>:table`, P3d). Absent in files written before P3d. */
+  records: z.record(z.string(), z.unknown()).optional(),
 });

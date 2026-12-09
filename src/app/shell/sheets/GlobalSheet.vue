@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import { useDash } from '../../context';
 import { ACCENTS } from '../../store/defaults';
 import {
-  EXPORT_SCOPE_NOTE, detectEnv, exportCopy, homeBoardIndex, importFromClipboard, importFromFile, lastExportText, presetAll, presetMinimal, resetAll, sectionOpen,
+  EXPORT_SCOPE_NOTE, detectEnv, exportCopy, homeBoardIndex, importFromClipboard, importFromFile, lastExportText, presetAll, presetMinimal, resetAll, restoreBeforeImport, sectionOpen,
   selectExpanded, selectLabel, setVeil, sheetState, toggleSection,
 } from '../../store/sheets';
 import { DIALOG_SAMPLES, install, installPrompt, pageLoading, tourStart } from '../../store/overlays';
@@ -171,6 +171,7 @@ function pickFile(e: Event): void {
         <button class="chip" @click="presetMinimal(d)">ミニマル構成</button>
         <button v-if="DEV" class="chip" @click="presetAll(d)">すべて並べる</button>
         <button class="chip" @click="resetAll(d)">初期状態に戻す</button>
+        <button v-if="d.ui.backupAt !== null" class="chip" @click="restoreBeforeImport(d)">読み込む前に戻す</button>
       </div>
       <p class="cap" style="margin: 10px 0 0">{{ lastExportText(d) }}</p>
       <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。{{ EXPORT_SCOPE_NOTE }}</p>

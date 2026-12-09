@@ -161,6 +161,8 @@ export type UiState = {
   saveFailing: boolean;
   /** The save problem band was put away (「しまう」): the bottom bar keeps a mark until the problem is gone or a new one comes. */
   saveBandHidden: boolean;
+  /** When the state before the last reading (import) was kept (P3d, 「読み込む前に戻す」), null when none is kept. */
+  backupAt: number | null;
   /** 新しい版の帯 */
   upd: boolean;
   updLater: boolean;

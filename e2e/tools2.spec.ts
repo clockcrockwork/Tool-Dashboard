@@ -3,7 +3,7 @@ import { REGISTRY } from '../src/app/registry/registry';
 
 /**
  * P2d-2 道具の後半の操作（機能・データのゲート）: 表・スクリプト・受け渡しの記録は非同期の記録の保存先（IndexedDB）に入り、再読み込みで
- * 残り、localStorage と書き出しには入らない。スクリプトは明示の Run だけで動き、**このページの中ではコードを実行しない**（P2 は「準備中」）、
+ * 残り、localStorage には入らない（書き出しには P3d から入る）。スクリプトは明示の Run だけで動き、**このページの中ではコードを実行しない**（P2 は「準備中」）、
  * 結果は保存しない。画像変換は端末の中で変換し、一覧は保存しない。AVIF で書き出せないときは理由と「JPEGでもう一度」。受け渡しは送っても
  * 「未送信」で残し、送れたとは言わない。受信（表示テストの見本）は見えていなければ上部の帯で知らせる。人前では隠すの既定はオン（表・スクリプト・受け渡し）。
  */
@@ -14,6 +14,7 @@ type DashHook = {
   layout: { value: { pos: Record<string, { page: number }> } };
   go: (p: number, s: boolean) => void;
   exportJson: () => string;
+  exportAll: () => Promise<{ text: string }>;
   records: { settled: () => Promise<void> } | null;
 };
 
@@ -52,6 +53,8 @@ async function settled(page: Page): Promise<void> {
 }
 const localText = (page: Page): Promise<string> => page.evaluate(() => Object.keys(localStorage).map(k => k + '=' + (localStorage.getItem(k) ?? '')).join('\n'));
 const exported = (page: Page): Promise<string> => page.evaluate(() => (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportJson() ?? '');
+/** The whole export with the large records (P3d). */
+const exportedAll = (page: Page): Promise<string> => page.evaluate(async () => (await (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportAll())?.text ?? '');
 /**
  * A low-priority strip button (`.abb.lo`): when the widget is narrow it is hidden and moves to the top of 「…」 (仕様書 3章
  * 「その他メニュー」), so it is pressed from there.
@@ -77,7 +80,7 @@ const clipAsks = (page: Page): Promise<void> => page.addInitScript(() => {
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
 
 test.describe('表', () => {
-  test('セルを編集すると IndexedDB に保存され、再読み込みで残る（localStorage・書き出しには入らない）。Tab で最後のセルの先に行が増える。行の削除は元に戻せる', async ({ page }) => {
+  test('セルを編集すると IndexedDB に保存され、再読み込みで残る（localStorage には入らず、書き出しには P3d から入る）。Tab で最後のセルの先に行が増える。行の削除は元に戻せる', async ({ page }) => {
     await open(page);
     await toWidget(page, 'table');
     const t = w(page, 'table');
@@ -97,6 +100,7 @@ test.describe('表', () => {
     await settled(page);
     expect(await localText(page)).not.toContain('もも');
     expect(await exported(page)).not.toContain('もも');
+    expect(await exportedAll(page)).toContain('もも');
     await page.reload();
     await toWidget(page, 'table');
     await expect(w(page, 'table').locator('input[aria-label="B2"]')).toHaveValue('30');

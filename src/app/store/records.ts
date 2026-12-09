@@ -20,6 +20,7 @@
  *   とき（ファイルからの読み込み）は `changed(keys)` で自分の聞き手にだけ伝える。
  * - 書けなかった記録（P3d、利用者の決定 2026-12-09「保存エラー」）: 失敗した `set` の値を、そのキーの次の書き込みが通るまで持つ
  *   （`failing()`、変わるたびに `onFailing`）。`retry()` がまだ書けていない値をもう一度書く。Dashboard は保存の問題の帯に数える。
+ *   書けていない値も、このタブでは `get`・`keys` で読める（帯の「ファイルに保存」で書き出せる）。
  * - 書き出し・読み込み（P3d）は Dashboard（`exportAll` / `importAll`）が `keys`・`get`・`set` で行う。`navigator.storage.persist()` は
  *   まだ求めない（Firefox では許可の確認が出るため、出す場面を決めてから）。
  *   鍵・認証情報はここにも保存しない。保存しないもの（録音・画像変換の画像・現在地・スクリプトの結果・会話保存オフの会話・生成途中の応答）
@@ -65,6 +66,12 @@ export interface RecordStore {
   onFailing: (() => void) | null;
 }
 
+/**
+ * A large record a kind keeps, by key suffix (`WIDGET_RECORDS`, P3d): what an export carries and how a file's record is
+ * checked. `clean` returns the value in this build's shape, or undefined when it cannot be read.
+ */
+export type RecordKind = Readonly<{ kind: string; clean: (raw: unknown) => unknown }>;
+
 export type RecordsOptions = Readonly<{ onError?: (e: RecordError) => void; channel?: RecordChannel }>;
 
 /** The tabs' channel of the app (none where BroadcastChannel is missing). */
@@ -94,10 +101,12 @@ export type RecordNoticeTarget = {
 
 /**
  * Reports every failure of `rs` as a warning toast (`recordErrorText`). The same text is not stacked while it is on screen
- * (a sketch saved on every stroke end would otherwise repeat it). Returns the store.
+ * (a sketch saved on every stroke end would otherwise repeat it). Keys of the app's own (`@before-import`, not a placement's)
+ * are not shown here: their user says what it means (`Dashboard.importAll`). Returns the store.
  */
 export function toastRecordErrors(rs: RecordStore, d: RecordNoticeTarget): RecordStore {
   rs.onError = (e) => {
+    if (e.key.startsWith('@')) return;
     const text = recordErrorText(e);
     if (!d.ui.toasts.some(t => t.text === text && !t.out)) d.toast(text, 'warn');
   };
@@ -148,14 +157,17 @@ export function createRecords(backend: RecordBackend, opts: RecordsOptions = {})
       await Promise.all([...failed].map(([k, v]) => rs.set(k, v).catch(() => undefined)));
       return failed.size === 0;
     },
-    get: <T>(key: string) => after(key).then(() => backend.get(key)).then(v => v as T | undefined, (e: unknown) => fail('get', key, e)),
+    // A value not written yet (its write failed) is what this tab has: it is read back (and exported) as it is.
+    get: <T>(key: string) => after(key).then(() => (failed.has(key) ? structuredClone(failed.get(key)) : backend.get(key)))
+      .then(v => v as T | undefined, (e: unknown) => fail('get', key, e)),
     set: (key, value) => {
       let copy: unknown;
       try { copy = structuredClone(value); } catch (e) { return Promise.reject(e as Error).catch((x: unknown) => fail('set', key, x)); }
       return write('set', key, () => backend.set(key, copy), copy);
     },
     delete: key => write('delete', key, () => backend.delete(key)),
-    keys: (prefix = '') => rs.settled().then(() => backend.keys(prefix)).catch((e: unknown) => fail('keys', prefix, e)),
+    keys: (prefix = '') => rs.settled().then(() => backend.keys(prefix))
+      .then(ks => [...new Set([...ks, ...[...failed.keys()].filter(k => k.startsWith(prefix))])].sort(), (e: unknown) => fail('keys', prefix, e)),
     settled: () => Promise.all([...tails.values()]).then(() => undefined),
   };
   return rs;

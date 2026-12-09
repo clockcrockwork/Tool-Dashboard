@@ -9,6 +9,7 @@ import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
+import { WIDGET_RECORDS } from './widgets/records';
 
 type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
@@ -60,7 +61,9 @@ const devPending = (): Set<string> => {
   try { return new Set((new URLSearchParams(window.location.search).get('lgd-pending') ?? '').split(',').filter(Boolean)); } catch { return new Set(); }
 };
 const pendingKinds = devPending();
-const dash = new Dashboard({ store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records });
+const dash = new Dashboard({
+  store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records, recordKinds: WIDGET_RECORDS,
+});
 toastRecordErrors(records, dash);
 dash.onExport = saveFile;
 // Development only (removed from production builds): e2e tests and the display test reach the store.

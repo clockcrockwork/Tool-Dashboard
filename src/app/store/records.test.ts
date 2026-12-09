@@ -164,7 +164,7 @@ describe('records: 失敗の伝わり方', () => {
     const broken = { open: () => { throw new Error('IndexedDB is not available'); } };
     const rs = createRecords(idbBackend({ name: 'x', indexedDB: broken, IDBKeyRange }), { onError });
     await expect(rs.set('k', 1)).rejects.toBeDefined();
-    await expect(rs.get('k')).rejects.toBeDefined();
+    await expect(rs.get('other')).rejects.toBeDefined();
     await expect(rs.keys('')).rejects.toBeDefined();
     expect(onError.mock.calls.map(c => (c[0] as RecordError).op)).toEqual(['set', 'get', 'keys']);
   });
@@ -251,6 +251,19 @@ describe('records: 書けなかった記録（P3d、利用者の決定 2026-12-0
     expect(await rs.get('t:table')).toEqual({ a: 1 });
     expect(await rs.get('s:strokes')).toEqual([2]);
     expect(changes).toEqual([1, 2, 1, 0]);
+  });
+
+  it('a value not written yet is what this tab reads back (get, keys), so ファイルに保存 can still carry it', async () => {
+    const mem = memoryBackend({ 'old:table': { a: 0 } });
+    let full = true;
+    const rs = createRecords({ ...mem, set: (k, v) => (full ? Promise.reject(quota) : mem.set(k, v)) });
+    await rs.set('t:table', { a: 1 }).catch(() => undefined);
+    expect(await rs.get('t:table')).toEqual({ a: 1 });
+    expect(await rs.keys()).toEqual(['old:table', 't:table']);
+    full = false;
+    await rs.delete('t:table');
+    expect(await rs.get('t:table')).toBeUndefined();
+    expect(rs.failing()).toBe(0);
   });
 
   it('a full store is named as the reason', () => {
