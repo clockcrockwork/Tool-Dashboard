@@ -11,6 +11,12 @@ const ICON = { info: IC.toastInfo, ok: IC.toastOk, warn: IC.toastWarn } as const
 const COLOR = { info: 'var(--text)', ok: 'var(--a1)', warn: 'var(--a2)' } as const;
 const bottom = computed(() => d.cfgOf('toast', 'pos') === '下');
 const shown = computed(() => d.shownToasts());
+function retry(): void {
+  d.toast(d.retrySave() ? '保存しました' : 'まだ保存できません。空きを作るか、ファイルに保存してください', d.ui.saveFailing ? 'warn' : 'ok');
+}
+function exportNow(): void {
+  void d.exportFile();
+}
 function run(t: Toast): void {
   t.act?.fn();
   d.dropToast(t.id);
@@ -23,6 +29,18 @@ function run(t: Toast): void {
     @pointerenter="d.holdToasts(true)" @pointerleave="d.holdToasts(false)" @focusin="d.holdToasts(true)" @focusout="d.holdToasts(false)"
   >
     <div class="offp" :class="{ open: !d.ui.online }"><Icon :d="IC.offline" :size="18" style="color: var(--a2)" /><span>オフライン。前回の内容を表示しています</span></div>
+    <!-- Save problems stay shown until they are gone (利用者の決定 2026-12-08); the toasts that first told stay as they were. -->
+    <div class="offp savep" :class="{ open: d.ui.saveFailing }" data-save="failing">
+      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
+      <span>容量不足で、一部の変更をまだ保存できていません</span>
+      <button class="chip" @click="retry">もう一度保存</button>
+      <button class="chip" @click="exportNow">ファイルに保存</button>
+    </div>
+    <div class="offp savep" :class="{ open: d.ui.saveLocked > 0 }" data-save="locked">
+      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
+      <span>この版で読めない保存データがあります。その部分は上書きも保存もしません</span>
+      <button class="chip" @click="exportNow">ファイルに保存</button>
+    </div>
     <div v-if="shown.more" class="toast more">
       <svg class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ color: COLOR.info }"><path :d="ICON.info" /></svg>
       <span>ほか {{ shown.more }} 件の知らせがあります</span>
