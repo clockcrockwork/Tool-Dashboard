@@ -188,4 +188,14 @@ test('読めない保存データがあるあいだ、保存の状態が出た�
   await expect(band.getByRole('button', { name: 'ファイルに保存' })).toBeVisible();
   await expect(page.locator('.offp.savep[data-save="failing"]')).toBeHidden();
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem('lgd.v1:w:memo') ?? '{}')).dv).toBe(9);
+  // 「しまう」: the band goes, a mark stays in the bottom bar and brings it back.
+  const mark = page.getByRole('button', { name: '保存の問題を表示' });
+  await expect(mark).toHaveCount(0);
+  await band.getByRole('button', { name: /^しまう/ }).click();
+  await expect(band).toBeHidden();
+  await page.clock.runFor(30_000);
+  await expect(mark).toBeVisible();
+  await mark.click();
+  await expect(band).toBeVisible();
+  await expect(mark).toHaveCount(0);
 });
