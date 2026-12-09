@@ -40,7 +40,11 @@ export function sampleAdapter<T>(get: (key: string) => T, ms = 1100): SourceAdap
  * placement is shown (review 2026-12-05 #26: it stayed 「読み込み中」 for good before).
  */
 export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean; again?: boolean };
-export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>> };
+/**
+ * `retrying`: 「読み込み中」 was set by 「もう一度」 (not forced by the display test), so the failure of the newest fetch ends
+ * it as 失敗 — also a fetch for another key started meanwhile (review 2026-12-08 #26: it stayed 「読み込み中」).
+ */
+export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>>; retrying?: boolean };
 
 export type SourceOpts<T> = Readonly<{ adapter?: SourceAdapter<T>; refreshMs?: number | null }>;
 
@@ -105,12 +109,19 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
   /** After a fetch: the state it settles in (a state forced by the display test is kept). */
   const settle = (r: SourceRuntime<T>, val: T): void => {
     if (r.st === 'load' || r.st === 'stale') r.st = def.empty?.(val) ? 'empty' : 'ok';
+    r.retrying = false;
+  };
+  /** After the newest fetch failed: 更新中, or 読み込み中 that 「もう一度」 set, becomes 失敗. */
+  const failed = (r: SourceRuntime<T>, again = false): void => {
+    if (r.st === 'stale' || (r.st === 'load' && (again || r.retrying))) r.st = 'err';
+    r.retrying = false;
   };
 
   const retry = (d: Dashboard, id: string, key: string, opts: SourceOpts<T> = {}): void => {
     const r = runtime(d);
     const p = place(d, id, key);
     r.st = 'load';
+    r.retrying = true;
     const g = nextGen(p);
     const adapter = opts.adapter ?? def.adapter();
     p.again = false;
@@ -124,7 +135,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     }, () => {
       if (!latest(p, g) || r.st !== 'load') return;
       if (!isShown(d, id)) { p.again = true; return; }
-      r.st = 'err';
+      failed(r, true);
     });
   };
 
@@ -170,7 +181,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
         if (running !== run) return;
         running = null;
         p.busy = false;
-        if (r.st === 'stale' || (run.again && r.st === 'load')) r.st = 'err';
+        failed(r, run.again);
       });
     };
     function sync(): void {
@@ -199,6 +210,6 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
   return {
     runtime, place, retry, use,
     state: d => runtime(d).st,
-    setState: (d, st) => { runtime(d).st = st; },
+    setState: (d, st) => { const r = runtime(d); r.st = st; r.retrying = false; },
   };
 }
