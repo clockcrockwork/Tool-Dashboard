@@ -134,3 +134,37 @@ test('ファイルから読み込み: the picked file is read only after the con
   await expect(page.locator('.toast').filter({ hasText: '読み込みました' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('lgd.v1:w:memo') ?? '')).toContain('ファイルのメモ');
 });
+
+test('スマホの横向き（高さ 360px）でも下部バーが画面の中に出る (review 2026-12-08 #22)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a phone turned sideways');
+  await page.setViewportSize({ width: 800, height: 360 });
+  await open(page);
+  const nav = await page.locator('.nav').boundingBox();
+  expect(nav).not.toBeNull();
+  expect(nav && nav.y >= 0 && nav.y + nav.height <= 360).toBe(true);
+  // The page itself does not scroll (only the board does).
+  expect(await page.evaluate(() => document.scrollingElement?.scrollHeight ?? 0)).toBeLessThanOrEqual(360);
+  await page.locator('.nav button[aria-label="全体の設定"]').click();
+  await expect(page.locator('.sheet.open[aria-label="全体の設定"]')).toBeVisible();
+});
+
+test('クイックリンクの設定欄は、開くときと同じ判定で URL を確かめる (review 2026-12-08 #22)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the settings path (right click) is the same on a phone');
+  await open(page);
+  await page.locator('.w[data-w="links"]').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: '設定' }).click();
+  const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+  const url = sheet.getByRole('textbox', { name: 'リンク先のURL' }).first();
+  const tell = async (v: string): Promise<string | null> => {
+    await url.fill(v);
+    await url.blur();
+    return (await url.getAttribute('aria-invalid')) === 'true' ? await sheet.locator('.ferr').first().innerText() : null;
+  };
+  // Opens (full-width scheme and host, a path as typed, no scheme): no error.
+  expect(await tell('ｈｔｔｐｓ：／／ｅｘａｍｐｌｅ．ｃｏｍ/㈱?q=①')).toBeNull();
+  expect(await tell('example.com/docs')).toBeNull();
+  // Does not open: the same reasons as the button.
+  expect(await tell('javascript:alert(1)')).toContain('https://');
+  expect(await tell('user@example.com')).toContain('メールアドレス');
+});
+
