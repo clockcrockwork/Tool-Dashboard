@@ -58,6 +58,11 @@ function addBoard(): void {
       <button class="chip pri" @click="Object.assign(d.ui, { edit: false, panel: 'none', sel: null })">完了</button>
     </div>
     <div class="nbar">
+      <!-- The save problem band put away: this mark stays until the problem is gone (利用者の決定 2026-12-09). -->
+      <button
+        v-if="d.ui.saveBandHidden && (d.ui.saveFailing || d.ui.saveLocked > 0)" class="nb savei" aria-label="保存の問題を表示"
+        @click="d.showSaveBand(true)"
+      ><Icon :d="IC.toastWarn" /></button>
       <button class="nb" aria-label="ホームへ" aria-keyshortcuts="Home" :disabled="page === d.homeIndex()" @click="d.goHome()"><Icon :d="IC.home" /></button>
       <button class="nb" :class="hl('pg')" aria-label="前の画面" @click="d.prev()"><Icon :d="IC.back" /></button>
       <div v-if="showDots" class="dots">
