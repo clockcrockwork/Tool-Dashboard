@@ -44,6 +44,14 @@ export function asciiHead(raw: string): string {
   return s.normalize('NFKC');
 }
 
+/** The error of the settings field 「リンク先のURL」: the same check as opening (review 2026-12-08 #22). Empty is no error. */
+export function linkFieldErr(raw: string): string | null {
+  const why = linkUrl(raw).why;
+  return why === 'scheme' ? '「https://」で始まるURLを入れてください'
+    : why === 'mail' ? 'メールアドレスのようです。開くページのURL（https://〜）を入れてください'
+      : null;
+}
+
 export function linkView(l: LinkItem): LinkView {
   const u = linkUrl(l.url);
   const name = l.label || 'リンク';
