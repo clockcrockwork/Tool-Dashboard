@@ -7,7 +7,7 @@ import { Dashboard, type SaveResult } from './app/store/store';
 import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { localStore } from './app/store/persist';
-import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
+import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
 
 type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
@@ -48,7 +48,9 @@ async function saveFile(json: string, filename: string): Promise<SaveResult> {
 }
 
 // 非同期の記録の保存先（IndexedDB。スケッチの線など大きな記録、実装ガイド 7.5）. Dexie は最初に使うときに読み込む.
-const records = createRecords(idbBackend());
+// Tabs tell each other which large record changed (P3d): the other tabs read it again.
+const channel = broadcastChannel();
+const records = createRecords(idbBackend(), channel ? { channel } : {});
 /**
  * 開発の確認用（本番には入らない）: `?lgd-pending=meter,heat` で、その種類を未実装として扱う。全51種が実装済みになったあとも、
  * 未実装の種類の「準備中」の置き換え（review #9）を e2e で確かめるため（e2e/privacy-pending.spec.ts）。

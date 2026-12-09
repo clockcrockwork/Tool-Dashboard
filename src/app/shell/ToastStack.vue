@@ -11,8 +11,9 @@ const ICON = { info: IC.toastInfo, ok: IC.toastOk, warn: IC.toastWarn } as const
 const COLOR = { info: 'var(--text)', ok: 'var(--a1)', warn: 'var(--a2)' } as const;
 const bottom = computed(() => d.cfgOf('toast', 'pos') === '下');
 const shown = computed(() => d.shownToasts());
-function retry(): void {
-  d.toast(d.retrySave() ? '保存しました' : 'まだ保存できません。空きを作るか、ファイルに保存してください', d.ui.saveFailing ? 'warn' : 'ok');
+async function retry(): Promise<void> {
+  const ok = await d.retrySave();
+  d.toast(ok ? '保存しました' : 'まだ保存できません。空きを作るか、ファイルに保存してください', ok ? 'ok' : 'warn');
 }
 function exportNow(): void {
   void d.exportFile();
@@ -33,7 +34,7 @@ function run(t: Toast): void {
     <div class="offp savep" :class="{ open: d.ui.saveFailing && !d.ui.saveBandHidden }" data-save="failing">
       <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
       <span>容量不足で、一部の変更をまだ保存できていません</span>
-      <button class="chip" @click="retry">もう一度保存</button>
+      <button class="chip" @click="void retry()">もう一度保存</button>
       <button class="chip" @click="exportNow">ファイルに保存</button>
       <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
     </div>

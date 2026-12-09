@@ -229,11 +229,13 @@ export class Dashboard {
     this.saved[GLOBAL_KEY] = this.serializeGlobal();
     for (const id of this.g.order) this.saved[widgetKey(id)] = this.serializeWidget(id);
     if (this.locked.size) this.toast('この版では読めない保存データがあります。上書きせずに残しています', 'warn');
+    // Large records that could not be written count as a save problem too (P3d).
+    if (this.records) this.records.onFailing = () => { this.syncSaveState(); };
     this.syncSaveState();
   }
   /** `ui.saveLocked` / `ui.saveFailing` from the sections now (after every change of `locked` or `pending`). */
   private syncSaveState(): void {
-    const failing = this.pending.size > 0, locked = this.locked.size;
+    const failing = this.pending.size > 0 || (this.records?.failing() ?? 0) > 0, locked = this.locked.size;
     // A new problem shows the band again, even if it was put away.
     if ((failing && !this.ui.saveFailing) || locked > this.ui.saveLocked) this.ui.saveBandHidden = false;
     this.ui.saveLocked = locked;
@@ -244,10 +246,13 @@ export class Dashboard {
     this.ui.saveBandHidden = !show;
   }
   /** 「もう一度保存」: writes what is still pending. True when everything is saved now. */
-  retrySave(): boolean {
+  async retrySave(): Promise<boolean> {
     this.quietSave = true;
     try { this.flush(); } finally { this.quietSave = false; }
-    return this.pending.size === 0;
+    // Large records whose write failed (P3d) are written again too.
+    const recs = this.records ? await this.records.retry() : true;
+    this.syncSaveState();
+    return this.pending.size === 0 && recs;
   }
 
   /** Starts persistence/history watchers (one per section). Call once from the root component. */

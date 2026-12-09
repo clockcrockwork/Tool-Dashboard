@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Dashboard } from '../../app/store/store';
 import { memoryStore } from '../../app/store/persist';
-import { createRecords, memoryBackend } from '../../app/store/records';
+import { createRecords, memoryBackend, memoryBus, type RecordChannel } from '../../app/store/records';
 import { WIDGET_DATA } from '../index';
 import {
   TABLE_MAX_COLS, TABLE_MAX_ROWS, addCol, addRow, cellView, colName, cycFixC, cycFixR, cycFmt, delCol, delRow, initialTable, moveTarget,
@@ -10,8 +10,8 @@ import {
 import { editCell, select, tableAddRow, tableDelCol, tableDelRow, tableKey, tableOf, tableRec } from './status';
 
 const NOW = new Date(2026, 10, 19, 10, 24, 36).getTime();
-function dash(backend = memoryBackend()) {
-  const records = createRecords(backend);
+function dash(backend = memoryBackend(), channel?: RecordChannel) {
+  const records = createRecords(backend, channel ? { channel } : {});
   const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA, now: () => NOW, records, setTimeout: () => 0 });
   return { d, backend, records };
 }
@@ -138,6 +138,42 @@ describe('表: 非同期の記録の保存先', () => {
     await tableRec.ready(b.d, 'table#2');
     expect(tableOf(b.d, 'table').rows[0]?.[0]).toBe('名前');
     expect(tableOf(b.d, 'table#2').rows[0]?.[0]).toBe('品目');
+  });
+  it('タブ間（P3d）: a change in one tab appears in the other tab, which does not write it back (review 2026-12-04 #28・#33)', async () => {
+    const backend = memoryBackend();
+    const ch = memoryBus();
+    const a = dash(backend, ch());
+    const b = dash(backend, ch());
+    for (const x of [a, b]) { tableRec.ensure(x.d, 'table'); await tableRec.ready(x.d, 'table'); }
+    let writesB = 0;
+    const set = backend.set.bind(backend);
+    editCell(a.d, 'table', 1, 1, '9');
+    await a.records.settled();
+    backend.set = (k, v) => { writesB++; return set(k, v); };
+    await vi.waitFor(() => { expect(tableOf(b.d, 'table').rows[1]?.[1]).toBe('9'); });
+    await b.records.settled();
+    expect(writesB).toBe(0);
+    // B goes on from A's table: a later change in B keeps A's cell (the whole table was replaced before).
+    editCell(b.d, 'table', 2, 1, '6');
+    await b.records.settled();
+    await vi.waitFor(() => { expect(tableOf(a.d, 'table').rows[2]?.[1]).toBe('6'); });
+    expect((backend.map.get(tableKey('table')) as { rows: string[][] }).rows.map(r => r[1])).toEqual(['数量', '9', '6', '1']);
+  });
+  it('タブ間（P3d）: the other tab removing the record (back to the first table) and an unreadable record from a newer tab', async () => {
+    const backend = memoryBackend();
+    const ch = memoryBus();
+    const a = dash(backend, ch());
+    const b = dash(backend, ch());
+    for (const x of [a, b]) { tableRec.ensure(x.d, 'table'); await tableRec.ready(x.d, 'table'); }
+    editCell(a.d, 'table', 0, 0, 'A');
+    await vi.waitFor(() => { expect(tableOf(b.d, 'table').rows[0]?.[0]).toBe('A'); });
+    await a.records.delete(tableKey('table'));
+    await vi.waitFor(() => { expect(tableOf(b.d, 'table').rows[0]?.[0]).toBe('品目'); });
+    await a.records.set(tableKey('table'), { v: 9, rows: 'future' });
+    await vi.waitFor(() => { expect(b.d.ui.toasts.map(x => x.text)).toContain('保存された表を読めません。上書きせずに残しています'); });
+    editCell(b.d, 'table', 0, 0, 'x');
+    await b.records.settled();
+    expect(backend.map.get(tableKey('table'))).toEqual({ v: 9, rows: 'future' });
   });
   it('keeps an unreadable record: shows a warning and never writes over it', async () => {
     const backend = memoryBackend({ [tableKey('table')]: { v: 9, rows: 'future' } });

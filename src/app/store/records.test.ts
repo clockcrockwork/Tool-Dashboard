@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
-import { createRecords, idbBackend, memoryBackend, type RecordBackend, type RecordError } from './records';
+import { createRecords, idbBackend, memoryBackend, memoryBus, recordErrorText, type RecordBackend, type RecordError } from './records';
 import { Dashboard } from './store';
 import { memoryStore } from './persist';
 
@@ -188,5 +188,91 @@ describe('records: Dashboard が保存先を持つ', () => {
     await d.records?.set('table:cells', [['a']]);
     expect(await rs.get('table:cells')).toEqual([['a']]);
     expect(new Dashboard({ store: memoryStore(), dataDefs: {}, setTimeout: () => 0 }).records).toBeNull();
+  });
+});
+
+const bus = memoryBus;
+
+describe('records: タブ間で変わったことを知らせる（P3d）', () => {
+  it('a write in one tab tells the other tab which key changed (not the tab that wrote it)', async () => {
+    const backend = memoryBackend();
+    const ch = bus();
+    const a = createRecords(backend, { channel: ch() });
+    const b = createRecords(backend, { channel: ch() });
+    const seenA: string[] = [], seenB: string[] = [];
+    a.watch(k => { seenA.push(k); });
+    b.watch(k => { seenB.push(k); });
+    await a.set('table:table', { rows: 1 });
+    await a.delete('sketch:strokes');
+    expect(seenB).toEqual(['table:table', 'sketch:strokes']);
+    expect(seenA).toEqual([]);
+  });
+
+  it('a failed write tells nobody', async () => {
+    const quota = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    const ch = bus();
+    const mem = memoryBackend();
+    const a = createRecords({ ...mem, set: () => Promise.reject(quota) }, { channel: ch() });
+    const b = createRecords(mem, { channel: ch() });
+    const seen: string[] = [];
+    b.watch(k => { seen.push(k); });
+    await expect(a.set('k', 1)).rejects.toBe(quota);
+    expect(seen).toEqual([]);
+  });
+
+  it('changed(keys) tells this tab’s listeners (a file read in this tab replaced them)', () => {
+    const rs = createRecords(memoryBackend());
+    const seen: string[] = [];
+    const stop = rs.watch(k => { seen.push(k); });
+    rs.changed(['a:table', 'b:chat']);
+    stop();
+    rs.changed(['c:items']);
+    expect(seen).toEqual(['a:table', 'b:chat']);
+  });
+});
+
+describe('records: 書けなかった記録（P3d、利用者の決定 2026-12-09「保存エラー」）', () => {
+  const quota = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+  it('a failed write is kept until a later write of the key goes through; retry writes what is still failing', async () => {
+    const mem = memoryBackend();
+    let full = true;
+    const rs = createRecords({ ...mem, set: (k, v) => (full ? Promise.reject(quota) : mem.set(k, v)) });
+    const changes: number[] = [];
+    rs.onFailing = () => { changes.push(rs.failing()); };
+    await expect(rs.set('t:table', { a: 1 })).rejects.toBe(quota);
+    await expect(rs.set('s:strokes', [1])).rejects.toBe(quota);
+    expect(rs.failing()).toBe(2);
+    expect(await rs.retry()).toBe(false);
+    full = false;
+    await rs.set('s:strokes', [2]);
+    expect(rs.failing()).toBe(1);
+    expect(await rs.retry()).toBe(true);
+    expect(rs.failing()).toBe(0);
+    expect(await rs.get('t:table')).toEqual({ a: 1 });
+    expect(await rs.get('s:strokes')).toEqual([2]);
+    expect(changes).toEqual([1, 2, 1, 0]);
+  });
+
+  it('a full store is named as the reason', () => {
+    expect(recordErrorText({ op: 'set', key: 'table:table', error: quota })).toBe('容量がいっぱいで、表を保存できませんでした');
+    expect(recordErrorText({ op: 'set', key: 'table:table', error: new Error('x') })).toBe('表を保存できませんでした');
+    expect(recordErrorText({ op: 'get', key: 'table:table', error: quota })).toBe('表を読み込めませんでした');
+  });
+});
+
+describe('records: 保存の問題の帯に数える（P3d）', () => {
+  it('a record that could not be written shows the band until 「もう一度保存」 writes it', async () => {
+    const quota = Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+    const mem = memoryBackend();
+    let full = true;
+    const rs = createRecords({ ...mem, set: (k, v) => (full ? Promise.reject(quota) : mem.set(k, v)) });
+    const d = new Dashboard({ store: memoryStore(), dataDefs: {}, records: rs, setTimeout: () => 0 });
+    await rs.set('table:table', { a: 1 }).catch(() => undefined);
+    expect(d.ui.saveFailing).toBe(true);
+    expect(await d.retrySave()).toBe(false);
+    full = false;
+    expect(await d.retrySave()).toBe(true);
+    expect(d.ui.saveFailing).toBe(false);
+    expect(await rs.get('table:table')).toEqual({ a: 1 });
   });
 });
