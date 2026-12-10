@@ -4,6 +4,8 @@ import './app/styles/fonts';
 import './app/styles/dashboard.css';
 import './app/styles/overrides.css';
 import { Dashboard, type SaveResult } from './app/store/store';
+import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
+import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { localStore } from './app/store/persist';
 import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -61,4 +63,8 @@ toastRecordErrors(records, dash);
 dash.onExport = saveFile;
 // Development only (removed from production builds): e2e tests and the display test reach the store.
 if (import.meta.env.DEV) (window as Window & { __lgdDash?: Dashboard }).__lgdDash = dash;
-createApp(App, { dash }).mount('#app');
+// 担当のタブ（P3a）: アラームなどの知らせは、開いているタブのうち1枚だけが出す（Web Locks）.
+const owner = webLockOwner(browserLocks());
+// 知らせた発火の記録（タブ間で共有し、担当が移っても同じ発火を二度知らせない、fired.ts）.
+const fired = storageFiredLog(window.localStorage);
+createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');

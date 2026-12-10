@@ -104,6 +104,34 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
 };
 export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・約5MBまで）';
 
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** JSON with object keys sorted: the same content compares equal whatever order its keys were put in. */
+function canonical(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(',') + ']';
+  if (isPlain(v)) return '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canonical(v[k])).join(',') + '}';
+  return JSON.stringify(v) ?? 'null';
+}
+const same = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
+/**
+ * Three-way merge of a map (mine, the base both started from, theirs): every entry this tab did not change takes theirs
+ * (added, changed or removed there); entries this tab changed stay as this tab has them.
+ */
+function merge3Map(m: Record<string, unknown>, b: Record<string, unknown>, o: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...m };
+  for (const k of new Set([...Object.keys(b), ...Object.keys(o)])) {
+    if (!same(m[k], b[k])) continue;
+    if (k in o) out[k] = o[k];
+    else delete out[k];
+  }
+  return out;
+}
+/** Three-way merge of a list of IDs (or of items with an `id`): additions and removals of both sides; this tab's order. */
+function merge3List(m: readonly unknown[], b: readonly unknown[], o: readonly unknown[]): unknown[] {
+  const id = (x: unknown): string => (isPlain(x) && typeof x.id === 'string' ? x.id : canonical(x));
+  const inB = new Set(b.map(id)), inM = new Set(m.map(id)), inO = new Set(o.map(id));
+  const gone = new Set([...inB].filter(k => !inO.has(k)));
+  return [...m.filter(x => !gone.has(id(x))), ...o.filter(x => !inB.has(id(x)) && !inM.has(id(x)))];
+}
 const HIST_KEYS = ['off', 'place', 'groups', 'order', 'sizes', 'gs', 'pins', 'lockSz', 'pgW'] as const;
 /** Kinds whose records are part of undo history (項目: habit, links). */
 const HIST_DATA_KINDS: readonly string[] = ['habit', 'links'];
@@ -147,6 +175,8 @@ export class Dashboard {
   private histSig = '';
   private histLast = 0;
   private undoing = false;
+  /** The history was emptied by a change from another tab (the undo toast then says why nothing is undone). */
+  private histLostToRemote = false;
   /** Per key: the serialization last read (load baseline) or written. A section is written only when it differs. */
   private saved: Record<string, string> = {};
   /** Writes that failed (quota…); retried on the next write. */
@@ -227,10 +257,13 @@ export class Dashboard {
       if (per.has(id)) return;
       // immediate: a placement added later (no baseline yet) gets its section written right away.
       // Only placements in the order are written (one dropped by undoing a reading keeps the bytes restored for it).
-      per.set(id, watch(() => this.serializeWidget(id), v => { if (this.g.order.includes(id)) this.write(widgetKey(id), v); this.track(); }, { immediate: true }));
+      per.set(id, watch(() => this.serializeWidget(id), v => { this.track(); if (this.g.order.includes(id)) this.write(widgetKey(id), v); }, { immediate: true }));
     };
+    const offRemote = this.store.watch?.((key, value) => { this.applyRemote(key, value); }) ?? (() => {});
     const stops = [
-      watch(() => this.serializeGlobal(), v => { this.write(GLOBAL_KEY, v); this.track(); }),
+      offRemote,
+      // The history first: a write may take in another tab's global changes (`mergeGlobal`) and moves the history onto them.
+      watch(() => this.serializeGlobal(), v => { this.track(); this.write(GLOBAL_KEY, v); }),
       watch(() => [...this.g.order], ids => { ids.forEach(watchSection); }, { immediate: true }),
     ];
     return () => { stops.forEach(s => { s(); }); per.forEach(s => { s(); }); per.clear(); };
@@ -495,7 +528,7 @@ export class Dashboard {
   }
   undo(): void {
     const prev = this.hist.pop();
-    if (prev === undefined) { this.toast('戻せる変更はありません', 'info'); return; }
+    if (prev === undefined) { this.toast(this.histLostToRemote ? '別のタブで同じところが変わったため、戻せません' : '戻せる変更はありません', 'info'); return; }
     this.histLast = 0;
     if (prev === this.histSig) return;
     this.undoing = true;
@@ -527,11 +560,49 @@ export class Dashboard {
     if (this.undoing) { this.undoing = false; this.histSig = sig; return; }
     const t = this.now();
     if (!(this.histLast && t - this.histLast < 700)) {
+      this.histLostToRemote = false;
       this.hist.push(this.histSig);
       if (this.hist.length > 40) this.hist.shift();
     }
     this.histLast = t;
     this.histSig = sig;
+  }
+  /**
+   * Another tab changed some of what the history holds (`before` → `after`, parsed signatures). Every entry takes the
+   * new values of exactly those parts (per setting of `gs` and per placement of `cfg`), so undo never puts back the
+   * other tab's change but still undoes this tab's own changes elsewhere. Entries left with nothing to undo are dropped
+   * (review 2026-12-04 #33).
+   */
+  private rebaseHistory(before: Record<string, unknown>, after: Record<string, unknown>): void {
+    const had = this.hist.length;
+    const moves: ((o: Record<string, unknown>) => void)[] = [];
+    for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+      const b = before[k], a = after[k];
+      if (same(b, a)) continue;
+      if (isPlain(b) && isPlain(a)) {
+        for (const sub of new Set([...Object.keys(b), ...Object.keys(a)])) {
+          if (same(b[sub], a[sub])) continue;
+          moves.push((o) => { const inner = isPlain(o[k]) ? { ...o[k] } : {}; inner[sub] = a[sub]; o[k] = inner; });
+        }
+      } else moves.push((o) => { o[k] = a; });
+    }
+    if (!moves.length) { this.histSig = this.histSignature(); return; }
+    const kept: string[] = [];
+    let next = canonical(after);
+    for (let i = this.hist.length - 1; i >= 0; i--) {
+      const o = JSON.parse(this.hist[i] ?? '{}') as Record<string, unknown>;
+      for (const m of moves) m(o);
+      // A placement added by the other tab keeps its settings and records when an older state is put back.
+      if (isPlain(o.cfg) && isPlain(after.cfg)) for (const id of Object.keys(after.cfg)) if (!(id in o.cfg)) o.cfg[id] = after.cfg[id];
+      for (const key of Object.keys(after)) if (key.startsWith('d:') && !(key in o)) o[key] = after[key];
+      const c = canonical(o);
+      if (c === next) continue;
+      kept.unshift(JSON.stringify(o));
+      next = c;
+    }
+    this.hist = kept;
+    this.histSig = this.histSignature();
+    if (had && !kept.length) this.histLostToRemote = true;
   }
 
   // ---------- placement ----------
@@ -603,6 +674,97 @@ export class Dashboard {
     return JSON.stringify(def ? { v: SECTION_VERSION, dv: def.version, cfg: this.cfg[id] ?? {}, data: saved } : { v: SECTION_VERSION, cfg: this.cfg[id] ?? {} });
   }
   /**
+   * Another tab wrote `key` (P3a, 実装ガイド 7.3). The section is read with the same checks as at start and applied; what
+   * it says counts as saved, so nothing is written back (a write of this tab still waiting for space is dropped: the
+   * other tab's is newer). A placement the other tab added gets its section read too. A removed section is left to the
+   * global section (the order says what exists). The shared undo history moves onto the other tab's change
+   * (`rebaseHistory`): undo never puts it back, and this tab's own changes elsewhere can still be undone.
+   *
+   * Events can arrive late and out of order (a newer write by this tab or another may already be saved), so the event's
+   * value is only the cue: what is in the store now is what is applied (review 2026-12-04 #33). A late event whose value
+   * was already replaced never puts the older text back.
+   */
+  applyRemote(key: string, event: string | null): void {
+    try { this.applyRemoteKey(key, event); } finally { this.syncSaveState(); }
+  }
+  private applyRemoteKey(key: string, event: string | null): void {
+    if (!key.startsWith(KEY_PREFIX)) return;
+    let value: string | null;
+    try { value = this.store.get(key); } catch { value = event; }
+    if (value === null || this.saved[key] === value) return;
+    const t = this.now();
+    const before = JSON.parse(this.histSignature()) as Record<string, unknown>;
+    let raw: unknown;
+    try { raw = JSON.parse(value); } catch { raw = undefined; }
+    this.pending.delete(key);
+    if (key === GLOBAL_KEY) {
+      const p = raw === undefined ? { ok: false as const, reason: 'broken' as const } : parseGlobalSection(raw, t);
+      if (!p.ok) { this.locked.set(key, { reason: p.reason, raw }); this.saved[key] = value; return; }
+      this.locked.delete(key);
+      for (const id of p.value.order) if (!(id in this.cfg)) this.loadSection(id, t);
+      Object.assign(this.g, p.value);
+      this.saved[key] = this.serializeGlobal();
+    } else if (key.startsWith(WIDGET_KEY_PREFIX)) {
+      const id = key.slice(WIDGET_KEY_PREFIX.length);
+      if (!this.g.order.includes(id)) return;
+      const p = raw === undefined ? { ok: false as const, reason: 'broken' as const } : parseWidgetSection(id, raw, this.dataDefOf(id), t);
+      if (!p.ok) { this.locked.set(key, { reason: p.reason, raw }); this.saved[key] = value; return; }
+      this.locked.delete(key);
+      this.cfg[id] = p.value.cfg;
+      if (this.dataDefOf(id)) this.data[id] = p.value.data;
+      this.saved[key] = this.serializeWidget(id);
+    } else return;
+    this.rebaseHistory(before, JSON.parse(this.histSignature()) as Record<string, unknown>);
+  }
+  /**
+   * Before writing the global section: if another tab wrote it since this tab last read or wrote it (its event not
+   * handled yet), take in the parts this tab did not change so that neither tab's change is lost to the other's
+   * whole-section write (review 2026-12-04 #33). Maps are merged per entry (each setting of `gs`, each placement of `off`,
+   * `place`, `sizes`, `pins`…), the order and the boards by what each side added or removed (review 2026-12-05 #33).
+   * Returns what to write.
+   */
+  private mergeGlobal(mine: string): string {
+    let cur: string | null;
+    try { cur = this.store.get(GLOBAL_KEY); } catch { return mine; }
+    const base = this.saved[GLOBAL_KEY];
+    if (cur === null || base === undefined || cur === base || cur === mine) return mine;
+    let theirsRaw: unknown, baseRaw: unknown;
+    try { theirsRaw = JSON.parse(cur); baseRaw = JSON.parse(base); } catch { return mine; }
+    const t = this.now();
+    const p = parseGlobalSection(theirsRaw, t);
+    if (!p.ok || !isPlain(baseRaw)) return mine;
+    // The saved text can differ from this tab's baseline in form only (written by an older build, keys in another order).
+    if (same({ v: GLOBAL_VERSION, ...p.value }, baseRaw)) return mine;
+    const theirs = p.value as unknown as Record<string, unknown>;
+    const g = this.g as unknown as Record<string, unknown>;
+    const merged: Record<string, unknown> = {};
+    for (const k of Object.keys(theirs)) {
+      const m = g[k], b = baseRaw[k], o = theirs[k];
+      if (same(m, b)) merged[k] = o;
+      // Per entry: settings (gs), and per placement (off, place, sizes, pins, lockSz, pgW…). Review 2026-12-05 #33.
+      else if (isPlain(m) && isPlain(b) && isPlain(o)) merged[k] = merge3Map(m, b, o);
+      // The order and the boards: what each side added or removed.
+      else if ((k === 'order' || k === 'groups') && Array.isArray(m) && Array.isArray(b) && Array.isArray(o)) merged[k] = merge3List(m, b, o);
+      else merged[k] = m;
+    }
+    const q = parseGlobalSection({ v: GLOBAL_VERSION, ...merged }, t);
+    if (!q.ok) return mine;
+    const before = JSON.parse(this.histSignature()) as Record<string, unknown>;
+    for (const id of q.value.order) if (!(id in this.cfg)) this.loadSection(id, t);
+    Object.assign(this.g, q.value);
+    this.rebaseHistory(before, JSON.parse(this.histSignature()) as Record<string, unknown>);
+    return this.serializeGlobal();
+  }
+  /** Reads one placement's section from the store into memory and takes it as saved. */
+  private loadSection(id: string, t: number): void {
+    const def = this.dataDefOf(id);
+    const r = readWidget(this.store, id, def, t);
+    if (r.state === 'locked') this.locked.set(widgetKey(id), { reason: r.reason, raw: r.raw });
+    this.cfg[id] = r.state === 'ok' ? r.value.cfg : {};
+    if (def) this.data[id] = r.state === 'ok' ? r.value.data : def.initial(t);
+    this.saved[widgetKey(id)] = this.serializeWidget(id);
+  }
+  /**
    * Characters kept in the settings store (localStorage): every key and value of this origin, since they share one limit
    * (about 5MB). For the meter's 「設定の保存先」 (利用者の決定 2026-12-04 U7). NaN when the store cannot be read.
    */
@@ -646,8 +808,10 @@ export class Dashboard {
   /** Writes every pending section; a failed one stays pending and is retried on the next write. */
   private flush(): void {
     let failed = false;
-    for (const [key, value] of [...this.pending]) {
+    for (const [key, queued] of [...this.pending]) {
       try {
+        const value = key === GLOBAL_KEY ? this.mergeGlobal(queued) : queued;
+        if (value !== queued) this.pending.set(key, value);
         this.store.set(key, value);
         this.saved[key] = value;
         this.pending.delete(key);
@@ -798,6 +962,7 @@ export class Dashboard {
     this.hist = [...hist];
     this.histLast = 0;
     this.undoing = false;
+    this.histLostToRemote = false;
     this.histSig = this.histSignature();
   }
   /** `dashboard-年月日.json` (実装ガイド 5章). */

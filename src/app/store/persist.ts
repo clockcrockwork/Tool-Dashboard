@@ -16,9 +16,13 @@
  *
  * 書き込み (writes): the store keeps, per key, the serialization it last read or wrote (its baseline) and writes a
  * section only when its serialization differs. Two tabs changing *different* sections therefore keep both changes.
- * Two tabs changing the *same* section at the same time: the last write wins. Reflecting other tabs' changes
- * (storage event) and choosing one tab for shared jobs (Web Locks) are P3 (実装ガイド 7.3); until then only
- * "a change never overwrites another section" is guaranteed.
+ * Two tabs changing the *same* widget section at the same time: the last write wins. The global section (one for the
+ * order, places, sizes and settings) takes in the other tab's changes to the parts this tab did not change before it is
+ * written (`Dashboard.mergeGlobal`).
+ *
+ * 他のタブ（P3a、実装ガイド 7.3）: `SectionStore.watch` が他のタブの書き込みを知らせる（localStorage の `storage`
+ * イベント）。Dashboard は知らせの値ではなく保存先の今の値を同じ検証で読み、反映した内容を保存済みとして扱う（書き戻さない）。共有の仕事（アラームの
+ * 知らせなど）の担当は `runtime/owner.ts`（Web Locks）。
  *
  * Large records (images, chat, tables) move to IndexedDB in P2/P3 behind the same section model.
  */
@@ -46,15 +50,24 @@ export interface SectionStore {
   set(key: string, value: string): void;
   remove(key: string): void;
   keys(): string[];
+  /** Sections written by another tab (`value` null: removed). Returns the cleanup. Absent: no other tabs. */
+  watch?(fn: (key: string, value: string | null) => void): () => void;
 }
 
-export function memoryStore(init: Record<string, string> = {}): SectionStore {
+/** In memory (tests). `remote` writes as another tab would and tells the watchers. */
+export function memoryStore(init: Record<string, string> = {}): SectionStore & { remote: (key: string, value: string | null) => void } {
   const m = new Map(Object.entries(init));
+  const fns = new Set<(key: string, value: string | null) => void>();
   return {
     get: k => m.get(k) ?? null,
     set: (k, v) => { m.set(k, v); },
     remove: k => { m.delete(k); },
     keys: () => [...m.keys()],
+    watch: (fn) => { fns.add(fn); return () => { fns.delete(fn); }; },
+    remote: (k, v) => {
+      if (v === null) m.delete(k); else m.set(k, v);
+      for (const f of [...fns]) f(k, v);
+    },
   };
 }
 
@@ -65,6 +78,12 @@ export function localStore(): SectionStore {
     set: (k, v) => { ls.setItem(k, v); },
     remove: k => { ls.removeItem(k); },
     keys: () => Array.from({ length: ls.length }, (_v, i) => ls.key(i)).filter((k): k is string => k !== null),
+    // The storage event fires only in the *other* tabs of the same origin (never for this tab's own writes).
+    watch: (fn) => {
+      const h = (e: StorageEvent): void => { if (e.storageArea === ls && e.key !== null) fn(e.key, e.newValue); };
+      window.addEventListener('storage', h);
+      return () => { window.removeEventListener('storage', h); };
+    },
   };
 }
 
