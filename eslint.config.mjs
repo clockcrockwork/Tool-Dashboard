@@ -4,9 +4,21 @@ import { withVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 
 export default withVueTs(
   { rootDir: import.meta.dirname },
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx'] },
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx', 'design/**', 'vrt/**', 'storybook-static/**'] },
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommendedTypeChecked,
+  {
+    // Templates mirror the Claude Design prototype markup; whitespace between inline elements is
+    // visible, so formatting rules that insert line breaks are disabled (docs/lgd/development-flow.md).
+    files: ['**/*.vue'],
+    rules: {
+      'vue/max-attributes-per-line': 'off',
+      'vue/singleline-html-element-content-newline': 'off',
+      'vue/multiline-html-element-content-newline': 'off',
+      'vue/html-closing-bracket-newline': 'off',
+      'vue/first-attribute-linebreak': 'off',
+    },
+  },
   {
     files: ['src/core/**/*.ts', 'src/tools/**/*.ts'],
     rules: {
@@ -25,14 +37,63 @@ export default withVueTs(
       'no-restricted-imports': ['error', { patterns: [{ group: ['*'], message: 'Parts and tokens are dependency-free declarations.' }] }],
     },
   },
+  // ---- Dashboard guardrails (docs/lgd/rules.md). Each rule names the one place that owns the API. ----
   {
-    files: ['src/web/**/*.{ts,vue}', 'src/App.vue'],
-    ignores: ['src/web/local-repository.ts', 'src/web/export-import.ts', 'src/web/migrations.ts', 'src/web/legacy-import.ts', 'src/web/**/*.test.ts'],
+    // Never run code from strings anywhere (script widget: R17, #16).
+    files: ['src/**/*.ts', 'src/**/*.vue'],
     rules: {
-      'no-restricted-syntax': ['error',
-        { selector: 'MemberExpression[property.name=/^(records|targetStates|table)$/]', message: 'Use the LocalRepository mutation API; target revisions must change atomically.' },
-        { selector: 'CallExpression[callee.object.property.name="configs"][callee.property.name=/^(add|put|update|delete|clear|bulkAdd|bulkPut|bulkDelete)$/]', message: 'Use the LocalRepository mutation API for configurations.' },
-      ],
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
     },
+  },
+  {
+    // Widgets and the shell go through the shared layers, never the browser APIs directly.
+    files: ['src/widgets/**/*.ts', 'src/widgets/**/*.vue', 'src/app/shell/**/*.ts', 'src/app/shell/**/*.vue', 'src/app/parts/**/*.ts', 'src/app/parts/**/*.vue'],
+    ignores: ['**/*.test.ts', '**/test-*.ts'],
+    rules: {
+      'no-restricted-globals': ['error',
+        { name: 'localStorage', message: 'Saving goes through the store (src/app/store/persist.ts, cfg/data via useWidget).' },
+        { name: 'sessionStorage', message: 'Unsaved state belongs in d.ui or runtimeOf(d), not sessionStorage.' },
+        { name: 'indexedDB', message: 'Large records go through src/app/store/records.ts (asyncRecord in src/widgets/shared/record.ts).' },
+        { name: 'Notification', message: 'Notices go through notify()/askPerm (src/app/runtime/notify.ts, permission.ts).' },
+        { name: 'fetch', message: 'Network goes through an adapter.ts boundary (P4); widgets use src/widgets/shared/source.ts.' },
+        { name: 'XMLHttpRequest', message: 'Network goes through an adapter.ts boundary (P4).' },
+        { name: 'WebSocket', message: 'Network goes through an adapter.ts boundary (P4).' },
+        { name: 'EventSource', message: 'Network goes through an adapter.ts boundary (P4).' },
+      ],
+      'no-restricted-properties': ['error',
+        { object: 'navigator', property: 'clipboard', message: 'Copy with copyText() (src/app/store/copy.ts); reading the clipboard goes through askPerm + a device.ts.' },
+        { object: 'window', property: 'localStorage', message: 'Saving goes through the store.' },
+        { object: 'window', property: 'fetch', message: 'Network goes through an adapter.ts boundary.' },
+        { object: 'Math', property: 'random', message: 'Use crypto.getRandomValues (dev flow ch.4 時刻・乱数); visual/audio noise lives in a device.ts.' },
+        { object: 'navigator', property: 'sendBeacon', message: 'No outbound sends from widgets.' },
+        { object: 'navigator', property: 'getBattery', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'navigator', property: 'storage', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'navigator', property: 'deviceMemory', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+        { object: 'performance', property: 'memory', message: 'Device values are read by a Feed in a device.ts (docs/lgd/data-feeds.md).' },
+      ],
+      'no-restricted-imports': ['error', { patterns: [
+        { group: ['dexie'], message: 'IndexedDB is owned by src/app/store/records.ts.' },
+        { group: ['**/styles/dashboard.css'], message: 'dashboard.css is imported once by the app (and never edited).' },
+      ] }],
+    },
+  },
+  {
+    // G5 (#30 何も起きなければ何もしない): a widget does not read the 1-second clock directly, so it is not redrawn every
+    // second while it is on another screen, unplaced, in a background tab, or when it only changes by the minute/hour/day.
+    files: ['src/widgets/**/*.ts', 'src/widgets/**/*.vue'],
+    ignores: ['**/*.test.ts', 'src/widgets/shared/time.ts', 'src/widgets/clock/ClockFullScreen.vue', 'src/widgets/slides/status.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
+        message: 'Read the time through useShownNow / useShownBy(d, id, BY_MINUTE | BY_HOUR | BY_DAY) in src/widgets/shared/time.ts (docs/lgd/idle.md).',
+      }],
+    },
+  },
+  {
+    // Device seams that legitimately touch the browser API (each is the single owner for its widget).
+    files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/meter/device.ts', 'src/widgets/**/adapter.ts'],
+    rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
   },
 );

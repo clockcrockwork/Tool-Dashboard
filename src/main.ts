@@ -1,5 +1,70 @@
 import { createApp } from 'vue';
 import App from './App.vue';
-import './style.css';
+import './app/styles/fonts';
+import './app/styles/dashboard.css';
+import './app/styles/overrides.css';
+import { Dashboard, type SaveResult } from './app/store/store';
+import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
+import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
+import { localStore } from './app/store/persist';
+import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
+import { WIDGETS, WIDGET_DATA } from './widgets';
 
-createApp(App).mount('#app');
+type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+}>;
+
+/**
+ * ファイルに保存 (実装ガイド 5章). With the File System Access API the user picks the place and we wait until the file
+ * is written (`saved`); cancelling the picker is `cancel`. Elsewhere (or when the picker cannot be used here) a download
+ * is started (`started`): the browser gives no signal when (or whether) the file was stored, so the app only says that
+ * saving started.
+ */
+async function saveFile(json: string, filename: string): Promise<SaveResult> {
+  const blob = new Blob([json], { type: 'application/json' });
+  const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  if (typeof picker === 'function') {
+    try {
+      const h = await picker.call(window, { suggestedName: filename, types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
+      const w = await h.createWritable();
+      await w.write(blob);
+      await w.close();
+      return 'saved';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancel';
+      // Not allowed here (iframe, no user activation…): fall back to a download.
+    }
+  }
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); }, 4000);
+    return 'started';
+  } catch {
+    return 'fail';
+  }
+}
+
+// 非同期の記録の保存先（IndexedDB。スケッチの線など大きな記録、実装ガイド 7.5）. Dexie は最初に使うときに読み込む.
+const records = createRecords(idbBackend());
+/**
+ * 開発の確認用（本番には入らない）: `?lgd-pending=meter,heat` で、その種類を未実装として扱う。全51種が実装済みになったあとも、
+ * 未実装の種類の「準備中」の置き換え（review #9）を e2e で確かめるため（e2e/privacy-pending.spec.ts）。
+ */
+const devPending = (): Set<string> => {
+  if (!import.meta.env.DEV) return new Set();
+  try { return new Set((new URLSearchParams(window.location.search).get('lgd-pending') ?? '').split(',').filter(Boolean)); } catch { return new Set(); }
+};
+const pendingKinds = devPending();
+const dash = new Dashboard({ store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records });
+toastRecordErrors(records, dash);
+dash.onExport = saveFile;
+// Development only (removed from production builds): e2e tests and the display test reach the store.
+if (import.meta.env.DEV) (window as Window & { __lgdDash?: Dashboard }).__lgdDash = dash;
+// 担当のタブ（P3a）: アラームなどの知らせは、開いているタブのうち1枚だけが出す（Web Locks）.
+const owner = webLockOwner(browserLocks());
+// 知らせた発火の記録（タブ間で共有し、担当が移っても同じ発火を二度知らせない、fired.ts）.
+const fired = storageFiredLog(window.localStorage);
+createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
