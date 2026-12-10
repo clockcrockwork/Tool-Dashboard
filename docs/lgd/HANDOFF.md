@@ -27,7 +27,7 @@
 
 | #32 | #30 何も起きなければ何もしない | `feat/lgd-idle-30`（#31） | 待っている間・1つを操作したとき・開け閉めの繰り返しを計測（`e2e/idle.spec.ts`）。毎秒の無駄な描き直し（14種と閉じたシート）と 1.2 秒の見回りを直した。`useShownBy`・G5 | 単体 788・e2e 182・再現度 208/208 |
 | #33 | P3a タブ | `feat/lgd-p3a-tabs`（#32） | タブ間の同期（storage イベント、保存先の今の値を読む、書き戻さない、全体の区画は書く前に取り込む、履歴は他のタブの変更の上に置き直す）と担当のタブ（Web Locks、閉じたら引き継ぐ、前面に来たタブが引き取る）。P3 の分け方（[p3](./p3.md)） | 単体 906・e2e 220（10 は対象外で飛ばす）・再現度 208/208（2026-12-09、保存の問題の表示のあと） |
-| #36 | P3d 大きな記録 | `feat/lgd-p3d-records`（main） | IndexedDB の記録のタブ間の同期（BroadcastChannel、書き戻さない）、書き出し・読み込みへの追加（`records`、`WIDGET_RECORDS`）、読み込む前の状態の1世代（再読み込みのあとも「読み込む前に戻す」）、書けなかった記録を保存の問題の帯に出す（[p3](./p3.md)） | 単体 936・e2e 226（Chromium、10 は対象外。2026-12-10、レビュー対応のあと）・WebKit 80（37 は対象外、12-09）・再現度 208/208（12-09） |
+| #36 | P3d 大きな記録 | `feat/lgd-p3d-records`（main） | IndexedDB の記録のタブ間の同期（BroadcastChannel、書き戻さない）、書き出し・読み込みへの追加（`records`、`WIDGET_RECORDS`）、読み込む前の状態の1世代（再読み込みのあとも「読み込む前に戻す」）、書けなかった記録を保存の問題の帯に出す（[p3](./p3.md)） | 単体 969・e2e 228（Chromium、10 は対象外。2026-12-10、2回目のレビュー対応のあと）・WebKit 80（37 は対象外、12-09）・再現度 208/208（12-09） |
 
 - 手元の e2e は Chromium（デスクトップ・スマホ）。CI（`.github/workflows/check.yml`）は 2026-12-09 から**ベースを問わずすべての PR で**回り、WebKit（スマホ）も含む。積み重ねの PR で初めて回したとき（2026-12-09）に落ちた e2e（WebKit に Notification が無い・クリップボードの許可を与えられない・遅さで時計が進む、Chromium の headless shell がマイクを断る）は直し、CI と同じ実行で 298 件通過（WebKit は 78 件通過・37 件は対象外）。Chromium は完全版（`channel: 'chromium'`）で回す。**実機の Safari は未確認**。
 - 既知の不安定: #23・#25 のアラームの e2e（ページの時計が 07:00 を過ぎる）と、契約テストの型つき lint の 5 秒切れ。どちらも #26 で直っていて、上に積んだ PR では出ない。
@@ -81,7 +81,7 @@
 | `src/gallery/` | Storybook のストーリー（`stories/`）と Design Pattern Gallery（`chapters/`） |
 | `vrt/` | 再現度テスト（`scenarios.ts`、基準画像、比較） |
 | `e2e/` | Playwright の操作テスト |
-| `scripts/check-rules.mjs` | 構造チェック（S1〜S8） |
+| `scripts/check-rules.mjs` | 構造チェック（S1〜S9） |
 | `.claude/agents/`・`.claude/skills/` | 4層の役割（判定・テスト実施・ウィジェット・UI）とスキル `lgd-add-widget`・`lgd-vrt` |
 
 ## 4. TODO（次にやること、上から順）

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
-import { createRecords, idbBackend, memoryBackend, memoryBus, recordErrorText, type RecordBackend, type RecordError } from './records';
+import { broadcastChannel, createRecords, idbBackend, memoryBackend, memoryBus, recordErrorText, type RecordBackend, type RecordError } from './records';
 import { Dashboard } from './store';
 import { memoryStore } from './persist';
 
@@ -287,5 +287,25 @@ describe('records: 保存の問題の帯に数える（P3d）', () => {
     expect(await d.retrySave()).toBe(true);
     expect(d.ui.saveFailing).toBe(false);
     expect(await rs.get('table:table')).toEqual({ a: 1 });
+  });
+});
+
+describe('broadcastChannel（タブ間の知らせ、P3d）', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  it('tells another channel of the same name which key changed; only strings', async () => {
+    const name = 'lgd-records-test-' + String(Math.random());
+    const a = broadcastChannel(name), b = broadcastChannel(name);
+    const got: string[] = [];
+    b?.listen((k) => { got.push(k); });
+    a?.post('table:table');
+    const raw = new BroadcastChannel(name);
+    raw.postMessage({ not: 'a key' });
+    raw.postMessage('memo:x');
+    await vi.waitFor(() => { expect(got).toEqual(['table:table', 'memo:x']); });
+    raw.close();
+  });
+  it('is none where the browser has no BroadcastChannel (the tabs agree on the next reload)', () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    expect(broadcastChannel('x')).toBeUndefined();
   });
 });

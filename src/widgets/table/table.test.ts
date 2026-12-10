@@ -126,6 +126,16 @@ describe('表: 非同期の記録の保存先', () => {
     // Nothing goes to the section (localStorage) — the record is large.
     expect(JSON.stringify(d.data.table ?? null)).not.toContain('りんご');
   });
+  it('when the saved table cannot be read (the store fails), it is not written over in this session', async () => {
+    const mem = memoryBackend({ [tableKey('table')]: tableRecord({ ...initialTable(), rows: [['保存した表']] }) });
+    const { d } = dash({ ...mem, get: () => Promise.reject(new Error('io')) });
+    tableRec.ensure(d, 'table');
+    await tableRec.ready(d, 'table');
+    expect(tableRec.ensure(d, 'table').locked).toBe(true);
+    editCell(d, 'table', 0, 0, '書き換え');
+    await new Promise(r => setTimeout(r, 0));
+    expect((mem.map.get(tableKey('table')) as { rows: string[][] }).rows).toEqual([['保存した表']]);
+  });
   it('a reload reads the saved table; two placements keep their own tables', async () => {
     const backend = memoryBackend();
     const a = dash(backend);

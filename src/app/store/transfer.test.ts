@@ -3,9 +3,9 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { Dashboard, DATA_LIMITS, IMPORT_LIMIT_REASON, IMPORT_REASONS } from './store';
-import { memoryStore, type SectionStore } from './persist';
-import { createRecords, memoryBackend, type RecordBackend } from './records';
+import { BACKUP_FAILED, Dashboard, DATA_LIMITS, IMPORT_LIMIT_REASON, IMPORT_REASONS, IMPORT_RECORDS_UNREAD } from './store';
+import { memoryStore, widgetKey, type SectionStore } from './persist';
+import { createRecords, memoryBackend, memoryBus, type RecordBackend } from './records';
 import { WIDGET_DATA, WIDGET_RUNNERS } from '../../widgets';
 import { startRuntime } from '../runtime/runtime';
 import { WIDGET_RECORDS } from '../../widgets/records';
@@ -338,5 +338,222 @@ describe('レビュー 2026-12-10 #36', () => {
     d.ui.toasts.at(-1)?.act?.fn();
     expect((d.ui.dlg as { title?: string } | null)?.title).toBe('読み込む前に戻しますか');
     expect(await records.get('table:table')).toEqual(table('読み込んだあとの入力'));
+  });
+});
+
+describe('レビュー 2026-12-10 #36（2回目）', () => {
+  const msgs = [{ id: 1, r: 'u', t: '秘密の相談: 転職を考えている' }, { id: 2, r: 'a', t: '答え' }];
+
+  it('[P1] メモ（localStorage）を書き戻せなかったら、読み込む前の写しを残す（再読み込みのあとも、もう一度戻せる）', async () => {
+    const store = memoryStore(), be = memoryBackend();
+    const a = make(store, be);
+    a.d.setData<MemoData>('memo', { text: '# 元のメモ', done: {} });
+    a.d.saveAllNow();
+    const src = make();
+    src.d.setData<MemoData>('memo', { text: '# 読み込んだメモ', done: {} });
+    expect((await a.d.importAll((await src.d.exportAll()).text)).ok).toBe(true);
+    await vi.waitFor(() => { expect(a.d.ui.backupAt).toBeTypeOf('number'); });
+    const set0 = store.set.bind(store);
+    store.set = (k, v) => { if (k === widgetKey('memo')) throw new DOMException('full', 'QuotaExceededError'); set0(k, v); };
+    expect(await a.d.restoreBackup()).toBe('partial');
+    expect(a.d.ui.backupAt).toBeTypeOf('number');
+    expect(a.d.ui.saveFailing).toBe(true);
+    a.stop();
+    store.set = set0;
+    // Reloaded with room again: the file's memo was what stayed saved, and the kept state puts the memo back.
+    const b = make(store, be);
+    expect((b.d.data.memo as MemoData).text).toBe('# 読み込んだメモ');
+    await vi.waitFor(() => { expect(b.d.ui.backupAt).toBeTypeOf('number'); });
+    expect(await b.d.restoreBackup()).toBe('done');
+    expect((b.d.data.memo as MemoData).text).toBe('# 元のメモ');
+  });
+
+  /** A chat with a saved conversation reads a file, then 「会話を保存」 is turned off. */
+  async function chatOffAfterReading() {
+    const mem = memoryBackend();
+    const m = make(memoryStore(), mem);
+    m.d.addInstance('chat');
+    await m.records.set(chatKey('chat'), { v: 1, msgs });
+    const stopRt = startRuntime(m.d, WIDGET_RUNNERS);
+    const src = make();
+    src.d.addInstance('chat');
+    src.d.addInstance('table');
+    await src.records.set('table:table', table('読み込んだ表'));
+    const r = await m.d.importAll((await src.d.exportAll()).text);
+    if (!r.ok) throw new Error(r.reason);
+    m.d.setCfgFinal('chat', 'keep', false);
+    await vi.waitFor(async () => {
+      await m.records.settled();
+      expect(JSON.stringify(mem.map.get('@before-import'), (_k, v: unknown) => (v instanceof Map ? [...v] : v))).not.toContain('秘密の相談');
+    });
+    return { m, mem, r, stopRt };
+  }
+  const saved = (mem: { map: Map<string, unknown> }): string => JSON.stringify(mem.map.get(chatKey('chat')) ?? null);
+
+  it('「読み込む前に戻す」: 今オフの「会話を保存」はオフのまま（表などは戻る）', async () => {
+    const { m, mem, stopRt } = await chatOffAfterReading();
+    expect(await m.d.restoreBackup()).toBe('done');
+    await m.records.settled();
+    expect(m.d.cfgOf('chat', 'keep')).toBe(false);
+    expect(saved(mem)).not.toContain('秘密の相談');
+    expect(await m.records.get('table:table')).toBeUndefined();
+    // Saved off: a reload keeps it off.
+    m.d.saveAllNow();
+    expect(JSON.parse(m.store.get(widgetKey('chat')) ?? '{}')).toMatchObject({ cfg: { keep: false } });
+    stopRt();
+  });
+
+  it('[P2] 読み込み直後の「元に戻す」でも、今オフの「会話を保存」はオフのまま、会話も戻さない', async () => {
+    const { m, mem, r, stopRt } = await chatOffAfterReading();
+    expect(await r.undo()).toBe('done');
+    await m.records.settled();
+    expect(m.d.cfgOf('chat', 'keep')).toBe(false);
+    expect(saved(mem)).not.toContain('秘密の相談');
+    stopRt();
+  });
+
+  it('[P2] 別のタブで読み込んだあとに表が変わったら、「元に戻す」の前に確かめる', async () => {
+    const { d, records } = await withTables();
+    const src = make();
+    src.d.addInstance('table');
+    await src.records.set('table:table', table('読み込んだ表'));
+    expect(importText(d, (await src.d.exportAll()).text)).toBe(true);
+    d.ui.dlg?.onOk?.();
+    await vi.waitFor(() => { expect(d.ui.toasts.at(-1)?.text).toBe('読み込みました'); });
+    d.ui.dlg = null;
+    // What another tab's write looks like here (BroadcastChannel → watch).
+    records.changed(['table:table']);
+    d.ui.toasts.at(-1)?.act?.fn();
+    expect((d.ui.dlg as { title?: string } | null)?.title).toBe('読み込む前に戻しますか');
+  });
+});
+
+describe('大きな記録の読み書きに失敗したとき (P3d)', () => {
+  async function exportedTable(cell = '読み込んだ表'): Promise<string> {
+    const src = make();
+    src.d.addInstance('table');
+    await src.records.set('table:table', table(cell));
+    return (await src.d.exportAll()).text;
+  }
+  const failing = (over: Partial<RecordBackend>) => {
+    const mem = memoryBackend({ 'table:table': table('元の表') });
+    return { mem, be: { ...mem, ...over } as RecordBackend };
+  };
+
+  it('今の記録を読めなければ、読み込みをやめる（何も変えない）', async () => {
+    const { be } = failing({ keys: () => Promise.reject(new Error('io')) });
+    const m = make(memoryStore(), be);
+    m.d.addInstance('table');
+    m.d.setData<MemoData>('memo', { text: '# 元のメモ', done: {} });
+    expect(await m.d.importAll(await exportedTable())).toEqual({ ok: false, reason: IMPORT_RECORDS_UNREAD });
+    expect((m.d.data.memo as MemoData).text).toBe('# 元のメモ');
+    expect(m.d.ui.backupAt).toBeNull();
+  });
+
+  it('書き出しで記録の一覧を読めなければ、欠けたファイルとして書く', async () => {
+    const { be } = failing({ keys: () => Promise.reject(new Error('io')) });
+    const m = make(memoryStore(), be);
+    m.d.addInstance('table');
+    const e = await m.d.exportAll();
+    expect(e.missed).toBe(true);
+    expect(JSON.parse(e.text)).toMatchObject({ records: {}, partial: true });
+  });
+
+  it('読み込む前の状態を残せなければ知らせ、読み込みは続ける（古い写しは使わない）', async () => {
+    const mem = memoryBackend({ 'table:table': table('元の表') });
+    let full = false;
+    const be: RecordBackend = { ...mem, set: (k, v) => (full && k.startsWith('@') ? Promise.reject(new Error('full')) : mem.set(k, v)) };
+    const m = make(memoryStore(), be);
+    m.d.addInstance('table');
+    expect((await m.d.importAll(await exportedTable('1回目'))).ok).toBe(true);
+    await vi.waitFor(() => { expect(m.d.ui.backupAt).toBeTypeOf('number'); });
+    full = true;
+    const r = await m.d.importAll(await exportedTable('2回目'));
+    expect(r.ok).toBe(true);
+    expect(m.d.ui.toasts.map(t => t.text)).toContain(BACKUP_FAILED);
+    expect(m.d.ui.backupAt).toBeNull();
+    expect(mem.map.has('@before-import')).toBe(false);
+    expect(await m.d.restoreBackup()).toBe('none');
+    expect(await m.records.get('table:table')).toEqual(table('2回目'));
+    // The toast's 元に戻す still works (its own copy in memory); twice does nothing more.
+    if (!r.ok) return;
+    expect(await r.undo()).toBe('done');
+    expect(await r.undo()).toBe('done');
+    expect(await m.records.get('table:table')).toEqual(table('1回目'));
+  });
+
+  it('設定の「読み込む前に戻す」: 戻しきれなければ写しを残してそう言う、読めなければ戻せないと言う', async () => {
+    const mem = memoryBackend({ 'table:table': table('元の表') });
+    let full = false;
+    const be: RecordBackend = { ...mem, set: (k, v) => (full && k === 'table:table' ? Promise.reject(new Error('full')) : mem.set(k, v)) };
+    const m = make(memoryStore(), be);
+    m.d.addInstance('table');
+    expect((await m.d.importAll(await exportedTable())).ok).toBe(true);
+    await vi.waitFor(() => { expect(m.d.ui.backupAt).toBeTypeOf('number'); });
+    full = true;
+    restoreBeforeImport(m.d);
+    m.d.ui.dlg?.onOk?.();
+    await vi.waitFor(() => { expect(m.d.ui.toasts.at(-1)?.text).toBe(RESTORE_PARTIAL); });
+    expect(m.d.ui.backupAt).toBeTypeOf('number');
+    mem.map.set('@before-import', { broken: true });
+    restoreBeforeImport(m.d);
+    m.d.ui.dlg?.onOk?.();
+    await vi.waitFor(() => { expect(m.d.ui.toasts.at(-1)?.text).toBe('読み込む前の状態を読めないため、戻せませんでした'); });
+  });
+
+  it('写しが無い・読めない・形が違うときは「none」', async () => {
+    const mem = memoryBackend({ '@before-import': { at: 1 } });
+    const m = make(memoryStore(), mem);
+    expect(await m.d.restoreBackup()).toBe('none');
+    const broken = make(memoryStore(), { ...memoryBackend(), get: () => Promise.reject(new Error('io')) });
+    expect(await broken.d.restoreBackup()).toBe('none');
+    const none = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA });
+    expect(await none.restoreBackup()).toBe('none');
+  });
+
+  it('記録の一覧を読めないまま置き換えたら、済んでいないと数える（ファイルに無い記録を消せたか分からない）', async () => {
+    const mem = memoryBackend({ 'table:table': table('元の表') });
+    let keysFail = false;
+    const be: RecordBackend = { ...mem, keys: p => (keysFail ? Promise.reject(new Error('io')) : mem.keys(p)) };
+    const m = make(memoryStore(), be);
+    m.d.addInstance('table');
+    const r = await m.d.importAll(await exportedTable());
+    if (!r.ok) throw new Error(r.reason);
+    keysFail = true;
+    expect(await r.undo()).toBe('partial');
+    expect(m.d.ui.backupAt).toBeTypeOf('number');
+  });
+
+  it('写しを書き直せなければ、会話を残さないよう写しごと消す', async () => {
+    const mem = memoryBackend();
+    let full = false;
+    const be: RecordBackend = { ...mem, set: (k, v) => (full && k === '@before-import' ? Promise.reject(new Error('full')) : mem.set(k, v)) };
+    const m = make(memoryStore(), be);
+    m.d.addInstance('chat');
+    await m.records.set(chatKey('chat'), { v: 1, msgs: [{ id: 1, r: 'u', t: '秘密' }] });
+    const src = make();
+    src.d.addInstance('chat');
+    expect((await m.d.importAll((await src.d.exportAll()).text)).ok).toBe(true);
+    await vi.waitFor(() => { expect(m.d.ui.backupAt).toBeTypeOf('number'); });
+    full = true;
+    await m.d.forgetInBackup(chatKey('chat'));
+    expect(m.d.ui.backupAt).toBeNull();
+    expect(mem.map.has('@before-import')).toBe(false);
+    // Nothing to forget: no copy any more.
+    await m.d.forgetInBackup(chatKey('chat'));
+  });
+
+  it('別のタブで読み込んだら、このタブにも「読み込む前に戻す」が出る（消えたら消える）', async () => {
+    const bus = memoryBus(), mem = memoryBackend();
+    const one = (): ReturnType<typeof make> => {
+      const records = createRecords(mem, { channel: bus() });
+      const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA, now: () => T0, setTimeout: () => 0, records, recordKinds: WIDGET_RECORDS });
+      return { d, stop: d.start(), records, store: memoryStore(), be: mem };
+    };
+    const a = one(), b = one();
+    expect((await a.d.importAll(await exportedTable())).ok).toBe(true);
+    await vi.waitFor(() => { expect(b.d.ui.backupAt).toBe(T0); });
+    expect(await a.d.restoreBackup()).toBe('done');
+    await vi.waitFor(() => { expect(b.d.ui.backupAt).toBeNull(); });
   });
 });

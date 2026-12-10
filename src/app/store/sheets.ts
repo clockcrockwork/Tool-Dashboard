@@ -303,7 +303,9 @@ export const IMPORT_PARTIAL_NOTE = 'このデータは一部の記録を読め�
 /** Where the state before a reading is kept, and for how long (review 2026-12-10 #36). */
 export const IMPORT_BACKUP_NOTE = '読み込む前の状態（表・スケッチなども含む）は、次に読み込むまでこの端末に1つ残し、設定の「データ」から戻せます。';
 /** Some large record could not be written back; the state before the reading is still kept (review 2026-12-10 #36). */
-export const RESTORE_PARTIAL = '一部の記録（表・会話・スケッチなど）を戻せませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
+export const RESTORE_PARTIAL = '容量が足りず、読み込む前の状態に戻しきれませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
+/** The same, when no state before the reading could be kept (`BACKUP_FAILED`). */
+export const RESTORE_PARTIAL_NO_COPY = '容量が足りず、読み込む前の状態に戻しきれませんでした';
 
 /** `2026/12/04 10:24` (local). */
 function stamp(t: number): string {
@@ -349,7 +351,7 @@ async function applyImport(d: Dashboard, txt: string): Promise<void> {
     done = true;
     // The sections are put back at once; the large records follow (their widgets read them again).
     void r.undo().then((res) => {
-      if (res === 'partial') d.toast(RESTORE_PARTIAL, 'warn');
+      if (res === 'partial') d.toast(d.ui.backupAt !== null ? RESTORE_PARTIAL : RESTORE_PARTIAL_NO_COPY, 'warn', { label: 'ファイルに保存', fn: () => { void d.exportFile(); } });
     });
     d.toast('元に戻しました', 'info');
   };
@@ -413,7 +415,8 @@ export function restoreBeforeImport(d: Dashboard): void {
       void d.restoreBackup().then((res) => {
         if (res !== 'none') d.go(0, false);
         if (res === 'done') d.toast('読み込む前に戻しました', 'info');
-        else d.toast(res === 'partial' ? RESTORE_PARTIAL : '読み込む前の状態を読めないため、戻せませんでした', 'warn');
+        else if (res === 'partial') d.toast(RESTORE_PARTIAL, 'warn', { label: 'ファイルに保存', fn: () => { void d.exportFile(); } });
+        else d.toast('読み込む前の状態を読めないため、戻せませんでした', 'warn');
       });
     },
   });

@@ -14,6 +14,7 @@ export const WIDGET_RECORDS: Readonly<Record<string, RecordKind>> = {
   table: { kind: 'table', clean: (raw) => { const r = readTable(raw); return r.state === 'ok' ? tableRecord(r.value) : undefined; } },
   scripts: { kind: 'script', clean: (raw) => { const r = readScripts(raw); return r.state === 'ok' ? scriptsRecord(r.value) : undefined; } },
   items: { kind: 'share', clean: (raw) => { const r = readShare(raw); return r.state === 'ok' ? shareRecord(r.value) : undefined; } },
-  chat: { kind: 'chat', clean: (raw) => { const r = readChat(raw); return r.state === 'ok' ? chatRecord(r.value) : undefined; } },
+  // 「会話を保存」 turned off stays off when the state before a reading is put back (review 2026-12-10 #36).
+  chat: { kind: 'chat', keepOff: 'keep', clean: (raw) => { const r = readChat(raw); return r.state === 'ok' ? chatRecord(r.value) : undefined; } },
   strokes: { kind: 'sketch', clean: (raw) => { const r = readSketch(raw); return r.state === 'ok' ? sketchRecord(r.strokes) : undefined; } },
 };

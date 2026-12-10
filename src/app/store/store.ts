@@ -219,6 +219,8 @@ export class Dashboard {
   private saved: Record<string, string> = {};
   /** Writes that failed (quota…); retried on the next write. */
   private pending = new Map<string, string>();
+  /** Large records changed by another tab, or replaced here by a reading (`stateSignature`). */
+  private recordsSeen = 0;
   private saveFailing = false;
   /** `saveAllNow` is writing: its caller tells the user about a failure. */
   private quietSave = false;
@@ -278,7 +280,10 @@ export class Dashboard {
         rs.get(BACKUP_AT_KEY).then((v) => { this.ui.backupAt = typeof v === 'number' ? v : null; }, () => { /* reported */ });
       };
       readAt();
-      rs.watch((k) => { if (k === BACKUP_AT_KEY) readAt(); });
+      rs.watch((k) => {
+        if (k === BACKUP_AT_KEY) readAt();
+        else if (!k.startsWith('@')) this.recordsSeen++;
+      });
     }
   }
   /** `ui.saveLocked` / `ui.saveFailing` from the sections now (after every change of `locked` or `pending`). */
@@ -1074,12 +1079,7 @@ export class Dashboard {
       undo: async () => {
         if (done) return 'done';
         done = true;
-        this.restoreSnapshot(snap);
-        const failed = rs && before ? await this.putRecords(rs, ids, before) : [];
-        // The state before the reading stays kept until everything was written back (review 2026-12-10 #36).
-        if (failed.length) return 'partial';
-        if (rs) await this.dropBackup(rs);
-        return 'done';
+        return this.putBack(snap, ids, before);
       },
     };
   }
@@ -1112,11 +1112,35 @@ export class Dashboard {
     let b: unknown;
     try { b = await rs.get(BACKUP_KEY); } catch { return 'none'; }
     if (!isBackup(b)) return 'none';
-    this.restoreSnapshot(b.snap);
-    // Kept until every record was written back, so it can be tried again, after a reload too (review 2026-12-10 #36).
-    if (b.records && (await this.putRecords(rs, new Set(b.ids), b.records)).length) return 'partial';
-    await this.dropBackup(rs);
+    return this.putBack(b.snap, new Set(b.ids), b.records);
+  }
+  /**
+   * Puts back the sections and the large records of `ids` as they were before a reading (undo, 「読み込む前に戻す」). The
+   * state kept before the reading is dropped only when everything was saved again, sections and records (review
+   * 2026-12-10 #36), so it can be tried again, after a reload too. A record whose keeping is turned off now (「会話を保存」)
+   * stays off and is not brought back (`RecordKind.keepOff`).
+   */
+  private async putBack(s: SectionSnapshot, ids: ReadonlySet<string>, records: ReadonlyMap<string, unknown> | null): Promise<'done' | 'partial'> {
+    const rs = this.records;
+    const off = this.keptOffNow(ids);
+    const left = this.restoreSnapshot(s, off);
+    let failed: string[] = [];
+    if (rs && records) {
+      const want = new Map([...records].filter(([k]) => !off.has(k.slice(0, k.indexOf(':')))));
+      failed = await this.putRecords(rs, ids, want);
+    }
+    if (left.length || failed.length) return 'partial';
+    if (rs) await this.dropBackup(rs);
     return 'done';
+  }
+  /** Placements (of `ids` or placed now) whose record keeping is off now, with the setting (`RecordKind.keepOff`). */
+  private keptOffNow(ids: ReadonlySet<string>): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const rk of Object.values(this.recordKinds)) {
+      if (!rk.keepOff) continue;
+      for (const id of new Set([...ids, ...this.g.order])) if (kindOf(id) === rk.kind && this.cfgOf(id, rk.keepOff) === false) out.set(id, rk.keepOff);
+    }
+    return out;
   }
   /**
    * Removes `key` from the state kept before the last reading (review 2026-12-10 #36: a conversation deleted by turning
@@ -1137,8 +1161,9 @@ export class Dashboard {
   }
   /** The settings, layout and records in memory as one string (to tell whether anything changed since). */
   stateSignature(): string {
-    // The large records changed in this tab count too (review 2026-12-10 #36: a table edited after a reading).
-    return JSON.stringify([this.g, this.cfg, this.data, this.records?.writes() ?? 0]);
+    // The large records changed since count too: written in this tab, or by another tab (review 2026-12-10 #36: a table
+    // edited after a reading, here or in another tab).
+    return JSON.stringify([this.g, this.cfg, this.data, this.records?.writes() ?? 0, this.recordsSeen]);
   }
   /** See `SectionSnapshot`. Take it right before `importJson`; `restoreSnapshot` undoes the reading. */
   snapshot(): SectionSnapshot {
@@ -1161,28 +1186,44 @@ export class Dashboard {
    * reading created are removed; locked sections get their original bytes), and the shared history before the reading.
    * The restored state is the saved state, so nothing is written afterwards unless it differs.
    */
-  restoreSnapshot(s: SectionSnapshot): void {
-    const replace = (target: Record<string, unknown>, json: string): void => {
-      const src = JSON.parse(json) as Record<string, unknown>;
+  /**
+   * Returns the sections the store did not take (full): they stay pending (the save problem band, retried on the next
+   * write) and the caller says so (review 2026-12-10 #36). `keepOff`: placements whose setting stays false (`putBack`).
+   */
+  restoreSnapshot(s: SectionSnapshot, keepOff: ReadonlyMap<string, string> = new Map()): string[] {
+    const replace = (target: Record<string, unknown>, src: Record<string, unknown>): void => {
       for (const k of Object.keys(target)) if (!(k in src)) delete target[k];
       Object.assign(target, src);
     };
     Object.assign(this.g, JSON.parse(s.g) as GlobalSection);
-    replace(this.cfg, s.cfg);
-    replace(this.data, s.data);
+    // Set before it is put in: the setting never turns on on the way (the chat's runner would write the conversation).
+    const cfg = JSON.parse(s.cfg) as Record<string, Record<string, FieldValue>>;
+    for (const [id, k] of keepOff) cfg[id] = { ...cfg[id], [k]: false };
+    replace(this.cfg, cfg);
+    replace(this.data, JSON.parse(s.data) as Record<string, unknown>);
+    const left = new Map<string, string>();
     try {
       for (const k of this.store.keys()) if (k.startsWith(KEY_PREFIX) && !s.bytes.has(k)) this.store.remove(k);
-      for (const [k, v] of s.bytes) if (this.store.get(k) !== v) this.store.set(k, v);
-      this.saveFailing = false;
-    } catch {
-      this.toast('容量がいっぱいで保存できません', 'warn', { label: 'ファイルに保存', fn: () => { void this.exportFile(); } });
+    } catch { /* what could not be removed is not read (the order says what there is) */ }
+    for (const [k, v] of s.bytes) {
+      try { if (this.store.get(k) !== v) this.store.set(k, v); } catch { left.set(k, v); }
     }
     this.saved = { ...s.saved };
-    this.pending = new Map(s.pending);
+    for (const k of left.keys()) delete this.saved[k];
+    this.pending = new Map([...s.pending, ...left]);
     this.locked = new Map(s.locked);
+    // The settings kept off are written over what the snapshot had (quietly: the caller says what was not saved).
+    this.quietSave = true;
+    try {
+      for (const id of keepOff.keys()) if (this.g.order.includes(id)) this.write(widgetKey(id), this.serializeWidget(id));
+    } finally {
+      this.quietSave = false;
+    }
+    this.saveFailing = this.pending.size > 0;
     this.syncSaveState();
     this.resetHistory(s.hist);
     this.go(s.page, false);
+    return [...this.pending.keys()];
   }
   private resetHistory(hist: readonly string[]): void {
     this.hist = [...hist];

@@ -11,6 +11,8 @@
  *  S6 markdown tables have the same number of cells in every row as in the header.
  *  S7 relative markdown links point to existing files.
  *  S8 no personal data or model identifiers in tracked text files.
+ *  S9 every large-record key a widget makes (`id + ':<suffix>'`) is in WIDGET_RECORDS (src/widgets/records.ts), with the
+ *     kind of its folder, so its records go into the export and the reading (P3d).
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -121,6 +123,19 @@ for (const f of tracked) {
   if (!existsSync(join(ROOT, f))) continue;
   const text = read(f);
   for (const re of BANNED) if (re.test(text)) fail('S8', f, `contains ${re} (no personal data or model identifiers in the repo)`);
+}
+
+// ---- S9 ----
+const recordsSrc = read('src/widgets/records.ts');
+const recordKinds = new Map([...recordsSrc.matchAll(/^ {2}([a-z]+): \{ kind: '([a-z]+)'/gm)].map(m => [m[1], m[2]]));
+if (recordKinds.size === 0) fail('S9', 'src/widgets/records.ts', 'could not read WIDGET_RECORDS; update the parser in scripts/check-rules.mjs');
+for (const f of tracked.filter(f => /^src\/widgets\/[a-z]+\/.*\.ts$/.test(f) && !f.endsWith('.test.ts'))) {
+  const k = f.split('/')[2];
+  for (const m of read(f).matchAll(/\bid \+ ':([a-z]+)'/g)) {
+    const kind = recordKinds.get(m[1]);
+    if (kind === undefined) fail('S9', f, `record key suffix ':${m[1]}' is not in WIDGET_RECORDS (src/widgets/records.ts): add it with its clean, or the export leaves it out`);
+    else if (kind !== k) fail('S9', f, `record key suffix ':${m[1]}' is declared for kind '${kind}' in WIDGET_RECORDS, not '${k}'`);
+  }
 }
 
 if (errors.length) {

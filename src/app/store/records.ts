@@ -75,7 +75,15 @@ export interface RecordStore {
  * A large record a kind keeps, by key suffix (`WIDGET_RECORDS`, P3d): what an export carries and how a file's record is
  * checked. `clean` returns the value in this build's shape, or undefined when it cannot be read.
  */
-export type RecordKind = Readonly<{ kind: string; clean: (raw: unknown) => unknown }>;
+export type RecordKind = Readonly<{
+  kind: string;
+  clean: (raw: unknown) => unknown;
+  /**
+   * The setting that turns keeping the record off (the chat's 「会話を保存」, `keep`). When it is off now, putting back the
+   * state before a reading keeps it off and does not bring the record back (review 2026-12-10 #36).
+   */
+  keepOff?: string;
+}>;
 
 export type RecordsOptions = Readonly<{ onError?: (e: RecordError) => void; channel?: RecordChannel }>;
 

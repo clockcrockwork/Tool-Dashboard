@@ -3,7 +3,7 @@
 決まりは**人が読んで守る**のではなく、**道具が落とす**ようにする。ここに書いた決まりは `npm run check`（CI の `Check.yml` も同じ）で自動に判定され、破ると止まる。エラーの文に「どこを使えばよいか」が出る。
 
 ```bash
-npm run rules    # 構造チェック（S1〜S8）。数秒
+npm run rules    # 構造チェック（S1〜S9）。数秒
 npm run lint     # ESLint（型つき）。下の G1〜G5 を含む
 npm run check    # rules → lint → typecheck → 単体 → 契約（全部）
 ```
@@ -28,7 +28,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 
 **例外（ブラウザの API に直接触る唯一の場所）**: `src/widgets/clip/device.ts`（クリップボードを読む）、`src/widgets/mixer/device.ts`（ノイズの音）、`src/widgets/meter/device.ts`（電池・保存領域・メモリ）、`src/widgets/**/adapter.ts`（P4 の通信）。新しい例外は `eslint.config.mjs` の最後のブロックに足し、その種類の `device.ts`/`adapter.ts` に閉じ込める。
 
-## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S8）
+## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S9）
 
 | ID | 決まり | 落ちたときにやること |
 | --- | --- | --- |
@@ -40,6 +40,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | S6 | Markdown の表は、どの行もヘッダーと同じ列の数 | 列を足す・`\|` をエスケープする（過去に R15a で崩れた） |
 | S7 | Markdown の相対リンクの先が存在する | パスを直す |
 | S8 | 追跡しているファイルに個人のメールアドレスとモデルの識別子を書かない | 消す（コミットの文・PR の本文も同じ決まり） |
+| S9 | 部品が作る大きな記録のキー（`id + ':<末尾>'`）は、すべて `WIDGET_RECORDS`（`src/widgets/records.ts`）にその種類で載っている（載っていないと書き出し・読み込みから黙って漏れる。P3d、レビュー 2026-12-10 #36 のあと） | `WIDGET_RECORDS` に末尾・種類・`clean` を足す |
 
 ## 3. テストが守っている決まり（すでにあるもの）
 

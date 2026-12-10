@@ -132,3 +132,34 @@ test('読み込んだあとに表を書き換えてから「元に戻す」を�
   await dlg.getByRole('button', { name: 'キャンセル' }).click();
   await expect(cell(page, 'B2')).toHaveValue('読み込んだあとの入力');
 });
+
+// Review 2026-12-10 #36 (2nd): an edit made in another tab after the reading was undone without asking, in both tabs.
+test('別のタブで表を書き換えたあとに「元に戻す」を押しても、先に確かめる', async ({ context }) => {
+  const a = await context.newPage();
+  await open(a);
+  await cell(a, 'B2').fill('書き出した表');
+  await cell(a, 'B2').blur();
+  await settled(a);
+  const file = await a.evaluate(async () => (await (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportAll())?.text ?? '');
+  const sheet = await dataSection(a);
+  await sheet.locator('input[type=file]').setInputFiles({ name: 'dashboard.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  const dlg = a.locator('.dlg.open');
+  await dlg.getByRole('button', { name: '置き換える' }).click();
+  const done = a.locator('.toast').filter({ hasText: '読み込みました' });
+  await expect(done).toBeVisible();
+  await a.keyboard.press('Escape');
+  const b = await context.newPage();
+  await open(b);
+  await cell(b, 'B2').fill('タブBで書いた');
+  await cell(b, 'B2').blur();
+  await a.evaluate(() => {
+    const d = (window as unknown as { __lgdDash?: DashHook }).__lgdDash;
+    const p = d?.layout.value.pos.table;
+    if (d && p) d.go(p.page, false);
+  });
+  await expect(cell(a, 'B2')).toHaveValue('タブBで書いた');
+  await done.getByRole('button', { name: '元に戻す' }).click();
+  await expect(dlg).toContainText('読み込んだあとに変えた内容も');
+  await dlg.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(cell(b, 'B2')).toHaveValue('タブBで書いた');
+});
