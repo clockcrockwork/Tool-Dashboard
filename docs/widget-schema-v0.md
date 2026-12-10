@@ -6,6 +6,8 @@
 
 この文書の v0 は**設計案の版**。製品 v2、既存 Operation / Parts / config の版、IndexedDB の版、exportVersion とは別であり、いずれも変更しない。
 
+> この下書きは、#22 以降の実装（P0〜P3、`docs/lgd/`）の出発点として使った。実装で決まったこと・変えたことは `docs/lgd/`（特に `HANDOFF.md`・`development-flow.md`・`p3.md`）を見る。
+
 関連: [定義例](./widget-schema-v0-examples.md)、[プロトタイプ照合・後続作業](./widget-schema-v0-checklist.md)。既存の契約は [四層契約](./four-layer-contracts-v2.md)、[ID・保存・実行契約](./tool-module-contract-v2.md)、[Parts と Shell](./design-system-and-parts-v2.md)、[検証・移行規約](./quality-gates-v2.md)。
 
 **正本と適用範囲（2026-11-24 改訂）:**
