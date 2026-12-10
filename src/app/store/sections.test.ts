@@ -110,9 +110,19 @@ describe('#5 種類 ID と配置 ID', () => {
   });
   it('has no per-kind branch in the layout or the shell root (adding a kind needs no Shell change)', () => {
     // Code only: comments may name kinds as examples.
-    // Repeated until nothing changes: removing one comment can join the pieces of another (`<!-<!---->-->`).
-    const strip = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '');
-    const code = (t: string): string => { let prev = ''; while (prev !== t) { prev = t; t = strip(t); } return t; };
+    // Skips from each `open` to the next `close` (not a regex replace: what is left is only read, never shown).
+    const drop = (t: string, open: string, close: string): string => {
+      let out = '', i = 0;
+      for (;;) {
+        const a = t.indexOf(open, i);
+        if (a < 0) return out + t.slice(i);
+        out += t.slice(i, a);
+        const b = t.indexOf(close, a + open.length);
+        if (b < 0) return out;
+        i = b + close.length;
+      }
+    };
+    const code = (t: string): string => drop(drop(t, '/*', '*/'), '<!--', '-->').replace(/^\s*\/\/.*$/gm, '');
     const files = ['../layout/layout.ts', '../shell/DashboardRoot.vue'].map(f => code(readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8')));
     for (const src of files) {
       for (const kind of Object.keys(REGISTRY)) {
