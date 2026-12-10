@@ -741,6 +741,110 @@ export const p2d2Scenarios: Scenario[] = [
 
 scenarios.push(...p2d2Scenarios);
 
+
+// ---------------------------------------------------------------- P2e（分類「ローカルAI」）
+
+/**
+ * P2e の2種（翻訳 2×2・AIチャット 2×3 = 10 マス）を1枚のボード（g0）に置く。既定の置き場所は2種とも g2 なので place を明示する。
+ * mobile も1ページに収まる（翻訳が1〜2行目、AIチャットが3〜5行目）。実際の配置は docs/lgd/vrt.md の「P2e のシナリオ」。
+ * **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプは時間と乱数で模擬し、本実装（P2）はダウンロードも生成もしない
+ * （docs/lgd/deferred.md「P2e」）。この版には実行部分（エンジン）が無いので、AIの帯は最初から「この版ではローカルAIを使えません」（ボタンなし）で、
+ * プロトタイプの「端末内で動くAIです。初回のみ約1.0GB［準備する］」と違う（利用者の指摘 2026-11-30）。帯が大きく写って合格ラインを割る
+ * mobile の画面だけ、帯（`.ais`）を両対象とも覆う。モデルの軸の帯（GPU が使えない・読み込み失敗）は実行部分が無いと出ないので撮らない。
+ */
+const AI_BAND_MASK = (vp: ViewportName): string[] => (vp === 'mobile' ? [`${w('translate')} .ais`, `${w('chat')} .ais`] : []);
+const AI_BAND_NOTE = 'この版には実行部分が無く、AIの帯は「この版ではローカルAIを使えません」（ボタンなし）。プロトタイプの「端末内で動くAIです…［準備する］」と比べられないので、合格ラインを割る mobile だけ帯を覆う（利用者の指摘 2026-11-30）';
+export const P2E_ORDER = ['translate', 'chat'] as const;
+const P2E_BOARD = p2d1Board(P2E_ORDER);
+const widgetSettings = (kind: string): Step[] => [
+  ...openEdit,
+  { do: 'click', sel: w(kind), note: '編集中にウィジェットをタップ' },
+  { do: 'waitFor', sel: SEL.sheetWidget },
+];
+
+export const p2eScenarios: Scenario[] = [
+  {
+    name: 'p2e-board',
+    title: 'P2e: 翻訳・AIチャットを置いたボード（AIの帯「端末内で動くAIです。初回のみ約1.0GB」と「準備する」、チャットの例の依頼3つ）',
+    seed: P2E_BOARD,
+    ready: `${w('chat')} .sugg .chip`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
+  },
+  {
+    name: 'p2e-translate-swap',
+    title: 'P2e: 翻訳の「言語を入れ替える」（自動 → 英語 が 英語 → 日本語 に。訳文が無いので入力はそのまま）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('translate')} button[aria-label="言語を入れ替える"]` },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('translate')} .lrow`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
+  },
+  {
+    name: 'p2e-chat-tool',
+    title: 'P2e: AIチャットの定型の依頼「要約」を押した状態（入力欄の先頭に「次の文章を要約して：」、入力欄が2行分に伸びる）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('chat')} .ab button.abb:has-text("要約")`, note: '入力欄にフォーカスを移さない（前面表示にならない）' },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('chat')} .cin textarea`,
+    mask: AI_BAND_MASK,
+    maskNote: AI_BAND_NOTE,
+  },
+  {
+    name: 'p2e-translate-big',
+    title: 'P2e: 翻訳の「大きく表示」（前面表示。入力と訳文が左右に並ぶ）',
+    seed: P2E_BOARD,
+    steps: [
+      { do: 'click', sel: `${w('translate')} button[aria-label="大きく表示"]` },
+      { do: 'waitFor', sel: `${w('translate')} button[aria-label="元の大きさに戻す"]` },
+      { do: 'wait', ms: 600, note: '前面表示の動き' },
+      { do: 'mouseAway' },
+    ],
+    ready: `${w('translate')} button[aria-label="元の大きさに戻す"]`,
+  },
+  {
+    name: 'p2e-chat-front',
+    title: 'P2e: スマホで AIチャットの入力欄に触れた状態（設定「スマホで入力時に前面表示」の既定がオン。定型ボタンも出る）',
+    seed: P2E_BOARD,
+    viewports: ['mobile'],
+    skipNote: 'desktop は幅 720px 以上なので、入力欄に触れても前面表示にならない（p2e-translate-big で前面表示を比べる）',
+    steps: [
+      { do: 'click', sel: `${w('chat')} .cin textarea` },
+      { do: 'waitFor', sel: `${w('chat')} button[aria-label="元の大きさに戻す"]` },
+      { do: 'wait', ms: 600, note: '前面表示の動き' },
+    ],
+    ready: `${w('chat')} button[aria-label="元の大きさに戻す"]`,
+  },
+  {
+    name: 'p2e-translate-settings',
+    title: 'P2e: 編集中に翻訳をタップした「ウィジェットの設定」（文体・補助ボタンを表示・スマホで入力時に前面表示）',
+    seed: P2E_BOARD,
+    steps: widgetSettings('translate'),
+    ready: SEL.sheetWidget,
+  },
+  {
+    name: 'p2e-chat-settings',
+    title: 'P2e: 編集中に AIチャットをタップした「ウィジェットの設定」（応答の長さ・会話を保存・定型ボタンを表示・スマホで入力時に前面表示）',
+    seed: P2E_BOARD,
+    steps: widgetSettings('chat'),
+    ready: SEL.sheetWidget,
+  },
+  {
+    name: 'p2e-settings-ai',
+    title: 'P2e: 全体の設定の「ローカルAI」の節（状態「未準備・標準・…」、モデル、動かし方、「準備する（約1.0GB）」、削除は押せない）',
+    seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
+    steps: openGlobal,
+    ready: `${SEL.sheetGlobal} button:has-text("準備する（約1.0GB）")`,
+  },
+];
+
+scenarios.push(...p2eScenarios);
+
 export function selectScenarios(opts: { scenarios?: string[]; viewports?: ViewportName[] }): Scenario[] {
   const want = opts.scenarios?.length ? new Set(opts.scenarios) : null;
   return scenarios.filter((s) => !want || want.has(s.name));

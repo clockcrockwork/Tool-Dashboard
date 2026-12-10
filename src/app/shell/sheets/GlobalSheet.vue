@@ -19,6 +19,8 @@ import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { shareTestDeliver } from '../../../widgets/share/status';
 import { openSel } from './selectMenu';
+import { aiAvailable, aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
+import { aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine } from '../../../widgets/localai/localai';
 
 defineProps<{ dock: string }>();
 const d = useDash();
@@ -33,26 +35,25 @@ const devCountLabel = computed(() => (devCount.value ? String(devCount.value) + 
 const homeLabel = computed(() => (d.g.groups[homeBoardIndex(d)]?.n ?? selectLabel(d, 'home')));
 function setTheme(v: 'auto' | 'light' | 'dark'): void { d.setG('theme', v === 'auto' ? null : v); }
 
-// ローカルAI: 見た目だけ (P2 で実装)
-const AI_GB: Record<string, number> = { 軽量: 0.4, 標準: 1.0, 高品質: 2.2 };
+// ローカルAI（仕様書 8章）: 状態はウィジェットと共有（`widgets/localai/status.ts`）。区分と動かし方は全体設定に保存する.
+// 実行部分（エンジン）は P4。P2 の版には入っていないので、状態は「この版では使えません」、準備のボタンは押せない（区分と動かし方は選べて保存する）.
 const MODELS = [['軽量', '軽量'], ['標準', '標準'], ['高品質', '高品質']] as const;
 const ENGINES = [['自動', '自動'], ['GPU', 'GPU'], ['CPU', 'CPU']] as const;
-const hasGpu = typeof navigator !== 'undefined' && !!(navigator as Navigator & { gpu?: unknown }).gpu;
-const isolated = typeof window !== 'undefined' && !!window.crossOriginIsolated;
 const ai = computed(() => {
-  const gb = (AI_GB[st.ai.model] ?? 1).toFixed(1);
-  const eng = st.ai.engine === '自動' ? (hasGpu ? 'GPU' : 'CPU') : st.ai.engine;
-  const usable = !(eng === 'GPU' && !hasGpu);
-  const notes: Record<string, string> = { 軽量: '速く動きますが、長い文章や難しい質問は苦手です。', 標準: '翻訳と短い相談に向いた大きさです。', 高品質: '答えは丁寧になりますが、性能の高い端末が必要です。' };
+  const t = targetOf(d);
+  const have = aiHave(d);
+  const st = aiPhase(d);
+  const engine = aiAvailable();
   return {
-    status: '未準備・' + st.ai.model + '・' + (eng === 'GPU' ? 'GPU（WebLLM）' : 'CPU（wllama）'),
-    modelNote: '約' + gb + 'GB。' + (notes[st.ai.model] ?? ''),
-    engineNote: !usable ? 'この端末ではGPUを使えません'
-      : eng === 'GPU' ? 'GPUで動かします（WebLLM）。速く、端末の負担も小さめです。'
-        : 'CPUで動かします（wllama）。' + (hasGpu ? '' : 'この端末ではGPUが使えないためです。') + (isolated ? '複数のスレッドで動きます。' : '単一スレッドで動くため遅くなります。'),
-    main: '準備する（約' + gb + 'GB）',
+    status: aiStatusLine(engine, st, have, t.model, t.backend),
+    modelNote: aiModelNote(t.model, have),
+    engineNote: aiEngineNote(d.g.gs.aiEngine, hasGpu(d), isolated()),
+    main: aiMainLabel(st, have, t.model),
+    noMain: !engine,
+    noDel: !aiCanDelete(d),
   };
 });
+const aiState = computed(() => aiOf(d));
 
 // 表示テスト (DEV only; 実装ガイド付録「本実装に入れない」)
 const DEMOS = [['ok', '通常'], ['load', '読込'], ['stale', '更新'], ['empty', '空'], ['err', '失敗']] as const;
@@ -128,13 +129,13 @@ function pickFile(e: Event): void {
 
     <CollapseSection title="ローカルAI" :open="sectionOpen(d, 'ai')" @toggle="toggleSection(d, 'ai')">
       <FieldRow label="状態"><span class="cap" style="text-align: right">{{ ai.status }}</span></FieldRow>
-      <FieldRow label="モデル"><SegChoice :options="MODELS" :model-value="st.ai.model" label="モデル" @update:model-value="v => st.ai.model = v" /></FieldRow>
+      <FieldRow label="モデル"><SegChoice :options="MODELS" :model-value="d.g.gs.aiModel" label="モデル" @update:model-value="v => aiSetModel(d, v)" /></FieldRow>
       <p class="cap" style="margin: 0 0 4px">{{ ai.modelNote }}</p>
-      <FieldRow label="動かし方"><SegChoice :options="ENGINES" :model-value="st.ai.engine" label="動かし方" @update:model-value="v => st.ai.engine = v" /></FieldRow>
+      <FieldRow label="動かし方"><SegChoice :options="ENGINES" :model-value="d.g.gs.aiEngine" label="動かし方" @update:model-value="v => aiSetEngine(d, v)" /></FieldRow>
       <p class="cap" style="margin: 0 0 8px">{{ ai.engineNote }}</p>
       <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
-        <button class="chip" @click="notYet">{{ ai.main }}</button>
-        <button class="chip" disabled>モデルを削除</button>
+        <button class="chip" :disabled="ai.noMain" @click="aiMain(d)">{{ ai.main }}</button>
+        <button class="chip" :disabled="ai.noDel" @click="aiDeleteAsk(d)">モデルを削除</button>
       </div>
       <p class="cap" style="margin: 8px 0 0">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけモデルをダウンロードします。</p>
     </CollapseSection>
@@ -148,8 +149,8 @@ function pickFile(e: Event): void {
         <button class="chip" @click="testAlert">お知らせ</button>
         <button class="chip" @click="testConfirm">削除の確認</button>
         <button class="chip" :class="d.ui.online ? '' : 'on'" :aria-pressed="d.ui.online ? 'false' : 'true'" @click="togOffline">オフライン</button>
-        <button class="chip" aria-pressed="false" @click="notYet">AI: GPUなし</button>
-        <button class="chip" aria-pressed="false" @click="notYet">AI: 失敗</button>
+        <button class="chip" :class="aiState.noGpu ? 'on' : ''" :aria-pressed="aiState.noGpu ? 'true' : 'false'" @click="aiSim(d, 'noGpu')">AI: GPUなし</button>
+        <button class="chip" :class="aiState.simErr ? 'on' : ''" :aria-pressed="aiState.simErr ? 'true' : 'false'" @click="aiSim(d, 'simErr')">AI: 失敗</button>
         <button class="chip" @click="shareTestDeliver(d, 'text')">受信: 文</button>
         <button class="chip" @click="shareTestDeliver(d, 'url')">受信: URL</button>
         <button class="chip" @click="shareTestDeliver(d, 'img')">受信: 画像</button>

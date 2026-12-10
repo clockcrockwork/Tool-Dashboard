@@ -4,7 +4,8 @@
  * the catalog still lists them (see docs/lgd/development-flow.md).
  */
 import { defineAsyncComponent, type Component } from 'vue';
-import type { WidgetDataDef } from '../app/store/store';
+import type { Dashboard, WidgetDataDef } from '../app/store/store';
+import type { DialogSpec } from '../app/store/types';
 import type { Runner } from '../app/runtime/runtime';
 import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
@@ -27,6 +28,9 @@ import { colorData } from './color/data';
 import { clipData } from './clip/data';
 import { mixerData } from './mixer/data';
 import { shareData } from './share/data';
+import { translateData } from './translate/data';
+import { chatRunner } from './chat/runner';
+import { keepOffConfirm } from './chat/status';
 import { rssData } from './rss/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
@@ -80,6 +84,10 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   script: defineAsyncComponent(() => import('./script/ScriptWidget.vue')),
   imgconv: defineAsyncComponent(() => import('./imgconv/ImgconvWidget.vue')),
   share: defineAsyncComponent(() => import('./share/ShareWidget.vue')),
+  // P2e ローカルAI. 実エンジン（WebLLM / wllama）は P4（`localai/engine.ts`）。P2 は何もダウンロード・生成しない。翻訳の入力と訳文は
+  // 保存しない。会話は非同期の記録の保存先 `<配置ID>:chat`（「会話を保存」がオフなら空、生成途中の応答は入れない）.
+  translate: defineAsyncComponent(() => import('./translate/TranslateWidget.vue')),
+  chat: defineAsyncComponent(() => import('./chat/ChatWidget.vue')),
 };
 
 /**
@@ -120,6 +128,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   mixer: mixerData as WidgetDataDef<unknown>,
   // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先 `<配置ID>:items`）。表・スクリプトの記録は区画に入れず `<配置ID>:table`・`<配置ID>:scripts`.
   share: shareData as WidgetDataDef<unknown>,
+  // P2e: 翻訳は言語の組だけ（入力と訳文は保存しない）。AIチャットの会話は区画に入れず `<配置ID>:chat`（chat/status.ts）.
+  translate: translateData as WidgetDataDef<unknown>,
   // P2c 情報. 選んでいる RSS のフィード（利用者の決定 2026-12-04 U4）. 取った内容は保存しない.
   rss: rssData as WidgetDataDef<unknown>,
 };
@@ -130,6 +140,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
  * Kinds whose run can be computed from a start time (stopwatch) need none.
  */
 export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
+  // AIチャットの「会話を保存」がオフになったら、閉じていても保存した会話を空にする（レビュー 2026-12-04 #29）.
+  chat: chatRunner,
   alarm: alarmRunner,
   pomo: pomoRunner,
   // P2b: 予定の通知（設定「通知」、未配置でも見張る）.
@@ -139,3 +151,13 @@ export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   // 受け渡しの未読の件数と上部の帯（利用者の決定 2026-11-30）。受信（P4）もここに入る.
   share: shareRunner,
 };
+
+/**
+ * 設定シートで設定を変える前の確かめ（種類ごと）. 確かめが要るときは `DialogSpec` を返し、シートは「OK」で書く。null ならそのまま書く。
+ * 読み込み・元に戻す・別のタブからの変更には出さない（そちらは runner が後始末をする）。
+ */
+export const WIDGET_CFG_CONFIRM: Readonly<Record<string, (d: Dashboard, id: string, k: string, v: unknown) => Promise<DialogSpec | null>>> = {
+  // 「会話を保存」をオフにすると保存した会話（N件）を消す（利用者の決定 2026-12-04 U6）.
+  chat: (d, id, k, v) => (k === 'keep' && v === false ? keepOffConfirm(d, id) : Promise.resolve(null)),
+};
+

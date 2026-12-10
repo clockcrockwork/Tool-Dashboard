@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "vite",
     "lint": "eslint src contracts vite.config.ts",
+    "rules": "node scripts/check-rules.mjs",
     "typecheck": "tsc -p tsconfig.core.json && vue-tsc --noEmit -p tsconfig.app.json",
     "test:unit": "vitest run src",
     "test:contracts": "vitest run contracts",
-    "check": "npm run lint && npm run typecheck && npm run test:unit && npm run test:contracts",
+    "check": "npm run rules && npm run lint && npm run typecheck && npm run test:unit && npm run test:contracts",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",

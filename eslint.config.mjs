@@ -37,4 +37,47 @@ export default withVueTs(
       'no-restricted-imports': ['error', { patterns: [{ group: ['*'], message: 'Parts and tokens are dependency-free declarations.' }] }],
     },
   },
+  // ---- Dashboard guardrails (docs/lgd/rules.md). Each rule names the one place that owns the API. ----
+  {
+    // Never run code from strings anywhere (script widget: R17, #16).
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    rules: {
+      'no-eval': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+    },
+  },
+  {
+    // Widgets and the shell go through the shared layers, never the browser APIs directly.
+    files: ['src/widgets/**/*.ts', 'src/widgets/**/*.vue', 'src/app/shell/**/*.ts', 'src/app/shell/**/*.vue', 'src/app/parts/**/*.ts', 'src/app/parts/**/*.vue'],
+    ignores: ['**/*.test.ts', '**/test-*.ts'],
+    rules: {
+      'no-restricted-globals': ['error',
+        { name: 'localStorage', message: 'Saving goes through the store (src/app/store/persist.ts, cfg/data via useWidget).' },
+        { name: 'sessionStorage', message: 'Unsaved state belongs in d.ui or runtimeOf(d), not sessionStorage.' },
+        { name: 'indexedDB', message: 'Large records go through src/app/store/records.ts (asyncRecord in src/widgets/shared/record.ts).' },
+        { name: 'Notification', message: 'Notices go through notify()/askPerm (src/app/runtime/notify.ts, permission.ts).' },
+        { name: 'fetch', message: 'Network goes through an adapter.ts boundary (P4); widgets use src/widgets/shared/source.ts.' },
+        { name: 'XMLHttpRequest', message: 'Network goes through an adapter.ts boundary (P4).' },
+        { name: 'WebSocket', message: 'Network goes through an adapter.ts boundary (P4).' },
+        { name: 'EventSource', message: 'Network goes through an adapter.ts boundary (P4).' },
+      ],
+      'no-restricted-properties': ['error',
+        { object: 'navigator', property: 'clipboard', message: 'Copy with copyText() (src/app/store/copy.ts); reading the clipboard goes through askPerm + a device.ts.' },
+        { object: 'window', property: 'localStorage', message: 'Saving goes through the store.' },
+        { object: 'window', property: 'fetch', message: 'Network goes through an adapter.ts boundary.' },
+        { object: 'Math', property: 'random', message: 'Use crypto.getRandomValues (dev flow ch.4 時刻・乱数); visual/audio noise lives in a device.ts.' },
+        { object: 'navigator', property: 'sendBeacon', message: 'No outbound sends from widgets.' },
+      ],
+      'no-restricted-imports': ['error', { patterns: [
+        { group: ['dexie'], message: 'IndexedDB is owned by src/app/store/records.ts.' },
+        { group: ['**/styles/dashboard.css'], message: 'dashboard.css is imported once by the app (and never edited).' },
+      ] }],
+    },
+  },
+  {
+    // Device seams that legitimately touch the browser API (each is the single owner for its widget).
+    files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/**/adapter.ts'],
+    rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
+  },
 );
