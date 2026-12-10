@@ -135,6 +135,7 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium npx playwright tes
 - この環境の Chromium は `/opt/pw-browsers/chromium`。Playwright を入れ直さない。
 - 再現度テストは時刻を 2026-11-19 10:24:36（JST）に固定している。値の決め方は [vrt.md](./vrt.md)。
 - 再現度テストは**基準画像と同じ Chromium**（`chromium_headless_shell` 1243、157.0.8103.78）で撮る。e2e のために新しい Chromium（1254）を入れると、再現度テストもそちらで撮ってしまい、合格の境目にある画面（`p2e-settings-ai` の mobile）が落ちる（2026-12-09）。そのときは `VRT_CHROMIUM_EXECUTABLE_PATH=/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell` を付けて回す（[vrt-results](./vrt-results.md) の help mobile の切り分けと同じ原因）。
+- `@playwright/test` 1.65.2（2026-12-10 の依存の更新）で、Playwright が入れる Chromium は 1255（159.0.8154.6）になった。CI の e2e は `npx playwright install` でこれを入れて回る。再現度テストは CI で回していないので、手元で回すときは上の `VRT_CHROMIUM_EXECUTABLE_PATH` で基準の版（157、1243）を必ず指定する（指定しないと、入っている別の版で撮ることがある）。
 
 ## 6. 決まりごと（コミット・PR・資料）
 
