@@ -16,10 +16,14 @@ const st = sheetState(d);
 const PAIR_MODES = [['show', 'この端末に表示'], ['enter', 'コードを入力']] as const;
 const RECV = [[true, '自動で受け取る'], [false, '毎回確認']] as const;
 const qr = computed(() => qrPath(st.pairCode));
-const leftSec = computed(() => Math.max(0, 300 - Math.floor((d.ui.t - st.pairAt) / 1000)));
+/** 開いている間だけ時刻を読む（閉じたシートは毎秒描き直さない、#30）. 「N分前」は分の単位. */
+const open = computed(() => d.ui.panel === 'devices');
+const sec = computed(() => (open.value ? d.ui.t : 0));
+const minute = computed<number>(old => (open.value ? (old !== undefined && Math.floor(old / 60000) === Math.floor(d.ui.t / 60000) ? old : d.ui.t) : (old ?? 0)));
+const leftSec = computed(() => Math.max(0, 300 - Math.floor((sec.value - st.pairAt) / 1000)));
 const codeShow = computed(() => (leftSec.value ? st.pairCode.slice(0, 3) + ' ' + st.pairCode.slice(3) : '期限切れ'));
 const left = computed(() => (leftSec.value ? String(Math.floor(leftSec.value / 60)) + ':' + String(leftSec.value % 60).padStart(2, '0') : '0:00（もう一度「この端末に表示」を押すと新しいコードになります）'));
-const paired = computed(() => st.devices.map(x => ({ ...x, d: DEVICE_ICONS[x.type], st: x.on ? '接続中' : 'オフライン・' + agoText(d.ui.t, x.last) })));
+const paired = computed(() => st.devices.map(x => ({ ...x, d: DEVICE_ICONS[x.type], st: x.on ? '接続中' : 'オフライン・' + agoText(minute.value, x.last) })));
 const near = computed(() => st.nearby.filter(x => st.lsOn || x.tag !== 'LocalSend').map(x => ({ ...x, d: DEVICE_ICONS[x.type] })));
 const val = (e: Event): string => (e.target as HTMLInputElement).value;
 </script>

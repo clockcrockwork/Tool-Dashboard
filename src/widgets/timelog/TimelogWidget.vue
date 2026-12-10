@@ -7,18 +7,20 @@
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { useShownNow } from '../shared/time';
+import { BY_DAY, BY_MINUTE, useShownBy } from '../shared/time';
 import type { TimelogData } from './data';
 import { LOG_PHRASES, addLog, dayNowPos, logMarks, logRows, nextLogId } from './timelog';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const now = useShownNow(d, w.id);
 const data = computed(() => w.data<TimelogData>());
 const rows = computed(() => logRows(data.value.logs, !!w.cfg('sec')));
-const marks = computed(() => logMarks(data.value.logs, now.value));
-const dayNow = computed(() => dayNowPos(now.value));
+/** 記録の印は日の単位、今の線は分の単位で動かす（毎秒描き直さない、#30。線の位置は1分で 0.07%）. */
+const day = useShownBy(d, w.id, BY_DAY);
+const minute = useShownBy(d, w.id, BY_MINUTE);
+const marks = computed(() => logMarks(data.value.logs, day.value));
+const dayNow = computed(() => dayNowPos(minute.value));
 const bar = computed(() => (w.cfg('bar') ? 'show' : ''));
 
 function add(text: string): boolean {
