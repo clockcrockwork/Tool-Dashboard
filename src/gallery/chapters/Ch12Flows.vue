@@ -1,12 +1,17 @@
 <script setup lang="ts">
 /**
  * 12章 空・処理中・失敗・復旧。部品シート #flows と同じ並びで、ウィジェットごとの状態の流れを左から並べる。
- * 天気（5状態、`setWeatherState`）、TODO の空、日の出・日の入りの許可（`setSunAsk`）は本物のウィジェット。翻訳・スクリプト・
- * 画像変換・受け渡しはまだ無い P2 のウィジェットなので、原本（Parts.dc.html）の見本のマークアップをそのまま描く（クラスだけ、src/gallery/proto.ts）。
+ * 天気（5状態、`setWeatherState`）、TODO の空、日の出・日の入りの許可（`setSunAsk`）、スクリプト・画像変換・受け渡し（P2d-2、
+ * 見本の状態を `src/gallery/tool-samples.ts` から入れる。コードの実行・変換・送受信はしない）は本物のウィジェット。翻訳はまだ無い P2 の
+ * ウィジェットなので、原本（Parts.dc.html）の見本のマークアップをそのまま描く（クラスだけ、src/gallery/proto.ts）。
  */
 import { onMounted, ref } from 'vue';
 import { setWeatherState, type WxState } from '../../widgets/weather';
 import { setSunAsk } from '../../widgets/sun/status';
+import { scriptsRec, selectScript, showRun } from '../../widgets/script/status';
+import { showItems } from '../../widgets/imgconv/status';
+import { shareRec } from '../../widgets/share/status';
+import { IMG_ROWS, SCRIPT_OF, SCRIPT_STATES, SHARE_LISTS, type ImgState, type ScriptState, type ShareState } from '../tool-samples';
 import { flowSnap } from '../proto';
 import type { DashSetup } from '../dash';
 import GalleryControls from '../parts/GalleryControls.vue';
@@ -28,6 +33,16 @@ const sun = (st: 'ask' | 'no' | null): Real => ({ id: 'sun', cols: 2, rows: 1, p
   setSunAsk(d, 'sun', st);
 } });
 const todoEmpty: Real = { id: 'todo', cols: 2, rows: 2, prepare: d => { d.data.todo = { items: [] }; } };
+/** スクリプト 3×3: 見本の実行状態（実行はしない）. */
+const script = (st: ScriptState): Real => ({ id: 'script', cols: 3, rows: 3, prepare: (d) => {
+  scriptsRec.ensure(d, 'script');
+  selectScript(d, 'script', SCRIPT_OF[st] || 'sc1');
+  showRun(d, 'script', SCRIPT_STATES[st]);
+} });
+/** 画像変換 2×2: 見本の行（変換はしない）. */
+const img = (st: ImgState): Real => ({ id: 'imgconv', cols: 2, rows: 2, prepare: (d) => { showItems(d, 'imgconv', IMG_ROWS[st]); } });
+/** 受け渡し 2×3: 見本の一覧（送受信はしない）. */
+const share = (st: ShareState): Real => ({ id: 'share', cols: 2, rows: 3, prepare: (d) => { shareRec.set(d, 'share', { items: SHARE_LISTS[st] }); } });
 
 const FLOWS: readonly Flow[] = [
   { n: 0, title: '天気', fl: '通信するウィジェット（天気、GitHub、RSS）は同じ形。ガラスの面に重ねて状態を出す。', kind: 'vue', figs: [
@@ -44,24 +59,24 @@ const FLOWS: readonly Flow[] = [
     { kd: 'o', b: '通常', w: 346, h: 320, p: '帯が消える。', arrow: 'メモリ不足など' },
     { kd: 'x', b: '失敗', w: 346, h: 320, p: '理由と「もう一度」。' },
   ] },
-  { n: 2, title: 'スクリプト', fl: '結果の欄と下の状態の行で知らせる。エラーは行に印を付ける。', kind: 'markup', figs: [
-    { kd: 'e', b: '待機', w: 526, h: 486, p: '結果の欄に、何が出るかを書く。', arrow: '▶ 実行' },
-    { kd: 'l', b: '実行中', w: 526, h: 486, p: '止めるボタンと経過時間。ログは届いた順に出す。', arrow: '終わった' },
-    { kd: 'o', b: '完了', w: 526, h: 486, p: '戻り値と型、かかった時間。', arrow: '例外が出たとき' },
-    { kd: 'x', b: 'エラー', w: 526, h: 486, p: '行の印と「2行目へ」。直して再実行で復旧。', arrow: '入力が取れないとき' },
-    { kd: 'x', b: '入力なし', w: 526, h: 486, p: '理由と「手入力にする」を結果の欄に出す。' },
+  { n: 2, title: 'スクリプト', fl: '結果の欄と下の状態の行で知らせる。エラーは行に印を付ける。', kind: 'vue', figs: [
+    { kd: 'e', b: '待機', w: 526, h: 486, p: '結果の欄に、何が出るかを書く。', arrow: '▶ 実行', real: script('idle') },
+    { kd: 'l', b: '実行中', w: 526, h: 486, p: '止めるボタンと経過時間。ログは届いた順に出す。', arrow: '終わった', real: script('run') },
+    { kd: 'o', b: '完了', w: 526, h: 486, p: '戻り値と型、かかった時間。（見本の結果。P2 は実行環境が無く「準備中」になる）', arrow: '例外が出たとき', real: script('done') },
+    { kd: 'x', b: 'エラー', w: 526, h: 486, p: '行の印と「4行目へ」。直して再実行で復旧。', arrow: '入力が取れないとき', real: script('fail') },
+    { kd: 'x', b: '入力なし', w: 526, h: 486, p: '理由と「手入力にする」を結果の欄に出す。', real: script('noin') },
   ] },
-  { n: 3, title: '画像変換', fl: 'ドロップの面が、追加すると一覧に変わる。', kind: 'markup', figs: [
-    { kd: 'e', b: '空', w: 346, h: 320, p: '「画像をドロップ」と「見本で試す」。', arrow: '画像を追加' },
-    { kd: 'l', b: '変換中', w: 346, h: 320, p: '全体と1枚ずつの進み具合。', arrow: '終わった' },
-    { kd: 'o', b: '完了', w: 346, h: 320, p: '減った量と保存ボタン。', arrow: '読めない形式' },
-    { kd: 'x', b: '失敗', w: 346, h: 320, p: '理由と「選び直す」。大きすぎるときは長辺を下げて、書き出せない形式はJPEGでやり直せる。' },
+  { n: 3, title: '画像変換', fl: 'ドロップの面が、追加すると一覧に変わる。', kind: 'vue', figs: [
+    { kd: 'e', b: '空', w: 346, h: 320, p: '「画像をドロップ」（「見本で試す」はプロトタイプ専用で、開発用のビルドだけ）。', arrow: '画像を追加', real: img('empty') },
+    { kd: 'l', b: '変換中', w: 346, h: 320, p: '全体と1枚ずつの進み具合。', arrow: '終わった', real: img('busy') },
+    { kd: 'o', b: '完了', w: 346, h: 320, p: '減った量と保存ボタン。', arrow: '読めない形式', real: img('done') },
+    { kd: 'x', b: '失敗', w: 346, h: 320, p: '理由と「選び直す」。大きすぎるときは長辺を下げて、書き出せない形式はJPEGでやり直せる。', real: img('err') },
   ] },
-  { n: 4, title: 'TODO と 受け渡し', fl: '中身が無いときは、何をすれば増えるかを1行で。', kind: 'mix', figs: [
+  { n: 4, title: 'TODO と 受け渡し', fl: '中身が無いときは、何をすれば増えるかを1行で。', kind: 'vue', figs: [
     { kd: 'e', b: 'TODO 空', w: 346, h: 320, p: '「上の欄に書いて Enter で追加します」。', real: todoEmpty },
-    { kd: 'e', b: '受け渡し 空', w: 346, h: 486, p: '送り方の案内。', arrow: '送る' },
-    { kd: 'l', b: '送信待ち', w: 346, h: 486, p: '相手の確認を待つ。', arrow: '受け取った' },
-    { kd: 'o', b: '未読あり', w: 346, h: 486, p: '新しい行を強調し、一覧ボタンに件数。' },
+    { kd: 'e', b: '受け渡し 空', w: 346, h: 486, p: '送り方の案内。', arrow: '送る', real: share('empty') },
+    { kd: 'l', b: '送信待ち', w: 346, h: 486, p: '相手の確認を待つ（P4）。P2 は送らずに「未送信」で残す。', arrow: '受け取った', real: share('unsent') },
+    { kd: 'o', b: '未読あり', w: 346, h: 486, p: '新しい行を強調し、一覧ボタンに件数。', real: share('unread') },
   ] },
   { n: 5, title: '日の出・日の入り（許可）', fl: '許可が要る機能は、ブラウザに聞く前にウィジェットの中で説明する。', kind: 'vue', figs: [
     { kd: 'l', kdl: 'お願い', b: 'お願い', w: 346, h: 153, p: '理由と「位置を使う」「都市を選ぶ」。', arrow: '断られた', real: sun('ask') },

@@ -36,6 +36,8 @@ const SHAPE: Readonly<Record<string, readonly [record: readonly string[], list: 
   color: [['hue', 'lit', 'sat'], '', []],
   clip: [['items'], 'items', ['id', 't']],
   mixer: [['levels'], '', []],
+  // P2d-2: 受け渡しは最後に選んだ送り先だけ（一覧は非同期の記録の保存先）。表・スクリプトは区画に記録を持たない.
+  share: [['to'], '', []],
   rss: [['feed'], '', []],
 };
 

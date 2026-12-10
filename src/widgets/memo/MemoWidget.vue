@@ -13,6 +13,7 @@ import { candidates, pickSuggestion, suggestionText, type LineCand } from './sug
 import type { TodoData } from '../todo/data';
 import { AGENDA_ID, type AgendaData } from '../agenda/data';
 import { addFromMemo, undoFromMemo, type MemoTargets } from './transfer';
+import { sendFromWidget } from '../share/status';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -144,10 +145,10 @@ function sugSkip(): void {
   if (!s) return;
   w.setData<MemoData>({ ...memo.value, done: { ...memo.value.done, [s.key]: 'skip' } });
 }
-/** 別の端末へ送る — 受け渡し (P2d) arrives later; until then this mirrors the prototype's toast for the sample devices. */
+/** 別の端末へ送る (prototype `memoSend`): through 受け渡し (its last target). Sending is P4: the row stays 「未送信」 and nothing is said to be sent. */
 function send(): void {
   if (!memo.value.text.trim()) return;
-  d.toast('2台に送りました（1台は相手が開いたら届きます）', 'ok');
+  void sendFromWidget(d, memo.value.text);
 }
 </script>
 

@@ -168,6 +168,12 @@ export type UiState = {
   rcv?: NoticeBar | null;
   /** ×で閉じた時刻 (prototype `rcvHide`) */
   rcvHide?: number;
+  /**
+   * 未読の件数 by placement (受け渡し; 利用者の決定 2026-11-30). Written by the kind's runner from its records, not saved. The
+   * 一覧 button shows the total as its badge, the 一覧 sheet the count of each placement, and the tab title a 「(N)」 prefix.
+   * Only counts (never content), so they show while hidden in public too.
+   */
+  unread?: Record<string, number>;
 };
 
 export type PersistedSnapshot = {
