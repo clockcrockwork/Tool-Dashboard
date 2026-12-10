@@ -28,6 +28,8 @@ describe('表: 計算', () => {
     expect(tableText(rows, 'CSV')).toBe('"a,b","say ""hi""",x\r\n"1\n2",p|q,\'\t');
     expect(tableText(rows, 'TSV')).toBe('a,b\tsay "hi"\tx\n1 2\tp|q\t ');
     expect(tableText(rows, 'MD')).toBe('| a,b | say "hi" | x |\n| --- | --- | --- |\n| 1 2 | p\\|q | \t |');
+    // A backslash is escaped too, so a cell 「a\|b」 or one ending in 「\」 does not break the columns (CodeQL).
+    expect(tableText([['a\\|b', 'c\\'], ['', '']], 'MD')).toBe('| a\\\\\\|b | c\\\\ |\n| --- | --- |\n|  |  |');
   });
   it('cells a spreadsheet would run as a formula get a quote mark in front (CSV injection, レビュー 2026-12-04 #28); numbers stay', () => {
     const rows = [['=HYPERLINK("https://example.invalid","click")', '+1+1', '@SUM(1)', '-cmd', '-5', '+3.5', 'a=b']];
