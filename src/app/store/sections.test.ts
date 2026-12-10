@@ -316,7 +316,7 @@ describe('#2 変わった区画だけ書く', () => {
     // The toast may be gone; the state stays until a write goes through.
     d.dropToast(d.ui.toasts.at(-1)?.id ?? -1);
     expect(d.ui.saveFailing).toBe(true);
-    expect(d.retrySave()).toBe(true);
+    expect(await d.retrySave()).toBe(true);
     expect(d.ui.saveFailing).toBe(false);
     expect(JSON.parse(store.get(widgetKey('memo')) ?? '{}')).toMatchObject({ data: { text: 'big' } });
     // Put away, then a new failure: the band comes back.

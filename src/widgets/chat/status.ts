@@ -71,13 +71,16 @@ export function keepChanged(d: Dashboard, id: string): void {
 
 /**
  * Makes the stored conversation follow 「会話を保存」 wherever the setting came from (the runner, `runner.ts`): off reads the
- * record first when it has not been read, then writes it empty; on writes what this session has (nothing to read).
+ * record first when it has not been read, then writes it empty, and removes it from the state kept before the last reading
+ * (`forgetInBackup`); on writes what this session has (nothing to read).
  */
 export function syncKeep(d: Dashboard, id: string): void {
   if (keepOf(d, id)) {
     if (msgsOf(d, id).length) keepChanged(d, id);
     return;
   }
+  // The conversation kept before the last reading goes too: 「消した会話は元に戻せません」 (review 2026-12-10 #36).
+  void d.forgetInBackup(chatKey(id));
   const slot = chatRec.ensure(d, id);
   void chatRec.ready(d, id).then(() => {
     if (!keepOf(d, id) && !slot.locked) put(d, id, slot.value.msgs);

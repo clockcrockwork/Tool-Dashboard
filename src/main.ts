@@ -7,8 +7,9 @@ import { Dashboard, type SaveResult } from './app/store/store';
 import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { localStore } from './app/store/persist';
-import { createRecords, idbBackend, toastRecordErrors } from './app/store/records';
+import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
+import { WIDGET_RECORDS } from './widgets/records';
 
 type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
@@ -48,7 +49,9 @@ async function saveFile(json: string, filename: string): Promise<SaveResult> {
 }
 
 // 非同期の記録の保存先（IndexedDB。スケッチの線など大きな記録、実装ガイド 7.5）. Dexie は最初に使うときに読み込む.
-const records = createRecords(idbBackend());
+// Tabs tell each other which large record changed (P3d): the other tabs read it again.
+const channel = broadcastChannel();
+const records = createRecords(idbBackend(), channel ? { channel } : {});
 /**
  * 開発の確認用（本番には入らない）: `?lgd-pending=meter,heat` で、その種類を未実装として扱う。全51種が実装済みになったあとも、
  * 未実装の種類の「準備中」の置き換え（review #9）を e2e で確かめるため（e2e/privacy-pending.spec.ts）。
@@ -58,7 +61,9 @@ const devPending = (): Set<string> => {
   try { return new Set((new URLSearchParams(window.location.search).get('lgd-pending') ?? '').split(',').filter(Boolean)); } catch { return new Set(); }
 };
 const pendingKinds = devPending();
-const dash = new Dashboard({ store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records });
+const dash = new Dashboard({
+  store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records, recordKinds: WIDGET_RECORDS,
+});
 toastRecordErrors(records, dash);
 dash.onExport = saveFile;
 // Development only (removed from production builds): e2e tests and the display test reach the store.

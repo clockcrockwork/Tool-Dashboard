@@ -15,7 +15,14 @@
  *   トースト（「スケッチを保存できませんでした」「スケッチを読み込めませんでした」）にする。
  * - 実装は2つ: `idbBackend()`（IndexedDB、Dexie。Dexie は最初の操作のときに読み込む）と `memoryBackend()`（テスト用）。
  *   `createRecords(backend)` が順番と失敗の扱いを足す。
- * - 書き出し（実装ガイド 5章）への含め方、`navigator.storage.persist()`、タブ間の同期は P2 の各分類・P3 で決める。ここには入れない。
+ * - タブ間（P3d）: 書き込みが成功したら、そのキーを `channel`（アプリでは BroadcastChannel `lgd-records`）で他のタブに知らせる。
+ *   受け取ったタブは `watch` の聞き手（各部品の入れ物）に伝え、聞き手が読み直す（書き戻さない）。同じタブの中で書き換えた
+ *   とき（ファイルからの読み込み）は `changed(keys)` で自分の聞き手にだけ伝える。
+ * - 書けなかった記録（P3d、利用者の決定 2026-12-09「保存エラー」）: 失敗した `set` の値を、そのキーの次の書き込みが通るまで持つ
+ *   （`failing()`、変わるたびに `onFailing`）。`retry()` がまだ書けていない値をもう一度書く。Dashboard は保存の問題の帯に数える。
+ *   書けていない値も、このタブでは `get`・`keys` で読める（帯の「ファイルに保存」で書き出せる）。
+ * - 書き出し・読み込み（P3d）は Dashboard（`exportAll` / `importAll`）が `keys`・`get`・`set` で行う。`navigator.storage.persist()` は
+ *   まだ求めない（Firefox では許可の確認が出るため、出す場面を決めてから）。
  *   鍵・認証情報はここにも保存しない。保存しないもの（録音・画像変換の画像・現在地・スクリプトの結果・会話保存オフの会話・生成途中の応答）
  *   はここにも書かない（`src/widgets/README.md`）。
  */
@@ -34,6 +41,9 @@ export interface RecordBackend {
   keys(prefix: string): Promise<string[]>;
 }
 
+/** How the tabs tell each other which key changed (the app: a BroadcastChannel; tests: a fake bus). */
+export type RecordChannel = Readonly<{ post: (key: string) => void; listen: (fn: (key: string) => void) => void }>;
+
 /** The store widgets use for large records. */
 export interface RecordStore {
   get<T = unknown>(key: string): Promise<T | undefined>;
@@ -44,15 +54,56 @@ export interface RecordStore {
   settled(): Promise<void>;
   /** Called once for each failed operation, in addition to the rejected Promise. */
   onError: ((e: RecordError) => void) | null;
+  /** Listens to keys changed by another tab, or by `changed` in this tab. Returns the stop function. */
+  watch(fn: (key: string) => void): () => void;
+  /** Tells this tab's listeners that `keys` were replaced here (a file was read): they read them again. */
+  changed(keys: readonly string[]): void;
+  /** Keys whose last write failed and has not been written since. */
+  failing(): number;
+  /** Writes again what is still failing. True when nothing is left. */
+  retry(): Promise<boolean>;
+  /** Called when `failing()` changes. */
+  onFailing: (() => void) | null;
+  /**
+   * How many writes (`set`/`delete`) this tab has asked for so far: tells whether a large record was changed here since
+   * (「元に戻す」 after a reading asks first, review 2026-12-10 #36).
+   */
+  writes(): number;
 }
 
-export type RecordsOptions = Readonly<{ onError?: (e: RecordError) => void }>;
+/**
+ * A large record a kind keeps, by key suffix (`WIDGET_RECORDS`, P3d): what an export carries and how a file's record is
+ * checked. `clean` returns the value in this build's shape, or undefined when it cannot be read.
+ */
+export type RecordKind = Readonly<{
+  kind: string;
+  clean: (raw: unknown) => unknown;
+  /**
+   * The setting that turns keeping the record off (the chat's 「会話を保存」, `keep`). When it is off now, putting back the
+   * state before a reading keeps it off and does not bring the record back (review 2026-12-10 #36).
+   */
+  keepOff?: string;
+}>;
+
+export type RecordsOptions = Readonly<{ onError?: (e: RecordError) => void; channel?: RecordChannel }>;
+
+/** The tabs' channel of the app (none where BroadcastChannel is missing). */
+export function broadcastChannel(name = 'lgd-records'): RecordChannel | undefined {
+  if (typeof BroadcastChannel === 'undefined') return undefined;
+  const bc = new BroadcastChannel(name);
+  return {
+    post: (key) => { try { bc.postMessage(key); } catch { /* closed */ } },
+    listen: (fn) => { bc.onmessage = (e: MessageEvent) => { if (typeof e.data === 'string') fn(e.data); }; },
+  };
+}
 
 /** The notice of a failed operation, named after the placement its key starts with (「スケッチを保存できませんでした」). */
 export function recordErrorText(e: RecordError): string {
   const id = e.key.split(':')[0] ?? '';
   const name = isInstanceId(id) ? nameOf(id) : '記録';
-  return name + (e.op === 'get' || e.op === 'keys' ? 'を読み込めませんでした' : 'を保存できませんでした');
+  if (e.op === 'get' || e.op === 'keys') return name + 'を読み込めませんでした';
+  const full = e.error instanceof Error || e.error instanceof DOMException ? e.error.name === 'QuotaExceededError' : false;
+  return (full ? '容量がいっぱいで、' : '') + name + 'を保存できませんでした';
 }
 
 /** What `toastRecordErrors` needs of the Dashboard. */
@@ -63,15 +114,19 @@ export type RecordNoticeTarget = {
 
 /**
  * Reports every failure of `rs` as a warning toast (`recordErrorText`). The same text is not stacked while it is on screen
- * (a sketch saved on every stroke end would otherwise repeat it). Returns the store.
+ * (a sketch saved on every stroke end would otherwise repeat it). Keys of the app's own (`@before-import`, not a placement's)
+ * are not shown here: their user says what it means (`Dashboard.importAll`). Returns the store.
  */
 export function toastRecordErrors(rs: RecordStore, d: RecordNoticeTarget): RecordStore {
   rs.onError = (e) => {
+    if (e.key.startsWith('@')) return;
     const text = recordErrorText(e);
     if (!d.ui.toasts.some(t => t.text === text && !t.out)) d.toast(text, 'warn');
   };
   return rs;
 }
+
+const NONE = Symbol('none');
 
 /** Adds the ordering and failure rules above to a backend. */
 export function createRecords(backend: RecordBackend, opts: RecordsOptions = {}): RecordStore {
@@ -82,8 +137,26 @@ export function createRecords(backend: RecordBackend, opts: RecordsOptions = {})
     throw error;
   };
   const after = (key: string): Promise<void> => tails.get(key) ?? Promise.resolve();
-  const write = (op: 'set' | 'delete', key: string, run: () => Promise<void>): Promise<void> => {
-    const p = after(key).then(run).catch((e: unknown) => fail(op, key, e));
+  const listeners = new Set<(key: string) => void>();
+  const tell = (key: string): void => { for (const fn of [...listeners]) { try { fn(key); } catch { /* a broken listener must not stop the others */ } } };
+  opts.channel?.listen(tell);
+  /** Per key: the value of the last failed `set` (`undefined` value never happens: structuredClone of a set value). */
+  const failed = new Map<string, unknown>();
+  const setFailed = (key: string, v: unknown): void => {
+    const had = failed.size;
+    if (v === NONE) failed.delete(key); else failed.set(key, v);
+    if (failed.size !== had) { try { rs.onFailing?.(); } catch { /* ignore */ } }
+  };
+  let writes = 0;
+  const write = (op: 'set' | 'delete', key: string, run: () => Promise<void>, value: unknown = NONE): Promise<void> => {
+    writes++;
+    const p = after(key).then(run).then(() => {
+      setFailed(key, NONE);
+      opts.channel?.post(key);
+    }, (e: unknown) => {
+      if (op === 'set') setFailed(key, value);
+      return fail(op, key, e);
+    });
     const tail = p.then(() => undefined, () => undefined);
     tails.set(key, tail);
     void tail.then(() => { if (tails.get(key) === tail) tails.delete(key); });
@@ -91,14 +164,26 @@ export function createRecords(backend: RecordBackend, opts: RecordsOptions = {})
   };
   const rs: RecordStore = {
     onError: opts.onError ?? null,
-    get: <T>(key: string) => after(key).then(() => backend.get(key)).then(v => v as T | undefined, (e: unknown) => fail('get', key, e)),
+    onFailing: null,
+    watch: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    changed: (keys) => { for (const k of keys) tell(k); },
+    failing: () => failed.size,
+    writes: () => writes,
+    retry: async () => {
+      await Promise.all([...failed].map(([k, v]) => rs.set(k, v).catch(() => undefined)));
+      return failed.size === 0;
+    },
+    // A value not written yet (its write failed) is what this tab has: it is read back (and exported) as it is.
+    get: <T>(key: string) => after(key).then(() => (failed.has(key) ? structuredClone(failed.get(key)) : backend.get(key)))
+      .then(v => v as T | undefined, (e: unknown) => fail('get', key, e)),
     set: (key, value) => {
       let copy: unknown;
       try { copy = structuredClone(value); } catch (e) { return Promise.reject(e as Error).catch((x: unknown) => fail('set', key, x)); }
-      return write('set', key, () => backend.set(key, copy));
+      return write('set', key, () => backend.set(key, copy), copy);
     },
     delete: key => write('delete', key, () => backend.delete(key)),
-    keys: (prefix = '') => rs.settled().then(() => backend.keys(prefix)).catch((e: unknown) => fail('keys', prefix, e)),
+    keys: (prefix = '') => rs.settled().then(() => backend.keys(prefix))
+      .then(ks => [...new Set([...ks, ...[...failed.keys()].filter(k => k.startsWith(prefix))])].sort(), (e: unknown) => fail('keys', prefix, e)),
     settled: () => Promise.all([...tails.values()]).then(() => undefined),
   };
   return rs;
@@ -113,6 +198,16 @@ export function memoryBackend(init: Readonly<Record<string, unknown>> = {}): Rec
     set: (key, value) => { map.set(key, structuredClone(value)); return Promise.resolve(); },
     delete: key => { map.delete(key); return Promise.resolve(); },
     keys: prefix => Promise.resolve([...map.keys()].filter(k => k.startsWith(prefix)).sort()),
+  };
+}
+
+/** Channels of tabs over one in-memory bus (tests). Like BroadcastChannel, a message is not delivered to the channel that posted it. */
+export function memoryBus(): () => RecordChannel {
+  const all: { fn: ((key: string) => void) | null }[] = [];
+  return () => {
+    const me: { fn: ((key: string) => void) | null } = { fn: null };
+    all.push(me);
+    return { post: (key) => { for (const o of all) if (o !== me) o.fn?.(key); }, listen: (fn) => { me.fn = fn; } };
   };
 }
 

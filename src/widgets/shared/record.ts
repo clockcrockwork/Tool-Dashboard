@@ -3,13 +3,16 @@
  * スケッチの線（`sketch/status.ts`）と同じ決まりを、1つの値を丸ごと書く記録向けにまとめたもの。
  *
  * - 置いた1個ごとに Dashboard ごとの reactive な入れ物（`RecSlot`）を1つ持つ（部品が作り直されても・前面表示・一時利用でも同じ）。
- *   区画（`cfg`/`data`）にも書き出しにも出ない（非同期の記録の書き出しは P3）。
+ *   区画（`cfg`/`data`）には出ない。書き出し・読み込みには P3d から入る（`src/widgets/records.ts`、Dashboard の `exportAll`・`importAll`）。
  * - 読み込み: `ensure` が最初に入れ物を作るとき（その配置を描く部品の setup）に1度だけ読む。読み終わるまで `loading`（部品は中身を作らない
  *   ので、読み込み中には書き換えられない）。記録が無ければ `initial(now)`（プロトタイプの初期値。書くのは利用者が変えたときだけ）。
  * - 保存: `set` のたびに値全体を `key(id)` に書く（同じキーは後勝ち）。読み込み中は書かない。
  * - 読めない記録（ほかの版・壊れた値）と読み込みの失敗: このセッションの間は上書きしない（`locked`。メモリでは使える）。読めない記録は
  *   `lockedText` で知らせる。失敗そのものは `records.onError` が知らせる（`main.ts` のトースト「表を読み込めませんでした」）。
  * - 保存先が無い Dashboard（`records: null`。ストーリー・一部のテスト）はメモリだけ。
+ * - タブ間・ファイルからの読み込み（P3d）: 保存先の `watch` が知らせたキーの入れ物を読み直す（書き戻さない）。読めない記録に
+ *   変わったら `locked` にして知らせ、読める記録に変わったら `locked` を外す。同じキーは後勝ち（2つのタブでほぼ同時に変えると、
+ *   後から書いた方が残り、もう一方のタブもそれに揃う）。
  */
 import { reactive, toRaw } from 'vue';
 import type { Dashboard } from '../../app/store/store';
@@ -53,10 +56,31 @@ export function asyncRecord<T>(def: RecordDef<T>): AsyncRecord<T> {
   const of = (d: Dashboard): Record<string, RecSlot<T>> => {
     let m = maps.get(d);
     if (!m) {
-      m = reactive({});
+      const slots: Record<string, RecSlot<T>> = reactive({});
+      m = slots;
       maps.set(d, m);
+      // Another tab (or a file read here) changed a key: the slot reads it again (P3d).
+      d.records?.watch((key) => {
+        const id = key.slice(0, key.indexOf(':'));
+        const slot = slots[id];
+        if (slot && def.key(id) === key && !slot.loading) reload(d, id, slot);
+      });
     }
     return m;
+  };
+  const reload = (d: Dashboard, id: string, slot: RecSlot<T>): void => {
+    const rs = d.records;
+    if (!rs) return;
+    rs.get(def.key(id)).then((raw) => {
+      const r = def.read(raw);
+      if (r.state === 'locked') {
+        if (!slot.locked) d.toast(def.lockedText, 'warn');
+        slot.locked = true;
+        return;
+      }
+      slot.locked = false;
+      slot.value = r.state === 'ok' ? r.value : def.initial(d.now());
+    }, () => { /* reported by records.onError; the slot keeps what it has */ });
   };
   const save = (d: Dashboard, id: string, slot: RecSlot<T>): void => {
     const rs = d.records;

@@ -28,7 +28,7 @@ description: リキッドグラス・ダッシュボードにウィジェット�
 5. **確認表**（実装ガイド 4章）を1つずつ満たす。
 6. **再現度テスト**: `vrt/scenarios` にそのウィジェットを置いた状態（seed で `off` から外す）・小型・状態のシナリオを足し、`npm run vrt:baseline -- --only <scenario>` → `npm run vrt -- --only <scenario>`。合格ライン（SSIM ≥ 0.95・差分率 ≤ 5%）未達なら差分画像を見て直す。
 7. **機能・データのゲート**（開発フロー 5章）: 記録や登録に触れたら、往復・負 fixture・保存 bytes の維持・区画の独立・版のテストを足して通す。再現度の数値だけで合格にしない。
-8. `npm run check`（先頭で `npm run rules` が構造の決まり S1〜S8 を、`npm run lint` がガードレール G1〜G4 を判定する。docs/lgd/rules.md）と `npm run build`。落ちたらエラーの文が示す共有の層を使って直し、決まりは弱めない。
+8. `npm run check`（先頭で `npm run rules` が構造の決まり S1〜S9 を、`npm run lint` がガードレール G1〜G4 を判定する。docs/lgd/rules.md）と `npm run build`。落ちたらエラーの文が示す共有の層を使って直し、決まりは弱めない。
 9. Design Pattern Gallery（`src/gallery/`）の「9. ウィジェットの表示」に載せる。
 
 ## チェック

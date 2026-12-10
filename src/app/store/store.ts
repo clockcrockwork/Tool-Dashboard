@@ -18,7 +18,7 @@ import {
   type LockReason, type SectionStore, type WidgetSection,
 } from './persist';
 import { checkField, envelopeHeader } from './validate';
-import type { RecordStore } from './records';
+import type { RecordKind, RecordStore } from './records';
 import type { DialogSpec, GlobalSection, GlobalSettings, Panel, Toast, ToastAct, ToastKind, UiState, WidgetCfg, WidgetDataDef } from './types';
 
 export type { WidgetDataDef } from './types';
@@ -47,6 +47,8 @@ export type DashOptions = Readonly<{
   implemented?: Iterable<string>;
   /** 非同期の記録の保存先 for large records (`createRecords(idbBackend())`, review #7). Omitted: none (null). */
   records?: RecordStore;
+  /** Large records by key suffix (`WIDGET_RECORDS`): what an export carries and how a file's record is checked (P3d). */
+  recordKinds?: Readonly<Record<string, RecordKind>>;
 }>;
 
 /**
@@ -77,7 +79,20 @@ const KEY_PREFIX = 'lgd.v1:';
 /** Result of reading a file or the clipboard (実装ガイド 5章). Nothing changes unless `ok`. */
 export type ImportResult = { ok: true } | { ok: false; reason: string };
 /** What a file would bring, shown in the confirmation before it replaces anything (`previewImport`). */
-export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null } | { ok: false; reason: string };
+/** `partial`: the file was written while some large record could not be read (`exportAll`); the records it lacks are kept. */
+export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null; records: boolean; partial: boolean } | { ok: false; reason: string };
+/**
+ * A reading done by `importAll`: `left` = sections the store did not take (`saveAllNow`); `undo` puts back the sections and
+ * the large records as they were before.
+ */
+export type ImportDone = { ok: true; left: string[]; undo: () => Promise<RestoreResult> } | { ok: false; reason: string };
+/**
+ * Putting back the state before a reading: `partial` = some large record could not be written back (the state kept before
+ * the reading stays, so 「読み込む前に戻す」 can try again, review 2026-12-10 #36); `none` = nothing kept, or it cannot be read.
+ */
+export type RestoreResult = 'done' | 'partial' | 'none';
+/** An export with its large records (`exportAll`); `missed`: some record could not be read and is not in it. */
+export type ExportText = Readonly<{ text: string; missed: boolean }>;
 
 /**
  * The product's upper bounds, one place for all (利用者の決定 2026-12-05 U8): adding a board or a placement stops here,
@@ -85,8 +100,10 @@ export type ImportPreview = { ok: true; boards: number; placements: number; at: 
  * 51 boards could be made but their export was refused). Far above what the screens can show, low enough that a crafted
  * file cannot freeze the page or fill the storage: localStorage holds about 5 MB in all. Data already over them (made by
  * an older build) is never cut down.
+ * `chars` is for what goes to localStorage (settings and small records); `file` for a whole file with its large records
+ * (IndexedDB, P3d), which may be far larger (images of 受け渡し, conversations).
  */
-export const DATA_LIMITS = { chars: 5_000_000, boards: 50, placements: 500 } as const;
+export const DATA_LIMITS = { chars: 5_000_000, file: 50_000_000, boards: 50, placements: 500 } as const;
 
 /**
  * Result of saving the export file: `saved` = the user picked a place and the file was written
@@ -102,7 +119,13 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
   broken: 'データの一部が壊れているため読み込めません',
   migrate: '古い形式の記録を移せないため読み込めません',
 };
-export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・約5MBまで）';
+/** A reading is refused when the large records it would replace cannot be read first (they could not be put back). */
+export const IMPORT_RECORDS_UNREAD = '今の表・会話・スケッチなどを読めないため、読み込みをやめました';
+/** When the state before a reading could not be kept (storage full): the reading goes on, 元に戻す still works until reload. */
+export const BACKUP_FAILED = '保存できなかったため、読み込む前の状態を残せませんでした（このあとの「元に戻す」は使えます）';
+/** After ファイルに保存 / 書き出し when some large record could not be read. */
+export const EXPORT_MISSED = '一部の大きな記録（表・会話・スケッチなど）を読めなかったため、ファイルに入っていません';
+export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・設定と記録は約5MB・ファイル全体は約50MBまで）';
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 /** JSON with object keys sorted: the same content compares equal whatever order its keys were put in. */
@@ -152,7 +175,21 @@ function keepToasts(list: readonly Toast[]): Toast[] {
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-type ImportPlan = { ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null } | { ok: false; reason: string };
+/** `records`: the file's large records, checked and cleaned; null when the file has none (written before P3d). */
+type ImportPlan = {
+  ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null; records: Map<string, unknown> | null;
+  partial: boolean;
+} | { ok: false; reason: string };
+
+/** Record keys of the state before the last reading (one generation, P3d). Not placement keys, so never exported. */
+const BACKUP_KEY = '@before-import';
+const BACKUP_AT_KEY = '@before-import:at';
+/** What is kept: the snapshot (without the undo history), the large records of the placements read, and those IDs. */
+type ImportBackup = { at: number; snap: SectionSnapshot; ids: string[]; records: Map<string, unknown> | null };
+const isBackup = (v: unknown): v is ImportBackup => isObj(v) && typeof v.at === 'number' && Array.isArray(v.ids)
+  && (v.records === null || v.records instanceof Map) && isObj(v.snap) && typeof v.snap.g === 'string'
+  && typeof v.snap.cfg === 'string' && typeof v.snap.data === 'string' && v.snap.bytes instanceof Map
+  && v.snap.pending instanceof Map && v.snap.locked instanceof Map && isObj(v.snap.saved) && Array.isArray(v.snap.hist);
 
 export class Dashboard {
   readonly g: GlobalSection;
@@ -169,6 +206,7 @@ export class Dashboard {
   readonly records: RecordStore | null;
   private readonly store: SectionStore;
   private readonly defs: Readonly<Record<string, WidgetDataDef<unknown>>>;
+  private readonly recordKinds: Readonly<Record<string, RecordKind>>;
   private readonly later: (fn: () => void, ms: number) => unknown;
   private toastSeq = 0;
   private hist: string[] = [];
@@ -181,6 +219,8 @@ export class Dashboard {
   private saved: Record<string, string> = {};
   /** Writes that failed (quota…); retried on the next write. */
   private pending = new Map<string, string>();
+  /** Large records changed by another tab, or replaced here by a reading (`stateSignature`). */
+  private recordsSeen = 0;
   private saveFailing = false;
   /** `saveAllNow` is writing: its caller tells the user about a failure. */
   private quietSave = false;
@@ -200,6 +240,7 @@ export class Dashboard {
     this.later = opts.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
     this.ready = opts.implemented ? new Set(opts.implemented) : null;
     this.records = opts.records ?? null;
+    this.recordKinds = opts.recordKinds ?? {};
     const t = this.now();
     const gr = readGlobal(this.store, t);
     const global = gr.state === 'ok' ? gr.value : defaultGlobal(t);
@@ -229,11 +270,25 @@ export class Dashboard {
     this.saved[GLOBAL_KEY] = this.serializeGlobal();
     for (const id of this.g.order) this.saved[widgetKey(id)] = this.serializeWidget(id);
     if (this.locked.size) this.toast('この版では読めない保存データがあります。上書きせずに残しています', 'warn');
+    // Large records that could not be written count as a save problem too (P3d).
+    if (this.records) this.records.onFailing = () => { this.syncSaveState(); };
     this.syncSaveState();
+    // Whether a state before a reading is kept (P3d); another tab's reading changes it.
+    const rs = this.records;
+    if (rs) {
+      const readAt = (): void => {
+        rs.get(BACKUP_AT_KEY).then((v) => { this.ui.backupAt = typeof v === 'number' ? v : null; }, () => { /* reported */ });
+      };
+      readAt();
+      rs.watch((k) => {
+        if (k === BACKUP_AT_KEY) readAt();
+        else if (!k.startsWith('@')) this.recordsSeen++;
+      });
+    }
   }
   /** `ui.saveLocked` / `ui.saveFailing` from the sections now (after every change of `locked` or `pending`). */
   private syncSaveState(): void {
-    const failing = this.pending.size > 0, locked = this.locked.size;
+    const failing = this.pending.size > 0 || (this.records?.failing() ?? 0) > 0, locked = this.locked.size;
     // A new problem shows the band again, even if it was put away.
     if ((failing && !this.ui.saveFailing) || locked > this.ui.saveLocked) this.ui.saveBandHidden = false;
     this.ui.saveLocked = locked;
@@ -244,10 +299,13 @@ export class Dashboard {
     this.ui.saveBandHidden = !show;
   }
   /** 「もう一度保存」: writes what is still pending. True when everything is saved now. */
-  retrySave(): boolean {
+  async retrySave(): Promise<boolean> {
     this.quietSave = true;
     try { this.flush(); } finally { this.quietSave = false; }
-    return this.pending.size === 0;
+    // Large records whose write failed (P3d) are written again too.
+    const recs = this.records ? await this.records.retry() : true;
+    this.syncSaveState();
+    return this.pending.size === 0 && recs;
   }
 
   /** Starts persistence/history watchers (one per section). Call once from the root component. */
@@ -827,6 +885,9 @@ export class Dashboard {
   }
   /** Whole export (実装ガイド 5章). Credentials/keys are never included. Locked sections are exported as saved. */
   exportJson(): string {
+    return JSON.stringify(this.exportObj());
+  }
+  private exportObj(): Record<string, unknown> {
     const widgets: Record<string, unknown> = {};
     for (const id of this.g.order) {
       const lk = this.locked.get(widgetKey(id));
@@ -836,7 +897,64 @@ export class Dashboard {
     const lg = this.locked.get(GLOBAL_KEY);
     const global = lg?.raw !== undefined ? lg.raw : JSON.parse(this.serializeGlobal()) as unknown;
     // `at`: when it was written (shown in the confirmation before reading it back; older files have none).
-    return JSON.stringify({ format: EXPORT_FORMAT, v: EXPORT_VERSION, at: this.now(), global, widgets });
+    return { format: EXPORT_FORMAT, v: EXPORT_VERSION, at: this.now(), global, widgets };
+  }
+  /** The record key's placement and kind entry, when it is a large record this build knows. */
+  private recordOf(key: string): { id: string; rk: RecordKind } | null {
+    const at = key.indexOf(':');
+    if (at < 1) return null;
+    const id = key.slice(0, at), rk = this.recordKinds[key.slice(at + 1)];
+    return rk && isInstanceId(id) && kindOf(id) === rk.kind ? { id, rk } : null;
+  }
+  /** Keys of the large records of `ids` this build knows. */
+  private async recordKeysOf(rs: RecordStore, ids: ReadonlySet<string>): Promise<string[]> {
+    return (await rs.keys('')).filter((k) => { const r = this.recordOf(k); return !!r && ids.has(r.id); });
+  }
+  private async readRecords(rs: RecordStore, ids: ReadonlySet<string>): Promise<Map<string, unknown>> {
+    const out = new Map<string, unknown>();
+    for (const k of await this.recordKeysOf(rs, ids)) {
+      const v = await rs.get(k);
+      if (v !== undefined) out.set(k, v);
+    }
+    return out;
+  }
+  /**
+   * Makes the large records of `ids` what `want` has (others of them removed, unless `keepOthers`), then tells the open
+   * widgets. Returns the keys that could not be written or removed (review 2026-12-10 #36: the caller says so and keeps
+   * what is needed to try again). When the keys cannot be listed, the others are not removed, and `'*'` among the returned keys says so.
+   */
+  private async putRecords(rs: RecordStore, ids: ReadonlySet<string>, want: ReadonlyMap<string, unknown>, keepOthers = false): Promise<string[]> {
+    let now: string[] = [];
+    let listed = true;
+    if (!keepOthers) {
+      try { now = await this.recordKeysOf(rs, ids); } catch { listed = false; }
+    }
+    const gone = now.filter(k => !want.has(k));
+    const ops = [...gone.map(k => ({ k, p: rs.delete(k) })), ...[...want].map(([k, v]) => ({ k, p: rs.set(k, v) }))];
+    const res = await Promise.allSettled(ops.map(o => o.p));
+    rs.changed([...new Set([...gone, ...want.keys()])]);
+    const failed = ops.filter((_, i) => res[i]?.status === 'rejected').map(o => o.k);
+    return listed ? failed : [...failed, '*'];
+  }
+  /**
+   * The whole export with the large records of the placements (P3d): records of kinds this build knows, as stored (also
+   * one this build cannot read, like locked sections). A record not written yet (its write failed) is in it as this tab
+   * has it. `missed` when some could not be read.
+   */
+  async exportAll(): Promise<ExportText> {
+    const o = this.exportObj();
+    const rs = this.records;
+    if (!rs) return { text: JSON.stringify(o), missed: false };
+    const records: Record<string, unknown> = {};
+    let missed = false;
+    let keys: string[] = [];
+    try { keys = await this.recordKeysOf(rs, new Set(this.g.order)); } catch { missed = true; }
+    for (const k of keys) {
+      try { const v = await rs.get(k); if (v !== undefined) records[k] = v; } catch { missed = true; }
+    }
+    // A file that lacks some record says so: reading it keeps the records it lacks instead of removing them (review
+    // 2026-12-10 #36, also when the file is read much later).
+    return { text: JSON.stringify({ ...o, records, ...(missed ? { partial: true } : {}) }), missed };
   }
   /**
    * Checks the whole file first (envelope `format`/`v`, the global section's `v`, every widget section's `v`/`dv` and
@@ -845,7 +963,7 @@ export class Dashboard {
    */
   private planImport(raw: string): ImportPlan {
     const fail = (r: keyof typeof IMPORT_REASONS): ImportPlan => ({ ok: false, reason: IMPORT_REASONS[r] });
-    if (raw.length > DATA_LIMITS.chars) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    if (raw.length > DATA_LIMITS.file) return { ok: false, reason: IMPORT_LIMIT_REASON };
     // A byte order mark (Windows のメモ帳 adds one when saving as UTF-8) is not part of the data (review 2026-12-05 #22).
     const text = raw.startsWith('\ufeff') ? raw.slice(1) : raw;
     let o: unknown;
@@ -857,6 +975,10 @@ export class Dashboard {
     }
     if (env.data.v > EXPORT_VERSION) return fail('future');
     if (Object.keys(env.data.widgets).length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
+    // What goes to localStorage stays within its limit; the large records may take the file beyond it (P3d).
+    if (raw.length > DATA_LIMITS.chars && JSON.stringify([env.data.global, env.data.widgets]).length > DATA_LIMITS.chars) {
+      return { ok: false, reason: IMPORT_LIMIT_REASON };
+    }
     const t = this.now();
     const g = parseGlobalSection(env.data.global, t);
     if (!g.ok) return fail(g.reason);
@@ -868,20 +990,38 @@ export class Dashboard {
       if (!p.ok) return fail(p.reason);
       sections[id] = p.value;
     }
+    // Large records (P3d): those of the file's placements whose kind this build knows; one that cannot be read refuses the
+    // file, like a section. Others (unknown kinds, other placements) are skipped.
+    let records: Map<string, unknown> | null = null;
+    if (env.data.records) {
+      records = new Map();
+      const ids = new Set([...g.value.order, ...Object.keys(sections)]);
+      for (const [key, rv] of Object.entries(env.data.records)) {
+        const r = this.recordOf(key);
+        if (!r || !ids.has(r.id)) continue;
+        const v = r.rk.clean(rv);
+        if (v === undefined) return fail('broken');
+        records.set(key, v);
+      }
+    }
     const at = typeof env.data.at === 'number' && Number.isFinite(env.data.at) && env.data.at > 0 ? env.data.at : null;
-    return { ok: true, g: g.value, sections, at };
+    return { ok: true, g: g.value, sections, at, records, partial: env.data.partial === true };
   }
   /** Checks a file without changing anything, and says what it would bring (boards, placements, when it was written). */
   previewImport(text: string): ImportPreview {
     const plan = this.planImport(text);
     if (!plan.ok) return plan;
     const placements = new Set([...plan.g.order, ...Object.keys(plan.sections)]).size;
-    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at };
+    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at, records: plan.records !== null, partial: plan.partial };
   }
   /** Validates the whole file, then applies it (see `planImport`). Returns why it was refused. */
   importJson(text: string): ImportResult {
     const plan = this.planImport(text);
     if (!plan.ok) return plan;
+    this.applyPlan(plan);
+    return { ok: true };
+  }
+  private applyPlan(plan: ImportPlan & { ok: true }): void {
     const t = this.now();
     const g = plan.g;
     // Records of placements missing from the imported order are kept (unplaced) instead of being dropped.
@@ -908,11 +1048,122 @@ export class Dashboard {
     this.syncSaveState();
     // The shared history is about the replaced state; a reading is undone with its own snapshot (`restoreSnapshot`).
     this.resetHistory([]);
-    return { ok: true };
+  }
+  /**
+   * Reads a whole file with its large records (P3d). Before it is applied, the state it replaces is kept in the record
+   * store as one generation (`backupAt`, 「読み込む前に戻す」 after a reload too): the snapshot of the sections and the
+   * large records of the placements read. A file without records (written before P3d) leaves the large records alone.
+   */
+  async importAll(text: string): Promise<ImportDone> {
+    const plan = this.planImport(text);
+    if (!plan.ok) return plan;
+    const rs = this.records;
+    const ids = new Set([...plan.g.order, ...Object.keys(plan.sections)]);
+    let before: Map<string, unknown> | null = null;
+    if (rs && plan.records) {
+      try { before = await this.readRecords(rs, ids); } catch { return { ok: false, reason: IMPORT_RECORDS_UNREAD }; }
+    }
+    const snap = this.snapshot();
+    this.applyPlan(plan);
+    // Written at once and quietly: the caller says what could not be saved (no 「容量がいっぱい」 toast of the watcher first).
+    const left = this.saveAllNow();
+    if (rs) {
+      await this.keepBackup(rs, { at: this.now(), snap: { ...snap, hist: [] }, ids: [...ids], records: before });
+      // A large record that could not be written is not saved either (review 2026-12-10 #36): the caller says so.
+      if (plan.records) left.push(...await this.putRecords(rs, ids, plan.records, plan.partial));
+    }
+    let done = false;
+    return {
+      ok: true,
+      left,
+      undo: async () => {
+        if (done) return 'done';
+        done = true;
+        return this.putBack(snap, ids, before);
+      },
+    };
+  }
+  private async keepBackup(rs: RecordStore, b: ImportBackup): Promise<void> {
+    try {
+      await rs.delete(BACKUP_AT_KEY);
+      this.ui.backupAt = null;
+      await rs.set(BACKUP_KEY, b);
+      await rs.set(BACKUP_AT_KEY, b.at);
+      this.ui.backupAt = b.at;
+    } catch {
+      // Not kept: an older one must not pass for the state before this reading. The reading itself goes on.
+      await rs.delete(BACKUP_AT_KEY).catch(() => undefined);
+      await rs.delete(BACKUP_KEY).catch(() => undefined);
+      this.toast(BACKUP_FAILED, 'warn');
+    }
+  }
+  private async dropBackup(rs: RecordStore): Promise<void> {
+    this.ui.backupAt = null;
+    await rs.delete(BACKUP_AT_KEY).catch(() => undefined);
+    await rs.delete(BACKUP_KEY).catch(() => undefined);
+  }
+  /**
+   * 「読み込む前に戻す」: puts back the state kept before the last reading (also after a reload), sections and large
+   * records, and forgets it. False when none is kept or it cannot be read.
+   */
+  async restoreBackup(): Promise<RestoreResult> {
+    const rs = this.records;
+    if (!rs) return 'none';
+    let b: unknown;
+    try { b = await rs.get(BACKUP_KEY); } catch { return 'none'; }
+    if (!isBackup(b)) return 'none';
+    return this.putBack(b.snap, new Set(b.ids), b.records);
+  }
+  /**
+   * Puts back the sections and the large records of `ids` as they were before a reading (undo, 「読み込む前に戻す」). The
+   * state kept before the reading is dropped only when everything was saved again, sections and records (review
+   * 2026-12-10 #36), so it can be tried again, after a reload too. A record whose keeping is turned off now (「会話を保存」)
+   * stays off and is not brought back (`RecordKind.keepOff`).
+   */
+  private async putBack(s: SectionSnapshot, ids: ReadonlySet<string>, records: ReadonlyMap<string, unknown> | null): Promise<'done' | 'partial'> {
+    const rs = this.records;
+    const off = this.keptOffNow(ids);
+    const left = this.restoreSnapshot(s, off);
+    let failed: string[] = [];
+    if (rs && records) {
+      const want = new Map([...records].filter(([k]) => !off.has(k.slice(0, k.indexOf(':')))));
+      failed = await this.putRecords(rs, ids, want);
+    }
+    if (left.length || failed.length) return 'partial';
+    if (rs) await this.dropBackup(rs);
+    return 'done';
+  }
+  /** Placements (of `ids` or placed now) whose record keeping is off now, with the setting (`RecordKind.keepOff`). */
+  private keptOffNow(ids: ReadonlySet<string>): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const rk of Object.values(this.recordKinds)) {
+      if (!rk.keepOff) continue;
+      for (const id of new Set([...ids, ...this.g.order])) if (kindOf(id) === rk.kind && this.cfgOf(id, rk.keepOff) === false) out.set(id, rk.keepOff);
+    }
+    return out;
+  }
+  /**
+   * Removes `key` from the state kept before the last reading (review 2026-12-10 #36: a conversation deleted by turning
+   * 「会話を保存」 off must not come back with 「読み込む前に戻す」). When the kept state cannot be written again, it is
+   * dropped as a whole rather than keep what was deleted.
+   */
+  async forgetInBackup(key: string): Promise<void> {
+    const rs = this.records;
+    if (!rs || this.ui.backupAt === null) return;
+    try {
+      const b = await rs.get(BACKUP_KEY);
+      if (!isBackup(b) || !b.records?.has(key)) return;
+      b.records.delete(key);
+      await rs.set(BACKUP_KEY, b);
+    } catch {
+      await this.dropBackup(rs);
+    }
   }
   /** The settings, layout and records in memory as one string (to tell whether anything changed since). */
   stateSignature(): string {
-    return JSON.stringify([this.g, this.cfg, this.data]);
+    // The large records changed since count too: written in this tab, or by another tab (review 2026-12-10 #36: a table
+    // edited after a reading, here or in another tab).
+    return JSON.stringify([this.g, this.cfg, this.data, this.records?.writes() ?? 0, this.recordsSeen]);
   }
   /** See `SectionSnapshot`. Take it right before `importJson`; `restoreSnapshot` undoes the reading. */
   snapshot(): SectionSnapshot {
@@ -935,28 +1186,44 @@ export class Dashboard {
    * reading created are removed; locked sections get their original bytes), and the shared history before the reading.
    * The restored state is the saved state, so nothing is written afterwards unless it differs.
    */
-  restoreSnapshot(s: SectionSnapshot): void {
-    const replace = (target: Record<string, unknown>, json: string): void => {
-      const src = JSON.parse(json) as Record<string, unknown>;
+  /**
+   * Returns the sections the store did not take (full): they stay pending (the save problem band, retried on the next
+   * write) and the caller says so (review 2026-12-10 #36). `keepOff`: placements whose setting stays false (`putBack`).
+   */
+  restoreSnapshot(s: SectionSnapshot, keepOff: ReadonlyMap<string, string> = new Map()): string[] {
+    const replace = (target: Record<string, unknown>, src: Record<string, unknown>): void => {
       for (const k of Object.keys(target)) if (!(k in src)) delete target[k];
       Object.assign(target, src);
     };
     Object.assign(this.g, JSON.parse(s.g) as GlobalSection);
-    replace(this.cfg, s.cfg);
-    replace(this.data, s.data);
+    // Set before it is put in: the setting never turns on on the way (the chat's runner would write the conversation).
+    const cfg = JSON.parse(s.cfg) as Record<string, Record<string, FieldValue>>;
+    for (const [id, k] of keepOff) cfg[id] = { ...cfg[id], [k]: false };
+    replace(this.cfg, cfg);
+    replace(this.data, JSON.parse(s.data) as Record<string, unknown>);
+    const left = new Map<string, string>();
     try {
       for (const k of this.store.keys()) if (k.startsWith(KEY_PREFIX) && !s.bytes.has(k)) this.store.remove(k);
-      for (const [k, v] of s.bytes) if (this.store.get(k) !== v) this.store.set(k, v);
-      this.saveFailing = false;
-    } catch {
-      this.toast('容量がいっぱいで保存できません', 'warn', { label: 'ファイルに保存', fn: () => { void this.exportFile(); } });
+    } catch { /* what could not be removed is not read (the order says what there is) */ }
+    for (const [k, v] of s.bytes) {
+      try { if (this.store.get(k) !== v) this.store.set(k, v); } catch { left.set(k, v); }
     }
     this.saved = { ...s.saved };
-    this.pending = new Map(s.pending);
+    for (const k of left.keys()) delete this.saved[k];
+    this.pending = new Map([...s.pending, ...left]);
     this.locked = new Map(s.locked);
+    // The settings kept off are written over what the snapshot had (quietly: the caller says what was not saved).
+    this.quietSave = true;
+    try {
+      for (const id of keepOff.keys()) if (this.g.order.includes(id)) this.write(widgetKey(id), this.serializeWidget(id));
+    } finally {
+      this.quietSave = false;
+    }
+    this.saveFailing = this.pending.size > 0;
     this.syncSaveState();
     this.resetHistory(s.hist);
     this.go(s.page, false);
+    return [...this.pending.keys()];
   }
   private resetHistory(hist: readonly string[]): void {
     this.hist = [...hist];
@@ -980,7 +1247,13 @@ export class Dashboard {
     let r: SaveResult = 'fail';
     const save = this.onExport;
     if (save) {
-      try { r = await save(this.exportJson(), this.exportName()); } catch { r = 'fail'; }
+      let missed = false;
+      try {
+        const e = await this.exportAll();
+        missed = e.missed;
+        r = await save(e.text, this.exportName());
+      } catch { r = 'fail'; }
+      if (missed && (r === 'saved' || r === 'started')) this.toast(EXPORT_MISSED, 'warn');
     }
     if (r === 'saved' || r === 'started') {
       this.g.lastExp = this.now();

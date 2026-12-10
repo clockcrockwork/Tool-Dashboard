@@ -14,7 +14,9 @@
  *   失敗したとき・この版で読めない記録（ほかの版・壊れた値）のときは、その記録を上書きしないよう、このセッションの間は保存しない
  *   （メモリでは描ける）。読めない記録のときは「保存されたスケッチを読めません…」と知らせる。
  * - 保存先が無い Dashboard（`records: null`。ストーリー・一部のテスト）は、メモリだけ（再読み込みで消える）。
- * - 書き出し（JSON、実装ガイド 5章）には入れない（非同期の記録の書き出しは P3）。配置が並びから消えても（読み込み・元に戻す）線の記録は
+ * - タブ間・ファイルからの読み込み（P3d）: 保存先の `watch` が `<配置ID>:strokes` を知らせたら、線を読み直して差し替える（書き戻さない）。
+ *   描いている途中は差し替えない（描き終わりに今の線を書き、後勝ち）。
+ * - 書き出し（JSON、実装ガイド 5章）には P3d から入る（Dashboard の `exportAll`）。配置が並びから消えても（読み込み・元に戻す）線の記録は
  *   消さない（区画と同じく残す）。
  */
 import { reactive } from 'vue';
@@ -65,8 +67,37 @@ function load(d: Dashboard, id: string, pad: Pad): void {
   });
 }
 
+/** Dashboards whose pads follow changes of their records made elsewhere (another tab, a file read here). */
+const watching = new WeakSet<Dashboard>();
+
+function follow(d: Dashboard): void {
+  if (watching.has(d) || !d.records) return;
+  watching.add(d);
+  const rs = d.records;
+  rs.watch((key) => {
+    if (!key.endsWith(':strokes')) return;
+    const id = key.slice(0, -':strokes'.length);
+    const cur = runtimeOf(d).state<unknown>(id, null);
+    if (!isPad(cur) || cur.loading || cur.drawing) return;
+    const pad = cur;
+    rs.get(key).then((raw) => {
+      if (pad.drawing) return;
+      const r = readSketch(raw);
+      if (r.state === 'locked') {
+        if (canSave.get(pad)) d.toast(SKETCH_LOCKED, 'warn');
+        canSave.set(pad, false);
+        return;
+      }
+      canSave.set(pad, true);
+      pad.strokes.splice(0, pad.strokes.length, ...(r.state === 'ok' ? r.strokes : []));
+      pad.points = trimStrokes(pad.strokes);
+    }, () => { /* reported by records.onError */ });
+  });
+}
+
 /** The placement's pad (created once, then changed in place; the saved strokes are read then). Call from a component's setup or an operation. */
 export function ensurePad(d: Dashboard, id: string): Pad {
+  follow(d);
   const rt = runtimeOf(d);
   const cur = rt.state<unknown>(id, null);
   if (isPad(cur)) return cur;

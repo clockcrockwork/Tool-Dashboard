@@ -202,7 +202,7 @@ describe('読み込みの確認と上限 (review 2026-12-04 #22)', () => {
     expect(d.dataOf<TodoData>('todo').items[0]?.t).toBe('読み込んだTODO');
     expect(await importFromFile(d, file('hello'))).toBe(false);
     expect(lastToast(d)?.text).toBe('このファイルは読み込めるデータではありません');
-    expect(await importFromFile(d, { size: DATA_LIMITS.chars * 2 + 1, text: () => Promise.reject(new Error('not read')) })).toBe(false);
+    expect(await importFromFile(d, { size: DATA_LIMITS.file * 3 + 1, text: () => Promise.reject(new Error('not read')) })).toBe(false);
     expect(lastToast(d)?.text).toMatch(/大きすぎるため読み込めません/);
     stop();
   });
@@ -266,7 +266,7 @@ describe('再レビュー 2026-12-05 #22: 上限・BOM・含まれないもの�
     stop();
   });
 
-  it('the confirmation says that the large records (tables, chats, sketches) are not in the file', async () => {
+  it('the confirmation says what the file holds (P3d: tables, chats, sketches too)', async () => {
     const { d, stop } = await saved();
     clipboardText(otherExport());
     await importFromClipboard(d);

@@ -59,7 +59,7 @@ export function defaultUi(now: number): UiState {
   return {
     t: now, page: 0, edit: false, panel: 'none', sel: null, addFrom: 'none', devFrom: 'none', tgt: null, ret: null,
     temp: null, big: null, dlg: null, toasts: [], tour: 0, peek: {}, flash: null, catQ: '', mn: null, mnQ: '',
-    online: true, saveLocked: 0, saveFailing: false, saveBandHidden: false, upd: false, updLater: false,
+    online: true, saveLocked: 0, saveFailing: false, saveBandHidden: false, backupAt: null, upd: false, updLater: false,
   };
 }
 

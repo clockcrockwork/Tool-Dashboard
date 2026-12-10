@@ -6,7 +6,7 @@ import { WIDGET_DATA } from '../index';
 import { POINTS_MAX, PATH_KEYS, PEN_DEFAULT, STROKES_MAX, TOTAL_POINTS_MAX, penTools, pointOf, readSketch, sketchRecord, strokePaths, type Stroke } from './sketch';
 import { SKETCH_LOCKED, clearPad, clearWithUndo, ensurePad, padOf, setPen, strokeEnd, strokeMove, strokeStart, strokesKey, undoStroke } from './status';
 import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
-import { createRecords, idbBackend, memoryBackend, toastRecordErrors, type RecordBackend, type RecordStore } from '../../app/store/records';
+import { createRecords, idbBackend, memoryBackend, memoryBus, toastRecordErrors, type RecordBackend, type RecordStore } from '../../app/store/records';
 
 const T0 = new Date(2026, 10, 19, 10, 24, 36).getTime();
 const make = (store = memoryStore(), records?: RecordStore): Dashboard => new Dashboard({ store, dataDefs: WIDGET_DATA, ...(records ? { records } : {}) });
@@ -110,6 +110,46 @@ const saved = async (rs: RecordStore, id = 'sketch'): Promise<unknown> => { awai
 describe('スケッチの線の保存（IndexedDB の記録、`<配置ID>:strokes`）', () => {
   beforeEach(() => { vi.useRealTimers(); });
 
+  it('タブ間（P3d）: 別のタブで描いた線が出て、書き戻さない。描いている途中には差し替えず、描き終わりは後勝ち', async () => {
+    const be = memoryBackend();
+    const ch = memoryBus();
+    const ra = createRecords(be, { channel: ch() }), rb = createRecords(be, { channel: ch() });
+    const a = make(memoryStore(), ra), b = make(memoryStore(), rb);
+    const pa = ensurePad(a, 'sketch'), pb = ensurePad(b, 'sketch');
+    await vi.waitFor(() => { expect(pa.loading || pb.loading).toBe(false); });
+    draw(a, 'sketch', '1 1', '2 2');
+    await vi.waitFor(() => { expect(pb.strokes).toEqual([{ k: 't1', p: ['1 1', '2 2'] }]); });
+    await rb.settled();
+    // B draws on top of A's line: both lines are saved.
+    draw(b, 'sketch', '5 5');
+    await vi.waitFor(() => { expect(pa.strokes.length).toBe(2); });
+    expect(await saved(ra)).toEqual({ v: 1, strokes: [{ k: 't1', p: ['1 1', '2 2'] }, { k: 't1', p: ['5 5'] }] });
+    // A clears: B is cleared too.
+    clearPad(a, 'sketch');
+    await vi.waitFor(() => { expect(pb.strokes).toEqual([]); });
+    expect(pb.points).toBe(0);
+  });
+  it('タブ間（P3d）: 別のタブが読めない線（新しい版）を書いたら、一度だけ知らせて上書きしない。読める線に戻れば続ける', async () => {
+    const be = memoryBackend();
+    const ch = memoryBus();
+    const ra = createRecords(be, { channel: ch() }), rb = createRecords(be, { channel: ch() });
+    const a = make(memoryStore(), ra);
+    const pa = ensurePad(a, 'sketch');
+    await vi.waitFor(() => { expect(pa.loading).toBe(false); });
+    draw(a, 'sketch', '1 1');
+    await ra.settled();
+    await rb.set(strokesKey('sketch'), { v: 99, strokes: [] });
+    await vi.waitFor(() => { expect(a.ui.toasts.filter(t => t.text === SKETCH_LOCKED)).toHaveLength(1); });
+    await rb.set(strokesKey('sketch'), { v: 99, strokes: [{ k: 't1', p: ['9 9'] }] });
+    await rb.settled();
+    await new Promise(r => setTimeout(r, 0));
+    expect(a.ui.toasts.filter(t => t.text === SKETCH_LOCKED)).toHaveLength(1);
+    // Drawing here does not write over the newer version.
+    draw(a, 'sketch', '2 2');
+    expect(await saved(ra)).toEqual({ v: 99, strokes: [{ k: 't1', p: ['9 9'] }] });
+    await rb.set(strokesKey('sketch'), { v: 1, strokes: [{ k: 't1', p: ['3 3'] }] });
+    await vi.waitFor(() => { expect(pa.strokes).toEqual([{ k: 't1', p: ['3 3'] }]); });
+  });
   it('描き終わり・1つ戻す・すべて消去・元に戻すのたびに保存し、新しい Dashboard（再読み込み）で続きから描ける', async () => {
     const be = memoryBackend();
     const rs = createRecords(be);
@@ -267,7 +307,7 @@ describe('スケッチの線の保存（IndexedDB の記録、`<配置ID>:stroke
     draw(d, 'sketch', '1 1');
     draw(d, 'sketch', '2 2');
     await d.records?.settled();
-    expect(d.ui.toasts.map(t => t.text)).toEqual(['スケッチを保存できませんでした']);
+    expect(d.ui.toasts.map(t => t.text)).toEqual(['容量がいっぱいで、スケッチを保存できませんでした']);
     // Drawing goes on.
     expect(pad.strokes).toHaveLength(2);
 

@@ -8,7 +8,7 @@ import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { defOf, kindOf, nameOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
-import { IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
+import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
 import { checkCustomUrl } from './search-url';
 
@@ -270,18 +270,42 @@ export async function exportCopy(d: Dashboard): Promise<boolean> {
   const c = clip();
   const fail = (): false => { d.toast('コピーできませんでした。「ファイルに保存」を使ってください', 'warn'); return false; };
   if (!c || typeof c.writeText !== 'function') return fail();
-  try { await c.writeText(d.exportJson()); } catch { return fail(); }
+  // Started at once, in the click: reading the large records takes a moment, and Safari takes the clipboard only within
+  // the click, so where the clipboard accepts a text still being made (ClipboardItem), it is handed over as a promise.
+  const made = d.exportAll();
+  let missed = false;
+  try {
+    if (typeof ClipboardItem !== 'undefined' && typeof c.write === 'function') {
+      const blob = made.then((e) => { missed = e.missed; return new Blob([e.text], { type: 'text/plain' }); });
+      await c.write([new ClipboardItem({ 'text/plain': blob })]);
+    } else {
+      const e = await made;
+      missed = e.missed;
+      await c.writeText(e.text);
+    }
+  } catch { return fail(); }
   d.toast('設定と記録をコピーしました', 'ok');
+  if (missed) d.toast(EXPORT_MISSED, 'warn');
   d.g.lastExp = d.now();
   return true;
 }
 
 /**
- * What an export holds and what it does not (review 2026-12-05 #22): the sections in localStorage only. The large records
- * kept in IndexedDB are not in it until P3d (docs/lgd/deferred.md). Shown under the data buttons and in the confirmation
- * before reading. **Rewrite it when P3d adds them.**
+ * What an export holds and what it does not (review 2026-12-05 #22). Since P3d the large records kept in IndexedDB are in
+ * it too. Keys and credentials never are, nor what is never saved (recordings, converted images, script results).
+ * Shown under the data buttons and in the confirmation before reading.
  */
-export const EXPORT_SCOPE_NOTE = '書き出しと読み込みの対象は、設定と記録（メモ・TODO・予定など）です。表・会話・スケッチなど、端末の中の大きな記録は含まれません。';
+export const EXPORT_SCOPE_NOTE = '書き出しと読み込みの対象は、設定と記録です。メモ・TODO・予定のほか、表・会話・スケッチ・スクリプト・受け渡しの一覧も入ります。鍵や認証情報は入りません。';
+/** In the confirmation when the file was written before P3d (it has no large records): those stay as they are. */
+export const IMPORT_NO_RECORDS_NOTE = 'このデータには表・会話・スケッチなどが入っていないため、それらは今のまま残ります。';
+/** A file written while some record could not be read (review 2026-12-10 #36). */
+export const IMPORT_PARTIAL_NOTE = 'このデータは一部の記録を読めないまま書き出されたため、データに無い表・会話・スケッチなどは今のまま残します。';
+/** Where the state before a reading is kept, and for how long (review 2026-12-10 #36). */
+export const IMPORT_BACKUP_NOTE = '読み込む前の状態（表・スケッチなども含む）は、次に読み込むまでこの端末に1つ残し、設定の「データ」から戻せます。';
+/** Some large record could not be written back; the state before the reading is still kept (review 2026-12-10 #36). */
+export const RESTORE_PARTIAL = '一部を保存できなかったため、読み込む前の状態に戻しきれませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
+/** The same, when no state before the reading could be kept (`BACKUP_FAILED`). */
+export const RESTORE_PARTIAL_NO_COPY = '一部を保存できなかったため、読み込む前の状態に戻しきれませんでした';
 
 /** `2026/12/04 10:24` (local). */
 function stamp(t: number): string {
@@ -308,16 +332,16 @@ export function importText(d: Dashboard, txt: string, emptyText = '読み込め�
   const what = '画面' + String(pv.boards) + '・ウィジェット' + String(pv.placements) + (pv.at ? '、' + stamp(pv.at) + 'に書き出したデータ' : 'のデータ');
   d.confirm({
     title: '読み込んで置き換えますか',
-    msg: '今の設定と記録（メモ・TODO・予定など）を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE,
+    msg: '今の設定と記録を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE
+      + (pv.records ? (pv.partial ? IMPORT_PARTIAL_NOTE : '') : IMPORT_NO_RECORDS_NOTE) + IMPORT_BACKUP_NOTE,
     two: true, bad: true, okLabel: '置き換える',
-    onOk: () => { applyImport(d, txt); },
+    onOk: () => { void applyImport(d, txt); },
   });
   return true;
 }
 
-function applyImport(d: Dashboard, txt: string): void {
-  const before = d.snapshot();
-  const r = d.importJson(txt);
+async function applyImport(d: Dashboard, txt: string): Promise<void> {
+  const r = await d.importAll(txt);
   if (!r.ok) { d.toast(r.reason, 'warn'); return; }
   d.go(0, false);
   const after = d.stateSignature();
@@ -325,13 +349,16 @@ function applyImport(d: Dashboard, txt: string): void {
   const undo = (): void => {
     if (done) return;
     done = true;
-    d.restoreSnapshot(before);
+    // The sections are put back at once; the large records follow (their widgets read them again).
+    void r.undo().then((res) => {
+      if (res === 'partial') d.toast(d.ui.backupAt !== null ? RESTORE_PARTIAL : RESTORE_PARTIAL_NO_COPY, 'warn', { label: 'ファイルに保存', fn: () => { void d.exportFile(); } });
+    });
     d.toast('元に戻しました', 'info');
   };
   // 「読み込みました」 only when the store took everything (review 2026-12-05 #22). Otherwise the screen shows the file
   // but a reload would bring back the old sections: say so, and let the user go back or keep it (written again on the
   // next change, and the file can be saved meanwhile).
-  const left = d.saveAllNow();
+  const left = r.left;
   if (left.length) {
     d.confirm({
       title: '一部をまだ保存できていません',
@@ -366,11 +393,33 @@ export async function importFromClipboard(d: Dashboard): Promise<boolean> {
 /** ファイルから読み込み: a file the user picked (see `importText`). Too large files are refused before being read. */
 export async function importFromFile(d: Dashboard, file: Pick<File, 'size' | 'text'>): Promise<boolean> {
   const bad = (): false => { d.toast('このファイルは読み込めません', 'warn'); return false; };
-  // UTF-8 bytes ≥ characters, so a file over twice the limit cannot fit.
-  if (file.size > DATA_LIMITS.chars * 2) { d.toast(IMPORT_LIMIT_REASON, 'warn'); return false; }
+  // UTF-8 takes at most 3 bytes per character (UTF-16 code unit), so a file over three times the limit cannot fit.
+  if (file.size > DATA_LIMITS.file * 3) { d.toast(IMPORT_LIMIT_REASON, 'warn'); return false; }
   let txt: string;
   try { txt = await file.text(); } catch { return bad(); }
   return importText(d, txt, 'このファイルは読み込めるデータではありません');
+}
+
+/**
+ * 読み込む前に戻す (P3d): the state kept before the last reading (also after a reload). Asks first, because what was
+ * changed after the reading is undone too.
+ */
+export function restoreBeforeImport(d: Dashboard): void {
+  const at = d.ui.backupAt;
+  if (at === null) return;
+  d.confirm({
+    title: '読み込む前に戻しますか',
+    msg: stamp(at) + 'に読み込む前の設定と記録に戻します。読み込んだあとに変えた内容も戻ります。',
+    two: true, bad: true, okLabel: '戻す',
+    onOk: () => {
+      void d.restoreBackup().then((res) => {
+        if (res !== 'none') d.go(0, false);
+        if (res === 'done') d.toast('読み込む前に戻しました', 'info');
+        else if (res === 'partial') d.toast(RESTORE_PARTIAL, 'warn', { label: 'ファイルに保存', fn: () => { void d.exportFile(); } });
+        else d.toast('読み込む前の状態を読めないため、戻せませんでした', 'warn');
+      });
+    },
+  });
 }
 
 export function lastExportText(d: Dashboard): string {
