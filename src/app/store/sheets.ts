@@ -3,6 +3,7 @@
  * Functions take the Dashboard so they stay testable without components. Ported from the prototype
  * `renderVals()` / `xVals()` (design/claude-design/Main.dc.html 4507–4720, 5125–5260, 5470–6010).
  */
+import { copyText } from './copy';
 import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { defOf, kindOf, nameOf } from '../registry/instances';
@@ -426,8 +427,7 @@ export function envGuide(d: Dashboard, kind: EnvKind, canInstall: boolean, insta
   const copyUrl = (): void => {
     let url = '';
     try { url = String(window.location.href).split('#')[0] ?? ''; } catch { /* ignore */ }
-    try { void clip()?.writeText(url).catch(() => undefined); } catch { /* ignore */ }
-    d.toast('URLをコピーしました', 'ok');
+    void copyText(d, url, 'URLをコピーしました');
   };
   switch (kind) {
     case 'ios': return { title: 'ホーム画面に置く', text: 'ホーム画面に置くと、アプリとして全画面で使えます。共有ボタンから「ホーム画面に追加」を選んでください。', sub: 'Safari とホーム画面のアプリでは、記録が別々に保存されます。使い始める前に置くのがおすすめです。', actLabel: '', act: null };
