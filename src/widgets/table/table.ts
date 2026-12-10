@@ -88,7 +88,7 @@ export const escapedNote = (n: number): string => '式に見える' + String(n) 
 export function tableText(rows: readonly (readonly string[])[], fmt: TableFmt): string {
   if (fmt === 'TSV') return rows.map(r => r.map(v => safeCell(v.replace(/[\t\r\n]+/g, ' '))).join('\t')).join('\n');
   if (fmt === 'CSV') return rows.map(r => r.map(c => { const v = safeCell(c); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\r\n');
-  const esc = (v: string): string => v.replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
+  const esc = (v: string): string => v.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/[\r\n]+/g, ' ');
   const head = rows[0] ?? [];
   const body = rows.slice(1);
   return ['| ' + head.map(esc).join(' | ') + ' |', '|' + head.map(() => ' --- ').join('|') + '|']

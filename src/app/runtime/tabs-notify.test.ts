@@ -211,6 +211,33 @@ describe('待っている発火は、知らせる前に今の設定で確かめ�
     const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'date', '2026-12-24'); });
     expect(day(b)).toBe(0);
   });
+  // Review 2026-12-10 #33: the waiting firing was dropped, and the day stayed judged in B, so turning it back on that day told nothing.
+  it('カウントダウン: 待っている間にオフにして担当が移ったあと、同じ日にオンへ戻すと一度知らせる', async () => {
+    const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'notify', false); });
+    expect(day(b)).toBe(0);
+    b.r.d.setCfg('countdown', 'notify', true);
+    runtimeOf(b.r.d).sched.run();
+    expect(day(b)).toBe(1);
+    b.r.d.setCfg('countdown', 'notify', false);
+    b.r.d.setCfg('countdown', 'notify', true);
+    runtimeOf(b.r.d).sched.run();
+    expect(day(b)).toBe(1);
+  });
+  it('カウントダウン: 待っている間に日付を変えて担当が移ったあと、同じ日に日付を戻すと一度知らせる', async () => {
+    const b = await waitThenChange(deadline, (t) => { t.r.d.setCfg('countdown', 'date', '2026-12-24'); });
+    expect(day(b)).toBe(0);
+    b.r.d.setCfg('countdown', 'date', '2026-11-20');
+    runtimeOf(b.r.d).sched.run();
+    expect(day(b)).toBe(1);
+  });
+  it('カウントダウン: 待っている間にオフ→オンに戻すと、担当が移ったときに一度だけ知らせる', async () => {
+    const b = await waitThenChange(deadline, (t) => {
+      t.r.d.setCfg('countdown', 'notify', false);
+      t.r.d.setCfg('countdown', 'notify', true);
+      runtimeOf(t.r.d).sched.run();
+    });
+    expect(day(b)).toBe(1);
+  });
 });
 
 describe('知らせる文と、知らせた記録（レビュー 2026-12-08 #33）', () => {
