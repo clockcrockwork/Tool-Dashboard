@@ -7,8 +7,20 @@ import { ssim } from 'ssim.js';
 export const PASS = { ssim: 0.95, diffRatio: 0.05 } as const;
 /** pixelmatch の設定: しきい値 0.1、アンチエイリアスの画素は差分に数えない */
 export const PIXELMATCH = { threshold: 0.1, includeAA: false } as const;
-/** ssim.js の設定（既定値を明示）: 11px 窓、weber 実装、短辺 256px 相当への縮小（Wang らの原典と同じ方式） */
-export const SSIM_OPTIONS = { ssim: 'weber', downsample: 'original', windowSize: 11 } as const;
+/**
+ * ssim.js の設定（既定値に頼らず全部書く）: 11px 窓、weber 実装、短辺 256px 相当への縮小（Wang らの原典と同じ方式）、
+ * 整数でのグレー変換。ssim.js 5 で既定値が変わった（gaussian・wang・matlab）ため、合格ラインを決めた 3.x と同じ計算に固定する。
+ */
+export const SSIM_OPTIONS = {
+  ssim: 'weber',
+  downsample: 'original',
+  windowSize: 11,
+  maxSize: 256,
+  rgb2grayVersion: 'integer',
+  k1: 0.01,
+  k2: 0.03,
+  bitDepth: 8,
+} as const;
 
 export interface CompareResult {
   width: number;

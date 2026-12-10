@@ -25,30 +25,30 @@
     "gallery": "echo 'Design Pattern Gallery: http://localhost:4184/gallery.html' && vite --port 4184 --strictPort"
   },
   "dependencies": {
-    "@fontsource/inter": "5.3.0",
-    "@fontsource/noto-sans-jp": "5.3.1",
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/noto-sans-jp": "5.3.2",
     "dexie": "4.4.7",
-    "vue": "3.5.45",
+    "vue": "3.5.47",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.0",
-    "@storybook/addon-docs": "10.6.8",
-    "@storybook/vue3-vite": "10.6.8",
-    "@types/node": "24.19.2",
+    "@playwright/test": "1.65.2",
+    "@storybook/addon-docs": "11.0.4",
+    "@storybook/vue3-vite": "11.0.4",
+    "@types/node": "22.20.8",
     "@types/pngjs": "6.0.5",
-    "@vitejs/plugin-vue": "6.0.10",
+    "@vitejs/plugin-vue": "6.1.1",
     "@vue/eslint-config-typescript": "14.9.0",
-    "eslint": "10.14.0",
-    "eslint-plugin-vue": "10.12.1",
-    "fake-indexeddb": "6.2.8",
+    "eslint": "10.16.0",
+    "eslint-plugin-vue": "10.13.0",
+    "fake-indexeddb": "6.2.9",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
-    "ssim.js": "3.5.0",
-    "storybook": "10.6.8",
-    "typescript": "5.9.3",
-    "vite": "8.3.8",
-    "vitest": "5.1.0",
-    "vue-tsc": "3.3.14"
+    "ssim.js": "5.0.1",
+    "storybook": "11.0.4",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.1"
   }
 }
