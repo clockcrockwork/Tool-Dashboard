@@ -110,7 +110,9 @@ describe('#5 種類 ID と配置 ID', () => {
   });
   it('has no per-kind branch in the layout or the shell root (adding a kind needs no Shell change)', () => {
     // Code only: comments may name kinds as examples.
-    const code = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '');
+    // Repeated until nothing changes: removing one comment can join the pieces of another (`<!-<!---->-->`).
+    const strip = (t: string): string => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '');
+    const code = (t: string): string => { let prev = ''; while (prev !== t) { prev = t; t = strip(t); } return t; };
     const files = ['../layout/layout.ts', '../shell/DashboardRoot.vue'].map(f => code(readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8')));
     for (const src of files) {
       for (const kind of Object.keys(REGISTRY)) {
