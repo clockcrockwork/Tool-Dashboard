@@ -104,3 +104,31 @@ test('書き出しに表が入り、読み込むと表も戻る。読み込む�
   });
   await expect(cell(page, 'B2')).toHaveValue('あとで変えた表');
 });
+
+// Review 2026-12-10 #36: the table was put back without asking, and what was typed after the reading was lost.
+test('読み込んだあとに表を書き換えてから「元に戻す」を押すと、先に確かめる', async ({ page }) => {
+  await open(page);
+  await cell(page, 'B2').fill('書き出した表');
+  await cell(page, 'B2').blur();
+  await settled(page);
+  const file = await page.evaluate(async () => (await (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportAll())?.text ?? '');
+  const sheet = await dataSection(page);
+  await sheet.locator('input[type=file]').setInputFiles({ name: 'dashboard.json', mimeType: 'application/json', buffer: Buffer.from(file) });
+  const dlg = page.locator('.dlg.open');
+  await dlg.getByRole('button', { name: '置き換える' }).click();
+  const done = page.locator('.toast').filter({ hasText: '読み込みました' });
+  await expect(done).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const d = (window as unknown as { __lgdDash?: DashHook }).__lgdDash;
+    const p = d?.layout.value.pos.table;
+    if (d && p) d.go(p.page, false);
+  });
+  await cell(page, 'B2').fill('読み込んだあとの入力');
+  await cell(page, 'B2').blur();
+  await settled(page);
+  await done.getByRole('button', { name: '元に戻す' }).click();
+  await expect(dlg).toContainText('読み込んだあとに変えた内容も');
+  await dlg.getByRole('button', { name: 'キャンセル' }).click();
+  await expect(cell(page, 'B2')).toHaveValue('読み込んだあとの入力');
+});

@@ -79,12 +79,18 @@ const KEY_PREFIX = 'lgd.v1:';
 /** Result of reading a file or the clipboard (実装ガイド 5章). Nothing changes unless `ok`. */
 export type ImportResult = { ok: true } | { ok: false; reason: string };
 /** What a file would bring, shown in the confirmation before it replaces anything (`previewImport`). */
-export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null; records: boolean } | { ok: false; reason: string };
+/** `partial`: the file was written while some large record could not be read (`exportAll`); the records it lacks are kept. */
+export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null; records: boolean; partial: boolean } | { ok: false; reason: string };
 /**
  * A reading done by `importAll`: `left` = sections the store did not take (`saveAllNow`); `undo` puts back the sections and
  * the large records as they were before.
  */
-export type ImportDone = { ok: true; left: string[]; undo: () => Promise<void> } | { ok: false; reason: string };
+export type ImportDone = { ok: true; left: string[]; undo: () => Promise<RestoreResult> } | { ok: false; reason: string };
+/**
+ * Putting back the state before a reading: `partial` = some large record could not be written back (the state kept before
+ * the reading stays, so 「読み込む前に戻す」 can try again, review 2026-12-10 #36); `none` = nothing kept, or it cannot be read.
+ */
+export type RestoreResult = 'done' | 'partial' | 'none';
 /** An export with its large records (`exportAll`); `missed`: some record could not be read and is not in it. */
 export type ExportText = Readonly<{ text: string; missed: boolean }>;
 
@@ -172,6 +178,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** `records`: the file's large records, checked and cleaned; null when the file has none (written before P3d). */
 type ImportPlan = {
   ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null; records: Map<string, unknown> | null;
+  partial: boolean;
 } | { ok: false; reason: string };
 
 /** Record keys of the state before the last reading (one generation, P3d). Not placement keys, so never exported. */
@@ -906,13 +913,23 @@ export class Dashboard {
     }
     return out;
   }
-  /** Makes the large records of `ids` what `want` has (others of them removed), then tells the open widgets. */
-  private async putRecords(rs: RecordStore, ids: ReadonlySet<string>, want: ReadonlyMap<string, unknown>): Promise<void> {
+  /**
+   * Makes the large records of `ids` what `want` has (others of them removed, unless `keepOthers`), then tells the open
+   * widgets. Returns the keys that could not be written or removed (review 2026-12-10 #36: the caller says so and keeps
+   * what is needed to try again). When the keys cannot be listed, the others are not removed, and `'*'` among the returned keys says so.
+   */
+  private async putRecords(rs: RecordStore, ids: ReadonlySet<string>, want: ReadonlyMap<string, unknown>, keepOthers = false): Promise<string[]> {
     let now: string[] = [];
-    try { now = await this.recordKeysOf(rs, ids); } catch { /* reported; the wanted ones are still written */ }
+    let listed = true;
+    if (!keepOthers) {
+      try { now = await this.recordKeysOf(rs, ids); } catch { listed = false; }
+    }
     const gone = now.filter(k => !want.has(k));
-    await Promise.allSettled([...gone.map(k => rs.delete(k)), ...[...want].map(([k, v]) => rs.set(k, v))]);
+    const ops = [...gone.map(k => ({ k, p: rs.delete(k) })), ...[...want].map(([k, v]) => ({ k, p: rs.set(k, v) }))];
+    const res = await Promise.allSettled(ops.map(o => o.p));
     rs.changed([...new Set([...gone, ...want.keys()])]);
+    const failed = ops.filter((_, i) => res[i]?.status === 'rejected').map(o => o.k);
+    return listed ? failed : [...failed, '*'];
   }
   /**
    * The whole export with the large records of the placements (P3d): records of kinds this build knows, as stored (also
@@ -930,7 +947,9 @@ export class Dashboard {
     for (const k of keys) {
       try { const v = await rs.get(k); if (v !== undefined) records[k] = v; } catch { missed = true; }
     }
-    return { text: JSON.stringify({ ...o, records }), missed };
+    // A file that lacks some record says so: reading it keeps the records it lacks instead of removing them (review
+    // 2026-12-10 #36, also when the file is read much later).
+    return { text: JSON.stringify({ ...o, records, ...(missed ? { partial: true } : {}) }), missed };
   }
   /**
    * Checks the whole file first (envelope `format`/`v`, the global section's `v`, every widget section's `v`/`dv` and
@@ -981,14 +1000,14 @@ export class Dashboard {
       }
     }
     const at = typeof env.data.at === 'number' && Number.isFinite(env.data.at) && env.data.at > 0 ? env.data.at : null;
-    return { ok: true, g: g.value, sections, at, records };
+    return { ok: true, g: g.value, sections, at, records, partial: env.data.partial === true };
   }
   /** Checks a file without changing anything, and says what it would bring (boards, placements, when it was written). */
   previewImport(text: string): ImportPreview {
     const plan = this.planImport(text);
     if (!plan.ok) return plan;
     const placements = new Set([...plan.g.order, ...Object.keys(plan.sections)]).size;
-    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at, records: plan.records !== null };
+    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at, records: plan.records !== null, partial: plan.partial };
   }
   /** Validates the whole file, then applies it (see `planImport`). Returns why it was refused. */
   importJson(text: string): ImportResult {
@@ -1045,18 +1064,22 @@ export class Dashboard {
     const left = this.saveAllNow();
     if (rs) {
       await this.keepBackup(rs, { at: this.now(), snap: { ...snap, hist: [] }, ids: [...ids], records: before });
-      if (plan.records) await this.putRecords(rs, ids, plan.records);
+      // A large record that could not be written is not saved either (review 2026-12-10 #36): the caller says so.
+      if (plan.records) left.push(...await this.putRecords(rs, ids, plan.records, plan.partial));
     }
     let done = false;
     return {
       ok: true,
       left,
       undo: async () => {
-        if (done) return;
+        if (done) return 'done';
         done = true;
         this.restoreSnapshot(snap);
-        if (rs && before) await this.putRecords(rs, ids, before);
+        const failed = rs && before ? await this.putRecords(rs, ids, before) : [];
+        // The state before the reading stays kept until everything was written back (review 2026-12-10 #36).
+        if (failed.length) return 'partial';
         if (rs) await this.dropBackup(rs);
+        return 'done';
       },
     };
   }
@@ -1083,20 +1106,39 @@ export class Dashboard {
    * 「読み込む前に戻す」: puts back the state kept before the last reading (also after a reload), sections and large
    * records, and forgets it. False when none is kept or it cannot be read.
    */
-  async restoreBackup(): Promise<boolean> {
+  async restoreBackup(): Promise<RestoreResult> {
     const rs = this.records;
-    if (!rs) return false;
+    if (!rs) return 'none';
     let b: unknown;
-    try { b = await rs.get(BACKUP_KEY); } catch { return false; }
-    if (!isBackup(b)) return false;
+    try { b = await rs.get(BACKUP_KEY); } catch { return 'none'; }
+    if (!isBackup(b)) return 'none';
     this.restoreSnapshot(b.snap);
-    if (b.records) await this.putRecords(rs, new Set(b.ids), b.records);
+    // Kept until every record was written back, so it can be tried again, after a reload too (review 2026-12-10 #36).
+    if (b.records && (await this.putRecords(rs, new Set(b.ids), b.records)).length) return 'partial';
     await this.dropBackup(rs);
-    return true;
+    return 'done';
+  }
+  /**
+   * Removes `key` from the state kept before the last reading (review 2026-12-10 #36: a conversation deleted by turning
+   * 「会話を保存」 off must not come back with 「読み込む前に戻す」). When the kept state cannot be written again, it is
+   * dropped as a whole rather than keep what was deleted.
+   */
+  async forgetInBackup(key: string): Promise<void> {
+    const rs = this.records;
+    if (!rs || this.ui.backupAt === null) return;
+    try {
+      const b = await rs.get(BACKUP_KEY);
+      if (!isBackup(b) || !b.records?.has(key)) return;
+      b.records.delete(key);
+      await rs.set(BACKUP_KEY, b);
+    } catch {
+      await this.dropBackup(rs);
+    }
   }
   /** The settings, layout and records in memory as one string (to tell whether anything changed since). */
   stateSignature(): string {
-    return JSON.stringify([this.g, this.cfg, this.data]);
+    // The large records changed in this tab count too (review 2026-12-10 #36: a table edited after a reading).
+    return JSON.stringify([this.g, this.cfg, this.data, this.records?.writes() ?? 0]);
   }
   /** See `SectionSnapshot`. Take it right before `importJson`; `restoreSnapshot` undoes the reading. */
   snapshot(): SectionSnapshot {

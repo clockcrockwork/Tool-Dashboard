@@ -298,6 +298,12 @@ export async function exportCopy(d: Dashboard): Promise<boolean> {
 export const EXPORT_SCOPE_NOTE = '書き出しと読み込みの対象は、設定と記録です。メモ・TODO・予定のほか、表・会話・スケッチ・スクリプト・受け渡しの一覧も入ります。鍵や認証情報は入りません。';
 /** In the confirmation when the file was written before P3d (it has no large records): those stay as they are. */
 export const IMPORT_NO_RECORDS_NOTE = 'このデータには表・会話・スケッチなどが入っていないため、それらは今のまま残ります。';
+/** A file written while some record could not be read (review 2026-12-10 #36). */
+export const IMPORT_PARTIAL_NOTE = 'このデータは一部の記録を読めないまま書き出されたため、データに無い表・会話・スケッチなどは今のまま残します。';
+/** Where the state before a reading is kept, and for how long (review 2026-12-10 #36). */
+export const IMPORT_BACKUP_NOTE = '読み込む前の状態（表・スケッチなども含む）は、次に読み込むまでこの端末に1つ残し、設定の「データ」から戻せます。';
+/** Some large record could not be written back; the state before the reading is still kept (review 2026-12-10 #36). */
+export const RESTORE_PARTIAL = '一部の記録（表・会話・スケッチなど）を戻せませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
 
 /** `2026/12/04 10:24` (local). */
 function stamp(t: number): string {
@@ -324,8 +330,8 @@ export function importText(d: Dashboard, txt: string, emptyText = '読み込め�
   const what = '画面' + String(pv.boards) + '・ウィジェット' + String(pv.placements) + (pv.at ? '、' + stamp(pv.at) + 'に書き出したデータ' : 'のデータ');
   d.confirm({
     title: '読み込んで置き換えますか',
-    msg: '今の設定と記録を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE + (pv.records ? '' : IMPORT_NO_RECORDS_NOTE)
-      + '読み込む前の状態は1つ残し、設定の「データ」から戻せます。',
+    msg: '今の設定と記録を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE
+      + (pv.records ? (pv.partial ? IMPORT_PARTIAL_NOTE : '') : IMPORT_NO_RECORDS_NOTE) + IMPORT_BACKUP_NOTE,
     two: true, bad: true, okLabel: '置き換える',
     onOk: () => { void applyImport(d, txt); },
   });
@@ -342,7 +348,9 @@ async function applyImport(d: Dashboard, txt: string): Promise<void> {
     if (done) return;
     done = true;
     // The sections are put back at once; the large records follow (their widgets read them again).
-    void r.undo();
+    void r.undo().then((res) => {
+      if (res === 'partial') d.toast(RESTORE_PARTIAL, 'warn');
+    });
     d.toast('元に戻しました', 'info');
   };
   // 「読み込みました」 only when the store took everything (review 2026-12-05 #22). Otherwise the screen shows the file
@@ -402,8 +410,10 @@ export function restoreBeforeImport(d: Dashboard): void {
     msg: stamp(at) + 'に読み込む前の設定と記録に戻します。読み込んだあとに変えた内容も戻ります。',
     two: true, bad: true, okLabel: '戻す',
     onOk: () => {
-      void d.restoreBackup().then((ok) => {
-        if (ok) { d.go(0, false); d.toast('読み込む前に戻しました', 'info'); } else d.toast('読み込む前の状態を読めないため、戻せませんでした', 'warn');
+      void d.restoreBackup().then((res) => {
+        if (res !== 'none') d.go(0, false);
+        if (res === 'done') d.toast('読み込む前に戻しました', 'info');
+        else d.toast(res === 'partial' ? RESTORE_PARTIAL : '読み込む前の状態を読めないため、戻せませんでした', 'warn');
       });
     },
   });

@@ -64,6 +64,11 @@ export interface RecordStore {
   retry(): Promise<boolean>;
   /** Called when `failing()` changes. */
   onFailing: (() => void) | null;
+  /**
+   * How many writes (`set`/`delete`) this tab has asked for so far: tells whether a large record was changed here since
+   * (「元に戻す」 after a reading asks first, review 2026-12-10 #36).
+   */
+  writes(): number;
 }
 
 /**
@@ -134,7 +139,9 @@ export function createRecords(backend: RecordBackend, opts: RecordsOptions = {})
     if (v === NONE) failed.delete(key); else failed.set(key, v);
     if (failed.size !== had) { try { rs.onFailing?.(); } catch { /* ignore */ } }
   };
+  let writes = 0;
   const write = (op: 'set' | 'delete', key: string, run: () => Promise<void>, value: unknown = NONE): Promise<void> => {
+    writes++;
     const p = after(key).then(run).then(() => {
       setFailed(key, NONE);
       opts.channel?.post(key);
@@ -153,6 +160,7 @@ export function createRecords(backend: RecordBackend, opts: RecordsOptions = {})
     watch: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     changed: (keys) => { for (const k of keys) tell(k); },
     failing: () => failed.size,
+    writes: () => writes,
     retry: async () => {
       await Promise.all([...failed].map(([k, v]) => rs.set(k, v).catch(() => undefined)));
       return failed.size === 0;

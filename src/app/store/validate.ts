@@ -80,4 +80,6 @@ export const envelopeHeader = z.looseObject({
   widgets: z.record(z.string(), z.unknown()),
   /** Large records by record key (`<配置ID>:table`, P3d). Absent in files written before P3d. */
   records: z.record(z.string(), z.unknown()).optional(),
+  /** Written while some large record could not be read: reading it keeps the records it lacks (review 2026-12-10 #36). */
+  partial: z.boolean().optional(),
 });
