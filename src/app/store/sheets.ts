@@ -303,9 +303,9 @@ export const IMPORT_PARTIAL_NOTE = 'このデータは一部の記録を読め�
 /** Where the state before a reading is kept, and for how long (review 2026-12-10 #36). */
 export const IMPORT_BACKUP_NOTE = '読み込む前の状態（表・スケッチなども含む）は、次に読み込むまでこの端末に1つ残し、設定の「データ」から戻せます。';
 /** Some large record could not be written back; the state before the reading is still kept (review 2026-12-10 #36). */
-export const RESTORE_PARTIAL = '容量が足りず、読み込む前の状態に戻しきれませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
+export const RESTORE_PARTIAL = '一部を保存できなかったため、読み込む前の状態に戻しきれませんでした。設定の「データ」の「読み込む前に戻す」から、もう一度戻せます';
 /** The same, when no state before the reading could be kept (`BACKUP_FAILED`). */
-export const RESTORE_PARTIAL_NO_COPY = '容量が足りず、読み込む前の状態に戻しきれませんでした';
+export const RESTORE_PARTIAL_NO_COPY = '一部を保存できなかったため、読み込む前の状態に戻しきれませんでした';
 
 /** `2026/12/04 10:24` (local). */
 function stamp(t: number): string {

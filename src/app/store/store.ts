@@ -122,7 +122,7 @@ export const IMPORT_REASONS: Readonly<Record<'format' | LockReason, string>> = {
 /** A reading is refused when the large records it would replace cannot be read first (they could not be put back). */
 export const IMPORT_RECORDS_UNREAD = '今の表・会話・スケッチなどを読めないため、読み込みをやめました';
 /** When the state before a reading could not be kept (storage full): the reading goes on, 元に戻す still works until reload. */
-export const BACKUP_FAILED = '容量が足りず、読み込む前の状態を残せませんでした（このあとの「元に戻す」は使えます）';
+export const BACKUP_FAILED = '保存できなかったため、読み込む前の状態を残せませんでした（このあとの「元に戻す」は使えます）';
 /** After ファイルに保存 / 書き出し when some large record could not be read. */
 export const EXPORT_MISSED = '一部の大きな記録（表・会話・スケッチなど）を読めなかったため、ファイルに入っていません';
 export const IMPORT_LIMIT_REASON = '大きすぎるため読み込めません（画面' + String(DATA_LIMITS.boards) + '・ウィジェット' + String(DATA_LIMITS.placements) + '・設定と記録は約5MB・ファイル全体は約50MBまで）';
