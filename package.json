@@ -13,7 +13,7 @@
     "typecheck": "tsc -p tsconfig.core.json && vue-tsc --noEmit -p tsconfig.app.json",
     "test:unit": "vitest run src",
     "test:contracts": "vitest run contracts",
-    "check": "npm run rules && npm run lint && npm run typecheck && npm run test:unit && npm run test:contracts",
+    "check": "node scripts/agent/check-projection-integrity.mjs && node scripts/agent/verify-projection.js && npm run rules && npm run lint && npm run typecheck && npm run test:unit && npm run test:contracts",
     "build": "vite build",
     "preview": "vite preview",
     "test:e2e": "playwright test",
