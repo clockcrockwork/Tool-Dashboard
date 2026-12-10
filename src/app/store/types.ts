@@ -66,7 +66,14 @@ export type WidgetDataDef<T> = Readonly<{
 
 export type ToastKind = 'info' | 'ok' | 'warn';
 export type ToastAct = { label: string; fn: () => void };
-export type Toast = { id: number; text: string; kind: ToastKind; act: ToastAct | null; spin?: boolean; out?: boolean };
+/**
+ * `stay`: stays until its action is pressed (a ringing alarm; review 2026-12-04 #23) and is never pushed out by newer toasts.
+ * `of` / `veil`: a notice of a placement. While that placement is hidden in public, `veil` is shown instead of `text` — also
+ * for a notice already on screen when 「人前では隠す」 is turned on (利用者の決定 2026-12-05 U10). Its action stays as it is.
+ */
+export type Toast = {
+  id: number; text: string; kind: ToastKind; act: ToastAct | null; spin?: boolean; out?: boolean; stay?: boolean; of?: string; veil?: string;
+};
 
 export type Panel = 'none' | 'global' | 'index' | 'add' | 'widget' | 'help' | 'devices';
 

@@ -8,10 +8,12 @@ import { provideDash } from '../context';
 import type { Dashboard } from '../store/store';
 import { AUTO_FOCUS_KIND } from '../registry/registry';
 import { kindOf } from '../registry/instances';
-import { FULLSCREEN, WIDGETS } from '../../widgets';
+import { FULLSCREEN, WIDGETS, WIDGET_RUNNERS } from '../../widgets';
+import { runtimeOf, startRuntime } from '../runtime/runtime';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 import BottomNav from './BottomNav.vue';
+import RunningBar from './RunningBar.vue';
 import ToastStack from './ToastStack.vue';
 import SheetsHost from './sheets/SheetsHost.vue';
 import OverlaysHost from './overlays/OverlaysHost.vue';
@@ -31,7 +33,13 @@ const L = computed(() => d.layout.value);
 const theme = computed(() => d.g.gs.theme ?? 'auto');
 const hg = computed(() => L.value.gap / 2);
 const padT = computed(() => 14 + d.env.sat);
-const padB = computed(() => 66 + d.env.sab);
+/**
+ * While something runs (実行中の表示, `RunningBar.vue`) the grid leaves room above the bottom bar for it, so the bar never
+ * covers the last row. The number of rows stays (cells get a little shorter), so nothing moves to another page.
+ */
+const RUNBAR_ROOM = 56;
+const running = computed(() => runtimeOf(d).activities().length > 0);
+const padB = computed(() => 66 + d.env.sab + (running.value ? RUNBAR_ROOM : 0));
 const gridStyle = computed(() => ({
   gridTemplateColumns: 'repeat(' + String(L.value.total * L.value.cols) + ', ' + String(L.value.cw) + 'px)',
   gridTemplateRows: 'repeat(' + String(L.value.rows) + ', minmax(0, 1fr))',
@@ -162,6 +170,8 @@ function listen<K extends keyof WindowEventMap>(type: K, fn: (e: WindowEventMap[
 
 onMounted(() => {
   cleanups.push(d.start());
+  // 実行管理: alarms and pomodoro finish by their deadline while the Dashboard runs, placed or not (runtime/runtime.ts).
+  cleanups.push(startRuntime(d, WIDGET_RUNNERS));
   d.onGo = (p, smooth) => { scrollTo(p, smooth); };
   measure();
   const ro = new ResizeObserver(() => { measure(); fixScroll(); });
@@ -250,6 +260,7 @@ watch(() => d.ui.page, p => {
     <SheetsHost />
     <ToastStack />
     <OverlaysHost />
+    <RunningBar />
     <BottomNav />
   </div>
 </template>

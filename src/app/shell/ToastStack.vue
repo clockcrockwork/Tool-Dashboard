@@ -10,6 +10,7 @@ const d = useDash();
 const ICON = { info: IC.toastInfo, ok: IC.toastOk, warn: IC.toastWarn } as const;
 const COLOR = { info: 'var(--text)', ok: 'var(--a1)', warn: 'var(--a2)' } as const;
 const bottom = computed(() => d.cfgOf('toast', 'pos') === '下');
+const shown = computed(() => d.shownToasts());
 function retry(): void {
   d.toast(d.retrySave() ? '保存しました' : 'まだ保存できません。空きを作るか、ファイルに保存してください', d.ui.saveFailing ? 'warn' : 'ok');
 }
@@ -42,10 +43,14 @@ function run(t: Toast): void {
       <button class="chip" @click="exportNow">ファイルに保存</button>
       <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
     </div>
-    <div v-for="t in d.ui.toasts" :key="t.id" class="toast" :class="{ out: t.out }">
+    <div v-if="shown.more" class="toast more">
+      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ color: COLOR.info }"><path :d="ICON.info" /></svg>
+      <span>ほか {{ shown.more }} 件の知らせがあります</span>
+    </div>
+    <div v-for="t in shown.list" :key="t.id" class="toast" :class="{ out: t.out }">
       <span v-if="t.spin" class="sp" aria-hidden="true" />
       <svg v-else class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ color: COLOR[t.kind] }"><path :d="ICON[t.kind]" /></svg>
-      <span>{{ t.text }}</span>
+      <span>{{ d.toastText(t) }}</span>
       <button v-if="t.act" class="chip" style="margin: -8px -12px -8px 4px; font-weight: 600; background: none" @click="run(t)">{{ t.act.label }}</button>
     </div>
   </div>
