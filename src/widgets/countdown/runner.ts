@@ -15,6 +15,8 @@
  *   共通の許可のお願いを出す（`askNotify`。部品の中には操作が無いため）。読み込み・元に戻すなど、パネルの外の変更では出さない。
  * - 知らせるのは担当のタブだけ（P3a の Web Locks、`ctx.fire`）。担当でないタブが判定した日は、その日のうちに担当になれば知らせる。
  *   どのタブが知らせても、同じ日付は一度だけ（`fired.ts`）。知らせは共通の通知（伏せ方・出し分けはそちら）。
+ *   待っている間に「当日に通知」をオフにした・日付を変えた（まだ知らせていない）ときは、その日の判定を取り消す。同じ日のうちに
+ *   オンに戻す・日付を戻すと、もう一度判定して1回知らせる（レビュー 2026-12-10 #33）。
  */
 import { watch } from 'vue';
 import type { Runner } from '../../app/runtime/runtime';
@@ -33,12 +35,16 @@ export const countdownRunner: Runner = {
     const told = (): string => d.dataOf<CountdownData | undefined>(id)?.told ?? '';
     /**
      * The date judged in this tab (told here, or waiting for the charge): not judged twice. Only in memory: the record says
-     * told only once a tab has told it (review 2026-12-08 #33).
+     * told only once a tab has told it (review 2026-12-08 #33). Let go when the day is turned off or the date moves before
+     * it is told (review 2026-12-10 #33).
      */
     let judged = '';
 
     const plan = (): void => {
       const dt = date();
+      // A day judged but not told, then turned off or moved to another date: its waiting firing is dropped (`still`), so it
+      // is judged again when turned back on, or moved back, on the same day (review 2026-12-10 #33). A told day stays told.
+      if (judged && judged !== told() && (!on() || judged !== dt)) judged = '';
       const day = countdownDay(dt);
       if (!on() || !day || told() === dt || judged === dt || d.now() >= day.end) { ctx.cancel(); return; }
       // A start already passed (opened on the day) is called at once by the scheduler.
