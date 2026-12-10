@@ -26,3 +26,11 @@ test('production build has no prototype-only features (表示テスト, すべ�
   await expect(ws).toBeVisible();
   await expect(ws.getByText('サンプル')).toHaveCount(0);
 });
+
+test('production build ignores the dev-only ?lgd-pending switch (every kind stays implemented)', async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem('lgd.v1:global', JSON.stringify({ v: 1, tourDone: true })); });
+  await page.goto((PROD ?? '/') + '?lgd-pending=todo');
+  const todo = page.locator('.w[data-wid="todo"]');
+  await expect(todo).toBeVisible();
+  await expect(todo.getByRole('group', { name: '準備中です' })).toHaveCount(0);
+});
