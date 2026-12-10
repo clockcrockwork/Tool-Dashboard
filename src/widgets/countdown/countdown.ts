@@ -2,10 +2,11 @@
  * カウントダウンの計算 (prototype `cdp`, `cdN`, `cdDays` in `renderVals()`) と、当日の知らせ（利用者の決定 2026-11-29、
  * p2a-followup.md 7章。プロトタイプには無い）の期限と文。知らせの見張りは runner.ts。
  */
-import type { AskText, NotifyMsg } from '../../app/runtime/notify';
+import type { NotifyMsg } from '../../app/runtime/notify';
+import type { AskCopy } from '../../app/runtime/permission';
 
 /** The permission request (shown by the frame through the shared notification) after an explicit operation in the settings. */
-export const COUNTDOWN_ASK: AskText = { title: '当日に通知しますか？', text: 'このタブを見ていないときも、カウントダウンの日になったことを知らせます。' };
+export const COUNTDOWN_ASK: AskCopy = { title: '当日に通知しますか？', text: 'このタブを見ていないときも、カウントダウンの日になったことを知らせます。' };
 
 /** `YYYY-MM-DD` (the `dt` setting) as a day number on the calendar (UTC days, no time zone), or NaN when it cannot be read. */
 function dayNo(date: string): number {

@@ -8,6 +8,7 @@ import type { WidgetDataDef } from '../app/store/store';
 import type { Runner } from '../app/runtime/runtime';
 import { alarmRunner } from './alarm/runner';
 import { pomoRunner } from './pomo/runner';
+import { agendaRunner } from './agenda/runner';
 import { countdownRunner } from './countdown/runner';
 import { countdownData } from './countdown/data';
 import { todoData } from './todo/data';
@@ -17,6 +18,8 @@ import { agendaData } from './agenda/data';
 import { alarmData } from './alarm/data';
 import { timelogData } from './timelog/data';
 import { punchData } from './punch/data';
+import { habitData } from './habit/data';
+import { counterData } from './counter/data';
 
 export const WIDGETS: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockWidget.vue')),
@@ -35,6 +38,14 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
   timelog: defineAsyncComponent(() => import('./timelog/TimelogWidget.vue')),
   punch: defineAsyncComponent(() => import('./punch/PunchWidget.vue')),
   gantt: defineAsyncComponent(() => import('./gantt/GanttWidget.vue')),
+  // P2b 予定と記録
+  agenda: defineAsyncComponent(() => import('./agenda/AgendaWidget.vue')),
+  month: defineAsyncComponent(() => import('./month/MonthWidget.vue')),
+  week: defineAsyncComponent(() => import('./week/WeekWidget.vue')),
+  habit: defineAsyncComponent(() => import('./habit/HabitWidget.vue')),
+  counter: defineAsyncComponent(() => import('./counter/CounterWidget.vue')),
+  recorder: defineAsyncComponent(() => import('./recorder/RecorderWidget.vue')),
+  sketch: defineAsyncComponent(() => import('./sketch/SketchWidget.vue')),
 };
 
 /**
@@ -44,11 +55,12 @@ export const WIDGETS: Readonly<Record<string, Component>> = {
  */
 export const FULLSCREEN: Readonly<Record<string, Component>> = {
   clock: defineAsyncComponent(() => import('./clock/ClockFullScreen.vue')),
+  sketch: defineAsyncComponent(() => import('./sketch/SketchFullScreen.vue')),
 };
 
 /**
- * Saved records by kind (区画 `w:<配置ID>` の data; each placement keeps its own record). `agenda` is registered before its widget (P2b) so that
- * メモから予定への追加 is stored.
+ * Saved records by kind (区画 `w:<配置ID>` の data; each placement keeps its own record). `agenda` was registered before its widget so
+ * that メモから予定への追加 is stored.
  */
 export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   todo: todoData as WidgetDataDef<unknown>,
@@ -61,6 +73,10 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
   countdown: countdownData as WidgetDataDef<unknown>,
   timelog: timelogData as WidgetDataDef<unknown>,
   punch: punchData as WidgetDataDef<unknown>,
+  // P2b 予定と記録. 月間・週間は記録を持たない（週間の点は予定の記録から数える）。録音（音声）は保存しない（実装ガイド 6章、status.ts の runtime）。
+  // スケッチの線は区画に入れず、非同期の記録の保存先（IndexedDB、`<配置ID>:strokes`）に置く（sketch/status.ts。書き出しには入れない）.
+  habit: habitData as WidgetDataDef<unknown>,
+  counter: counterData as WidgetDataDef<unknown>,
 };
 
 /**
@@ -71,6 +87,8 @@ export const WIDGET_DATA: Readonly<Record<string, WidgetDataDef<unknown>>> = {
 export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   alarm: alarmRunner,
   pomo: pomoRunner,
+  // P2b: 予定の通知（設定「通知」、未配置でも見張る）.
+  agenda: agendaRunner,
   // 当日の知らせ（利用者の決定 2026-11-29、docs/lgd/p2a-followup.md 7章）.
   countdown: countdownRunner,
 };

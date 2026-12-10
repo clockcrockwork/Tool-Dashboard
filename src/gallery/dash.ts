@@ -1,10 +1,11 @@
 /**
  * Dashboards for Storybook stories and the Design Pattern Gallery.
- * Always in memory (`memoryStore`), with the time fixed to the reproduction-test clock
+ * Always in memory (`memoryStore`, and the memory backend for large records such as the sketch's strokes), with the time fixed to the reproduction-test clock
  * (2026-11-19 10:24:36 JST, same as vrt/lib/env.ts) so samples match the prototype screenshots.
  */
 import { Dashboard } from '../app/store/store';
 import { memoryStore } from '../app/store/persist';
+import { createRecords, memoryBackend } from '../app/store/records';
 import { REGISTRY, type Size } from '../app/registry/registry';
 import { renumber } from '../app/store/defaults';
 import { WIDGETS, WIDGET_DATA } from '../widgets';
@@ -25,6 +26,7 @@ export function makeDash(setup?: DashSetup, opts: MakeDashOptions = {}): Dashboa
     dataDefs: WIDGET_DATA,
     implemented: Object.keys(WIDGETS),
     now: () => FIXED_NOW,
+    records: createRecords(memoryBackend()),
     ...(opts.timers ? {} : { setTimeout: () => 0 }),
   });
   d.g.tourDone = true;
