@@ -38,7 +38,7 @@
     "@types/pngjs": "6.0.5",
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/eslint-config-typescript": "14.9.0",
-    "eslint": "10.14.0",
+    "eslint": "10.16.0",
     "eslint-plugin-vue": "10.12.1",
     "fake-indexeddb": "6.2.8",
     "pixelmatch": "8.0.0",
