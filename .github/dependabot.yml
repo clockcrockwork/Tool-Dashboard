@@ -1,0 +1,62 @@
+# Dependabot の定期更新（2026-12-11、利用者の決定）。開発中は依存を最新に保つ。
+# - 週に1回（月曜の朝、日本時間）。パッチ・マイナーはまとめて1本の PR、メジャーは1つずつ別の PR（Storybook は一緒に上げる）。
+# - 公開されてすぐの版は取らない（待ち期間 cooldown）。壊れた版や乗っ取られた版を、取り下げられる前に入れないため。
+#   セキュリティの更新は待ち期間なしで来る（cooldown は定期更新だけにかかる）。
+# - 見送り中のメジャー（理由と上げる条件は docs/lgd/deferred.md「依存の更新で、最新にしなかったもの」）は来ないようにする。
+#   条件がそろったら、ここの ignore を外して手で上げる。
+# 来た PR も、ほかの PR と同じく CI・CodeQL・レビューを確かめてからマージする（docs/lgd/HANDOFF.md）。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    # package.json は版をそのまま書く（範囲にしない）ので、書いてある版を上げる
+    versioning-strategy: increase
+    cooldown:
+      default-days: 3
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
+    groups:
+      # Storybook の本体とアドオンは同じ版でないと入らない（peer）ので、メジャーも一緒に上げる
+      storybook-major:
+        applies-to: version-updates
+        patterns: ["storybook", "@storybook/*"]
+        update-types: ["major"]
+      npm-minor-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # TypeScript 7 はコンパイラの JS API が無く、vue-tsc・typescript-eslint が使えない
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # 型は engines の下限（Node 22）に合わせる。下限を上げるときに手で上げる
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: chore
+      prefix-development: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

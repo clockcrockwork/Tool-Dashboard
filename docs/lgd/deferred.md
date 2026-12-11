@@ -37,6 +37,8 @@ Dependabot の警告（cross-spawn・minimatch、どちらも eslint などの�
 | `typescript` | 6.0.3 | 7.0.2 | 7 はコンパイラの JS API を出していない（`exports` は版番号と `unstable/*` だけ）。`vue-tsc`・`typescript-eslint`（peer `>=4.8.4 <6.1.0`）・Storybook の `vue-component-meta` がこの API を使う | `typescript-eslint` と `vue-tsc` が 7 に対応したとき |
 | `@types/node` | 22.20.8 | 26.x | 型は、動くと約束している一番古い Node（`package.json` の `engines` の `>=22.18.0`）に合わせる。新しい版の型にすると、Node 22 に無い API が型検査を通り、Node 22 で動かしたときに初めて落ちる（レビュー 2026-12-10 #37 の指摘で 24 系から 22 系に直した。CI と開発の `.node-version` は Node 24 で、22 の型はそのまま使える） | `engines` の下限を上げるとき（下限を 24 にするなら 24 系の最新に） |
 
+この 2 つのメジャーは、Dependabot の定期更新（`.github/dependabot.yml`）の `ignore` に入れてあり、PR は来ない。条件がそろったら `ignore` を外して上げる。
+
 ssim.js は 3 → 5 で既定値が変わった（グレー変換 `integer` → `matlab` など）。再現度の合格ラインは 3.x の計算で決めたので、`vrt/lib/metrics.ts` の `SSIM_OPTIONS` に全項目を書いて固定した。基準画像 208 組で 3.5.0 と 5.0.1 の SSIM の差は最大 1.6×10⁻¹⁴、再現度テストは 208/208 合格。
 
 ## 仕様書に従って、プロトタイプと変えたもの
