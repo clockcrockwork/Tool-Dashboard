@@ -14,7 +14,7 @@
 | 実装ガイド 9章 | 重なりの順を数字の直書きから層のトークンにする | 変わらない（P3 で実施） | P3 |
 | 実装ガイド 9章 | 行の中に直接書いた見た目（style 属性、約440か所）をクラスとトークンに | 変わらない（再現度テストで確認しながら P3） | P3 |
 
-見た目が変わらない標準化（`<dialog>`＋`showModal()`、popover と anchor positioning、inert、Navigation API との連動）は、再現度テストが落ちないことを確かめて P3 で入れる。
+見た目が変わらない標準化（`<dialog>`＋`showModal()`、popover と anchor positioning、inert、Navigation API との連動）は、再現度テストが落ちないことを確かめて P3 で入れる。`<dialog>` と戻る操作との連動（History API）は P3b で入れた。popover と anchor positioning は、位置の計算を CSS に移すのと一緒に P3f で入れる（[p3](./p3.md)「P3b 戻る操作と `<dialog>`」）。
 
 ## 後の段階へ送ったもの（レビュー 2026-12-04）
 

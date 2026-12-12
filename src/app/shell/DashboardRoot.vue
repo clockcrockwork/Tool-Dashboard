@@ -23,8 +23,16 @@ import OverlaysHost from './overlays/OverlaysHost.vue';
 import PendingWidget from './PendingWidget.vue';
 import FullScreenStub from './FullScreenStub.vue';
 import { fullScreenViews, gridPlacements } from './render';
+import { syncBackHistory } from './history';
 
-const props = defineProps<{ dash: Dashboard }>();
+const props = defineProps<{
+  dash: Dashboard;
+  /**
+   * Ties the browser / phone back to the open layers (`history.ts`, 仕様書 7章). Only the app turns it on; stories and the
+   * gallery draw several dashboards on one page.
+   */
+  history?: boolean;
+}>();
 const d = props.dash;
 const owner = inject(OWNER_KEY, null);
 const fired = inject(FIRED_KEY, undefined);
@@ -207,6 +215,7 @@ onMounted(() => {
   const m = /[#&]p=(\d+)/.exec(window.location.hash);
   const start = m ? Math.max(0, Number(m[1]) - 1) : d.homeIndex();
   if (start > 0) d.go(start, false);
+  if (props.history) cleanups.push(syncBackHistory(d, window, { onPop: () => { showPage(d.ui.page); } }));
   // Focus the search box on open for mouse users (仕様書 2章).
   if (mqFine.matches && d.g.gs.autoq && d.ui.tour < 0 && !d.g.off[AUTO_FOCUS_KIND]) {
     // Widgets load asynchronously; wait (up to ~2s) until the search box exists.
@@ -228,9 +237,11 @@ function fixScroll(): void {
   if (Math.abs(sc.scrollLeft - x) > 1) sc.scrollLeft = x;
 }
 watch(() => [L.value.total, L.value.cols, L.value.cw], () => { requestAnimationFrame(fixScroll); });
-watch(() => d.ui.page, p => {
-  try { window.history.replaceState(null, '', '#p=' + String(p + 1)); } catch { /* sandboxed */ }
-});
+/** `#p=3` for the screen shown. The entry keeps its state (the back levels of `history.ts`). */
+function showPage(p: number): void {
+  try { window.history.replaceState(window.history.state, '', '#p=' + String(p + 1)); } catch { /* sandboxed */ }
+}
+watch(() => d.ui.page, showPage);
 </script>
 
 <template>
