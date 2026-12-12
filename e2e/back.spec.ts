@@ -54,6 +54,24 @@ test('戻るは1枚ずつ閉じ、ページを離れない。閉じきったら�
   await expect(gear(page)).toBeFocused();
 });
 
+test('最初の案内は、利用者が何かするまで履歴に積まない（Chrome は操作なしに積んだ履歴を戻るで飛ばす）。積んだあとの戻るはスキップ扱い', async ({ page }) => {
+  await page.clock.setFixedTime(T0);
+  await page.goto('/');
+  const tour = page.locator('.tcard.open');
+  await expect(tour).toBeVisible();
+  const len = await page.evaluate(() => history.length);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => history.length)).toBe(len);
+  expect(await level(page)).toBe(0);
+  await page.keyboard.press('Tab'); // the first user action: the tour stays open and is pushed now
+  await expect.poll(() => level(page)).toBe(1);
+  await expect(tour).toBeVisible();
+  await page.goBack();
+  await expect(tour).toBeHidden();
+  expect(await level(page)).toBe(0);
+  expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('lgd.v1:global') ?? '{}') as { tourDone?: boolean }).tourDone)).toBe(true);
+});
+
 test('画面上の「‹ 設定」で閉じても数がそろい、次の戻るで親のシートが閉じる', async ({ page }) => {
   await open(page);
   await openHelp(page);

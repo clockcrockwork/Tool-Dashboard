@@ -15,11 +15,15 @@ function dash(): Dashboard {
 class FakeWindow implements BackWindow {
   entries: unknown[] = [null];
   at = 0;
-  listeners: ((e: PopStateEvent) => void)[] = [];
+  listeners: ((e: Event) => void)[] = [];
+  /** other listeners (click / keydown before the first user action) */
+  other = new Map<string, ((e: Event) => void)[]>();
+  navigator: { userActivation: { hasBeenActive: boolean } };
   /** go() does nothing (a sandbox that refuses) */
   deaf = false;
   history: BackWindow['history'];
-  constructor() {
+  constructor(active = true) {
+    this.navigator = { userActivation: { hasBeenActive: active } };
     const h = {
       pushState: (st: unknown): void => { this.entries = this.entries.slice(0, this.at + 1).concat([st]); this.at++; },
       replaceState: (st: unknown): void => { this.entries[this.at] = st; },
@@ -28,14 +32,25 @@ class FakeWindow implements BackWindow {
     Object.defineProperty(h, 'state', { get: () => this.entries[this.at] });
     this.history = h as unknown as BackWindow['history'];
   }
-  addEventListener(_t: 'popstate', fn: (e: PopStateEvent) => void): void { this.listeners.push(fn); }
-  removeEventListener(_t: 'popstate', fn: (e: PopStateEvent) => void): void { this.listeners = this.listeners.filter(f => f !== fn); }
+  addEventListener(t: string, fn: (e: Event) => void): void {
+    if (t === 'popstate') this.listeners.push(fn);
+    else this.other.set(t, [...(this.other.get(t) ?? []), fn]);
+  }
+  removeEventListener(t: string, fn: (e: Event) => void): void {
+    if (t === 'popstate') this.listeners = this.listeners.filter(f => f !== fn);
+    else this.other.set(t, (this.other.get(t) ?? []).filter(f => f !== fn));
+  }
+  /** The user clicks somewhere (the first user action). */
+  fire(t: string, activates = true): void {
+    if (activates) this.navigator.userActivation.hasBeenActive = true;
+    (this.other.get(t) ?? []).forEach(f => { f(new Event(t)); });
+  }
   /** The user presses back (-1) or forward (+1). */
   move(n: number): void {
     const to = Math.max(0, Math.min(this.entries.length - 1, this.at + n));
     if (to === this.at) return;
     this.at = to;
-    const e = { state: this.entries[to] } as PopStateEvent;
+    const e = { state: this.entries[to] } as unknown as Event;
     this.listeners.forEach(f => { f(e); });
   }
   get level(): number { return levelOf(this.history.state); }
@@ -196,6 +211,46 @@ describe('syncBackHistory (仕様書 7章: 戻るで1枚ずつ閉じる、画面
     d.closePanel();
     await settle();
     expect(w.at).toBe(0);
+    stop();
+  });
+
+  it('pushes nothing before the first user action (Chrome skips entries added without one), then pushes what is open', async () => {
+    vi.useFakeTimers();
+    const d = dash();
+    d.ui.tour = 0; // the first-visit tour is open at load
+    const w = new FakeWindow(false);
+    const stop = syncBackHistory(d, w);
+    await settle();
+    expect(w.entries).toHaveLength(1);
+    w.fire('keydown', false); // Esc-like: not a user action for the browser
+    await settle();
+    expect(w.entries).toHaveLength(1);
+    w.fire('keydown'); // e.g. Tab: the tour stays open
+    await settle();
+    expect(w.entries).toHaveLength(2);
+    expect(w.level).toBe(1);
+    w.move(-1);
+    await settle();
+    expect(d.ui.tour).toBe(-1);
+    expect(w.at).toBe(0);
+    expect(w.other.get('click')).toHaveLength(0);
+    stop();
+  });
+
+  it('a first click that closes the tour pushes nothing', async () => {
+    vi.useFakeTimers();
+    const d = dash();
+    d.ui.tour = 0;
+    const w = new FakeWindow(false);
+    const stop = syncBackHistory(d, w);
+    await settle();
+    w.fire('click');
+    d.back(); // the click's own handler (スキップ) runs before the deferred push
+    await settle();
+    expect(w.entries).toHaveLength(1);
+    d.openPanel('global');
+    await settle();
+    expect(w.level).toBe(1);
     stop();
   });
 

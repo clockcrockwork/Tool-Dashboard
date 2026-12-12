@@ -500,7 +500,6 @@ export class Dashboard {
   closePanel(): void {
     Object.assign(this.ui, { panel: 'none', sel: null, ret: null });
   }
-  /** 戻る: close only the top layer. */
   /** 「戻る」: closes the top layer only (仕様書 7章「重なりと戻り先」, `back.ts`). */
   back(): void {
     const r = backStep(this.ui);
