@@ -6,5 +6,5 @@ defineProps<{ dash: Dashboard }>();
 </script>
 
 <template>
-  <DashboardRoot :dash="dash" />
+  <DashboardRoot :dash="dash" history />
 </template>

@@ -112,7 +112,7 @@ const goOffline: DashSetup = d => { d.ui.online = false; };
         <figure class="smp wd"><div class="box g-foc-first"><DashScope :prepare="confirmDlg"><DialogLayer /></DashScope></div><figcaption>確認</figcaption></figure>
         <figure class="smp wd"><div class="box g-foc-first"><DashScope :prepare="alertDlg"><DialogLayer /></DashScope></div><figcaption>お知らせ</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>フォーカス</dt><dd>開いたら、取り消せない確認は「キャンセル」、お知らせは「閉じる」。閉じたら開いたボタンへ戻す。背後は <code>inert</code>。</dd></div><div><dt>キー</dt><dd><code>Esc</code> でキャンセル。</dd></div><div><dt>動き</dt><dd>不透明度 200ms。</dd></div></dl>
+      <dl class="beh"><div><dt>フォーカス</dt><dd>開いたら、取り消せない確認は「キャンセル」、お知らせは「閉じる」。閉じたら開いたボタンへ戻す。<code>&lt;dialog&gt;</code> を <code>showModal()</code> で開くので、背後は操作できず、フォーカスも中に留まる（この見本はその場に描く）。</dd></div><div><dt>キー</dt><dd><code>Esc</code>・暗幕のタップ・ブラウザの戻るでキャンセル。</dd></div><div><dt>動き</dt><dd>不透明度 200ms。</dd></div></dl>
       <p class="pnote">押すと閉じる（本物の <code>dialogOk</code> / <code>dialogCancel</code>）。もう一度見るにはページを読み直す。Storybook の Shell/DialogLayer「試す」では開き直せます。</p>
     </PatternSection>
     <PatternSection id="n-tour" title="最初の案内" code=".tcard" kind="vue">

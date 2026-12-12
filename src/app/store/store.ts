@@ -18,6 +18,7 @@ import {
   type LockReason, type SectionStore, type WidgetSection,
 } from './persist';
 import { checkField, envelopeHeader } from './validate';
+import { backStep } from './back';
 import type { RecordKind, RecordStore } from './records';
 import type { DialogSpec, GlobalSection, GlobalSettings, Panel, Toast, ToastAct, ToastKind, UiState, WidgetCfg, WidgetDataDef } from './types';
 
@@ -499,25 +500,15 @@ export class Dashboard {
   closePanel(): void {
     Object.assign(this.ui, { panel: 'none', sel: null, ret: null });
   }
-  /** 戻る: close only the top layer. */
+  /** 「戻る」: closes the top layer only (仕様書 7章「重なりと戻り先」, `back.ts`). */
   back(): void {
-    const u = this.ui;
-    // Menus close first; a dialog closes as キャンセル (仕様書 7章「重なりと戻り先」).
-    if (u.mn) { Object.assign(u, { mn: null, mnQ: '', mnAt: null }); return; }
-    if (u.dlg) { this.dialogCancel(); return; }
-    if (u.dlg) { u.dlg = null; return; }
-    if (u.tour >= 0) { u.tour = -1; this.g.tourDone = true; return; }
-    if (u.mn) { u.mn = null; return; }
-    if (u.big) {
-      const ret = u.temp && u.ret ? u.ret : u.panel;
-      Object.assign(u, { big: null, temp: null, ret: null, panel: ret });
-      return;
-    }
-    if (u.panel === 'help') { u.panel = 'global'; return; }
-    if (u.panel === 'devices') { u.panel = u.devFrom === 'global' ? 'global' : 'none'; return; }
-    if (u.panel === 'add') { u.panel = u.addFrom === 'index' ? 'index' : 'none'; return; }
-    if (u.panel !== 'none') { u.panel = 'none'; u.sel = null; return; }
-    if (u.edit) { u.edit = false; u.sel = null; }
+    const r = backStep(this.ui);
+    if (!r) return;
+    if (r.layer === 'menu') { Object.assign(this.ui, { mn: null, mnQ: '', mnAt: null }); return; }
+    // A dialog closes as キャンセル; the tour as スキップ.
+    if (r.layer === 'dialog') { this.dialogCancel(); return; }
+    if (r.layer === 'tour') this.g.tourDone = true;
+    Object.assign(this.ui, r.next);
   }
   toggleEdit(): void {
     const on = !this.ui.edit;

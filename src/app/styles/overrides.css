@@ -47,3 +47,8 @@
 .offp.savep>.chip{font-weight:600;background:none;margin:-6px -6px -6px 0}
 .offp.savep>span+.chip{margin-left:auto}
 .nb.savei{color:var(--a2)}
+/* P3b: the dialog is a standard <dialog> (showModal). Undo the browser's own <dialog> styles (centered with margin:auto and
+   inset 0, a border, Canvas colors, a size limit with overflow) so it looks exactly as the .dlg of the prototype; the dark
+   backdrop stays .dscrim, so ::backdrop is clear. `.dash .dlg` (forced colors) still wins over this. */
+dialog.dlg{right:auto;bottom:auto;margin:0;border:0;max-width:none;max-height:none;height:auto;overflow:visible;color:inherit}
+dialog.dlg::backdrop{background:transparent}
