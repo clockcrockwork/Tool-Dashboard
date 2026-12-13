@@ -28,5 +28,9 @@ export default defineConfig({
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'], ...chromiumChannel, launchOptions: chromiumLaunch } },
     { name: 'mobile-webkit', use: { ...devices['iPhone 13'] } },
   ],
-  webServer: { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
+  webServer: [
+    { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
+    // The production build (e2e/production.spec.ts, e2e/pwa.spec.ts): the Service Worker exists only there (P3c).
+    { command: 'npm run build && node e2e/support/prod-server.mjs 4191', url: 'http://127.0.0.1:4191', reuseExistingServer: !process.env.CI, timeout: 180_000 },
+  ],
 });
