@@ -8,7 +8,7 @@ import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { defOf, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
-import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
+import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, defaultNameOf, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
 import { checkCustomUrl } from './search-url';
 import { SRC_KEY } from './validate';
@@ -855,7 +855,9 @@ export function selectOptions(d: Dashboard, key: string): SelectOption[] {
   }
   if (key === 'pick') {
     const p = picks.get(d);
-    return p ? p.ids.map(x => ({ n: d.nameOf(x), on: false, tap: () => { p.then(x); } })) : [];
+    if (!p) return [];
+    const ns = namesOf(d, p.ids);
+    return p.ids.map((x, i) => ({ n: ns[i] ?? x, on: false, tap: () => { p.then(x); } }));
   }
   if (key === 'src') {
     const sel = settingsTarget(d);
@@ -888,8 +890,27 @@ const picks = new WeakMap<Dashboard, { ids: string[]; then: (id: string) => void
  * those on a board, in board order; the first placement when none is.
  */
 export function placementChoices(d: Dashboard, kind: string): string[] {
-  const on = placedOf(d, kind);
+  // One per record: two placements that show the same record would add to the same place (レビュー 2026-12-13 #41).
+  const seen = new Set<string>();
+  const on = placedOf(d, kind).filter((x) => {
+    const o = d.ownerOf(x);
+    if (seen.has(o)) return false;
+    seen.add(o);
+    return true;
+  });
   return on.length ? on : [kind];
+}
+
+/**
+ * Names for a menu of placements of one kind: when two have the same name (a name can be given freely), each gets its
+ * automatic name too (「メモ（メモ 2）」), so the menu tells them apart (レビュー 2026-12-13 #41).
+ */
+export function namesOf(d: Dashboard, ids: readonly string[]): string[] {
+  const ns = ids.map(x => d.nameOf(x));
+  return ids.map((x, i) => {
+    const n = ns[i] ?? x;
+    return ns.filter(y => y === n).length > 1 ? n + '（' + defaultNameOf(x) + '）' : n;
+  });
 }
 
 /**
@@ -913,7 +934,11 @@ export function recordChoices(d: Dashboard, id: string): { id: string; n: string
   if (!REGISTRY[kind]?.share || d.sharersOf(id).length) return [];
   const others = d.g.order.filter(x => x !== id && kindOf(x) === kind && d.ownerOf(x) === x);
   if (!others.length) return [];
-  return [{ id, n: 'このウィジェットの記録' }, ...others.map(x => ({ id: x, n: '「' + d.nameOf(x) + '」と同じ' }))];
+  const ns = namesOf(d, d.g.order.filter(x => kindOf(x) === kind));
+  const all = d.g.order.filter(x => kindOf(x) === kind);
+  const nameOf = (x: string): string => ns[all.indexOf(x)] ?? x;
+  // A placement taken off a board keeps its record (外すのは削除ではない); the label says it is off.
+  return [{ id, n: 'このウィジェットの記録' }, ...others.map(x => ({ id: x, n: '「' + nameOf(x) + '」と同じ' + (d.g.off[x] ? '（外しています）' : '') }))];
 }
 
 /**
@@ -921,8 +946,16 @@ export function recordChoices(d: Dashboard, id: string): { id: string; n: string
  * brings it back; 「元に戻す」 undoes the choice.
  */
 export function useRecordOf(d: Dashboard, id: string, owner: string): void {
-  if (d.ownerOf(id) === owner) return;
-  if (!d.setCfg(id, SRC_KEY, owner === id ? '' : owner)) return;
+  // Compared with the stored 「記録」 too: a choice left from another tab or a file (a loop, two steps) is not in effect
+  // (`ownerOf` goes one step only), and choosing again must still write it (レビュー 2026-12-13 #41).
+  const want = owner === id ? '' : owner;
+  const cur = d.cfg[id]?.[SRC_KEY];
+  const ownerSrc = owner === id ? '' : d.cfg[owner]?.[SRC_KEY];
+  if ((typeof cur === 'string' ? cur : '') === want && d.ownerOf(id) === owner && !ownerSrc) return;
+  if (!d.setCfg(id, SRC_KEY, want)) return;
+  // The chosen placement shows its own record (it is offered only then), so a 「記録」 it still names is not in effect:
+  // cleared, so the two do not point at each other and nothing changes later when one of them is cleared.
+  if (typeof ownerSrc === 'string' && ownerSrc !== '') d.setCfg(owner, SRC_KEY, '');
   d.undoable(owner === id ? d.nameOf(id) + ' は自分の記録に戻りました' : d.nameOf(id) + ' は「' + d.nameOf(owner) + '」の記録を使います');
 }
 

@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
 import { Dashboard, DATA_LIMITS } from './store';
 import { memoryStore, widgetKey } from './persist';
-import { NAME_KEY, NAME_MAX, SRC_KEY, checkField } from './validate';
-import { pickPlacement, placeAnother, placedOf, recordChoices, selectOptions, useRecordOf } from './sheets';
+import { NAME_KEY, NAME_MAX, SRC_KEY, checkField, cleanName } from './validate';
+import { pickPlacement, placeAnother, placedOf, placementChoices, recordChoices, selectOptions, useRecordOf } from './sheets';
 import { WIDGET_DATA } from '../../widgets';
 import { appendToMemo } from '../../widgets/memo/append';
 import type { MemoData } from '../../widgets/memo/data';
@@ -128,9 +128,10 @@ describe('記録（P3e: 既定は独立、使うのは設定で選んだとき�
   it('the 「記録」 select menu lists the choices and sets it', () => {
     const { d } = make();
     d.addInstance('habit');
+    // ハビット is not on a board for a new user (the first one is off), so its record is labelled so.
     Object.assign(d.ui, { edit: true, sel: 'habit#2', panel: 'widget' });
     const opts = selectOptions(d, 'src');
-    expect(opts.map(o => [o.n, o.on])).toEqual([['このウィジェットの記録', true], ['「ハビット」と同じ', false]]);
+    expect(opts.map(o => [o.n, o.on])).toEqual([['このウィジェットの記録', true], ['「ハビット」と同じ（外しています）', false]]);
     opts[1]?.tap();
     expect(d.ownerOf('habit#2')).toBe('habit');
   });
@@ -214,5 +215,66 @@ describe('メモに送る・メモを開く（P3e: 2つ以上あるときだけ�
     expect(text(d, 'memo#2').endsWith('ZZ-追加')).toBe(true);
     expect(text(d, 'memo').includes('ZZ-追加')).toBe(false);
     expect(lastToast(d)).toBe('買い物の末尾に追加しました');
+  });
+});
+
+describe('レビュー 2026-12-13 #41', () => {
+  it('人前では隠す: a placement that uses a hidden record hides too, whatever its own setting (the switch stays its own)', () => {
+    const { d } = make();
+    d.addInstance('memo');
+    d.g.gs = { ...d.g.gs, veil: true };
+    d.setCfg('memo#2', 'veil', false);
+    expect(d.veilOf('memo')).toBe(true);
+    expect(d.veiled('memo#2')).toBe(false);
+    useRecordOf(d, 'memo#2', 'memo');
+    expect(d.veiled('memo#2')).toBe(true);
+    expect(d.veilOf('memo#2')).toBe(false);
+    // 「表示する」 on that placement still shows it.
+    d.ui.peek = { 'memo#2': true };
+    expect(d.veiled('memo#2')).toBe(false);
+    d.ui.peek = {};
+    useRecordOf(d, 'memo#2', 'memo#2');
+    expect(d.veiled('memo#2')).toBe(false);
+  });
+  it('a loop left by another tab or a file: either 「記録」 choice takes effect and is true to the toast; the loop is undone', () => {
+    const { d } = make();
+    d.addInstance('memo');
+    d.setCfg('memo', SRC_KEY, 'memo#2');
+    d.setCfg('memo#2', SRC_KEY, 'memo');
+    expect(d.ownerOf('memo')).toBe('memo');
+    expect(d.ownerOf('memo#2')).toBe('memo#2');
+    expect(recordChoices(d, 'memo#2').map(x => x.id)).toEqual(['memo#2', 'memo']);
+    useRecordOf(d, 'memo#2', 'memo');
+    expect(d.ownerOf('memo#2')).toBe('memo');
+    expect(lastToast(d)).toBe('メモ 2 は「メモ」の記録を使います');
+    expect(d.cfg.memo?.[SRC_KEY]).toBe('');
+    // The other way: back to its own record clears 「記録」 even when it was not in effect.
+    d.setCfg('memo', SRC_KEY, 'memo#2');
+    expect(d.ownerOf('memo#2')).toBe('memo#2');
+    useRecordOf(d, 'memo#2', 'memo#2');
+    expect(d.cfg['memo#2']?.[SRC_KEY]).toBe('');
+    expect(lastToast(d)).toBe('メモ 2 は自分の記録に戻りました');
+    expect(d.ownerOf('memo')).toBe('memo#2');
+  });
+  it('one choice per record in 「どれに」; two placements with the same name get their automatic names too', () => {
+    const { d } = make();
+    d.addInstance('memo');
+    d.addInstance('memo');
+    useRecordOf(d, 'memo#2', 'memo');
+    expect(placementChoices(d, 'memo')).toEqual(['memo', 'memo#3']);
+    d.setCfg('memo#3', NAME_KEY, 'メモ');
+    pickPlacement(d, 'memo', () => undefined, () => undefined);
+    expect(selectOptions(d, 'pick').map(o => o.n)).toEqual(['メモ（メモ）', 'メモ（メモ 3）']);
+  });
+  it('a placement taken off a board is offered as a record with 「外しています」', () => {
+    const { d } = make();
+    d.addInstance('memo');
+    d.unplace('memo');
+    expect(recordChoices(d, 'memo#2').map(x => x.n)).toEqual(['このウィジェットの記録', '「メモ」と同じ（外しています）']);
+  });
+  it('names drop bidi controls and zero-width characters, and are not cut inside an emoji sequence', () => {
+    expect(cleanName('a\u202Eb\u200Bc\u2066d\uFEFF')).toBe('abcd');
+    const family = '👨\u200D👩\u200D👧';
+    expect(cleanName('あ'.repeat(NAME_MAX - 1) + family + 'い')).toBe('あ'.repeat(NAME_MAX - 1) + family);
   });
 });

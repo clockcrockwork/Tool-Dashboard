@@ -73,7 +73,7 @@ const viewOf = (id: string): Component => (d.isReady(kindOf(id)) ? WIDGETS[kindO
 const marks = computed(() => {
   if (!d.ui.edit) return [];
   return shown.value.filter(id => !d.g.off[id] && !d.pgOn(id)).map(id => ({
-    id, area: L.value.area[id] ?? '', p: !!d.g.pins[id], l: !!d.g.lockSz[id], v: d.veilOf(id),
+    id, area: L.value.area[id] ?? '', p: !!d.g.pins[id], l: !!d.g.lockSz[id], v: d.veilsRecord(id),
   })).filter(m => m.p || m.l || m.v);
 });
 const empties = computed(() => L.value.empty.map((e, gi) => (e ? { gi, area: '1 / ' + String((L.value.first[gi] ?? 0) * L.value.cols + 1) + ' / span ' + String(L.value.rows) + ' / span ' + String(L.value.cols) } : null)).filter(x => x !== null));

@@ -7,7 +7,7 @@
 import { computed } from 'vue';
 import { useDash } from '../../context';
 import { type Field, type FieldValue } from '../../registry/registry';
-import { NAME_KEY, NAME_MAX } from '../../store/validate';
+import { NAME_KEY, NAME_MAX, SRC_KEY } from '../../store/validate';
 import { defaultNameOf } from '../../store/store';
 import { defOf, kindOf } from '../../registry/instances';
 import { ITEM_ICONS, iconPath } from '../../registry/icons';
@@ -60,6 +60,13 @@ const autoName = computed(() => (sel.value ? defaultNameOf(sel.value) : ''));
 const recChoices = computed(() => (many.value && sel.value ? recordChoices(d, sel.value) : []));
 const users = computed(() => (many.value && sel.value ? d.sharersOf(sel.value).map(x => d.nameOf(x)) : []));
 const usesOther = computed(() => !!sel.value && d.ownerOf(sel.value) !== sel.value);
+/** The owner hides in public and this placement does not: it hides too (`veilsRecord`, レビュー 2026-12-13 #41). */
+const ownerVeils = computed(() => (sel.value && usesOther.value && !d.veilOf(sel.value) ? d.nameOf(d.ownerOf(sel.value)) : ''));
+/** 「記録」 names a placement that uses another record itself (another tab, a file): not in effect (`ownerOf` is one step). */
+const srcIdle = computed(() => {
+  const s = sel.value ? d.cfg[sel.value]?.[SRC_KEY] : undefined;
+  return sel.value && typeof s === 'string' && s !== '' && !usesOther.value && d.g.order.includes(s) ? d.nameOf(s) : '';
+});
 
 // ----- fields (registry f: tg / sg / st / rg / tx / tm / dt)
 type FieldView = { f: Field; v: FieldValue | undefined; kind: 'tg' | 'seg' | 'sel' | 'st' | 'rg' | 'fx'; fid: string };
@@ -153,7 +160,8 @@ function onFile(e: Event, itemId: number): void {
     <template v-if="many && sel">
       <div class="fld2"><label for="wname">ウィジェットの名前</label><input id="wname" class="inp" type="text" :maxlength="NAME_MAX" :placeholder="autoName" :value="ownName" aria-describedby="wname-h" @input="writeField(sel, NAME_KEY, val($event))" @keydown.stop><span id="wname-h" class="cap">同じ種類のウィジェットを見分ける名前です。空にすると「{{ autoName }}」になります。</span></div>
       <FieldRow v-if="recChoices.length" label="記録"><SelectButton label="記録" :value="selectLabel(d, 'src')" :expanded="selectExpanded(d, 'src')" @open="e => openSel(d, 'src', '記録', e)" /></FieldRow>
-      <p v-if="usesOther" class="cap" style="margin: 0 0 6px">ほかのウィジェットと同じ記録を見ています。このウィジェットの記録は消えずに残り、「このウィジェットの記録」に戻すと元に戻ります。</p>
+      <p v-if="usesOther" class="cap" style="margin: 0 0 6px">ほかのウィジェットと同じ記録を見ています。このウィジェットの記録は消えずに残り、「このウィジェットの記録」に戻すと元に戻ります。<template v-if="ownerVeils">記録の持ち主の「{{ ownerVeils }}」が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</template></p>
+      <p v-else-if="srcIdle" class="cap" style="margin: 0 0 6px">「{{ srcIdle }}」はほかの記録を使っているので、このウィジェットは自分の記録を使っています。</p>
       <p v-else-if="users.length" class="cap" style="margin: 0 0 6px">{{ users.map(n => '「' + n + '」').join('・') }}がこの記録を使っています。</p>
     </template>
 

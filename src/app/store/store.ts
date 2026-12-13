@@ -467,7 +467,15 @@ export class Dashboard {
    * 「表示する」. Takes precedence everywhere: board, front view, temporary use, full screen, state overlay, 1×1 notices.
    */
   veiled(id: string): boolean {
-    return this.g.gs.veil && !this.ui.peek[id] && this.veilOf(id);
+    return this.g.gs.veil && !this.ui.peek[id] && this.veilsRecord(id);
+  }
+  /**
+   * The placement hides in public, or shows a record whose owner does (P3e: a placement that uses another one's record must
+   * not show what the owner hides; レビュー 2026-12-13 #41).
+   */
+  veilsRecord(id: string): boolean {
+    const owner = this.ownerOf(id);
+    return this.veilOf(id) || (owner !== id && this.veilOf(owner));
   }
   /** The toasts on screen, and how many notices that stay wait behind them (「ほか N 件」). */
   shownToasts(): { list: Toast[]; more: number } {

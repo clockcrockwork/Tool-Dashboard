@@ -25,6 +25,12 @@ export const SCRIPTS_LOCKED = '保存されたスクリプトを読めません�
 export const NEW_CODE = '// input に入力の文字が入ります\nreturn input;\n';
 
 /** プロトタイプ `D()` の `scripts`（`scrSel: 'sc1'`）. */
+/** The samples of a second or later スクリプト placement: no shortcuts, so Alt+1 / Alt+2 still run the first one's (P3e). */
+export function initialScriptsNoKeys(): ScriptsRec {
+  const r = initialScripts();
+  return { ...r, items: r.items.map(x => ({ ...x, key: null })) };
+}
+
 export function initialScripts(): ScriptsRec {
   return {
     sel: 'sc1',
@@ -94,11 +100,14 @@ export function updateScript(r: ScriptsRec, id: string, o: Partial<Omit<ScriptIt
   return { ...r, items: r.items.map(x => (x.id === id ? { ...x, ...o } : x)) };
 }
 
-/** ショートカットの切り替え: なし → Alt+1 … Alt+9 (keys other scripts use are skipped) → なし. */
-export function nextKey(r: ScriptsRec, id: string): ScriptKey | null {
+/**
+ * ショートカットの切り替え: なし → Alt+1 … Alt+9 → なし. Keys other scripts use are skipped, and `taken` (keys of the other
+ * スクリプト placements, P3e: one key runs one script).
+ */
+export function nextKey(r: ScriptsRec, id: string, taken: readonly ScriptKey[] = []): ScriptKey | null {
   const cur = r.items.find(x => x.id === id);
   if (!cur) return null;
-  const used = r.items.filter(x => x.id !== id && x.key).map(x => x.key);
+  const used = [...taken, ...r.items.filter(x => x.id !== id && x.key).map(x => x.key)];
   const opts: (ScriptKey | null)[] = [null, ...KEYS.filter(k => !used.includes(k))];
   return opts[(opts.indexOf(cur.key) + 1) % opts.length] ?? null;
 }

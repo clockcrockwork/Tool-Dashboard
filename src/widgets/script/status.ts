@@ -14,20 +14,21 @@ import type { Dashboard } from '../../app/store/store';
 import { runtimeOf, type RequestPhase } from '../../app/runtime/runtime';
 import { askPerm, SCRIPT_CLIP_ASK } from '../../app/runtime/permission';
 import { copyText, writeClipboard } from '../../app/store/copy';
+import { kindOf } from '../../app/registry/instances';
 import { asyncRecord } from '../shared/record';
 import { tempState } from '../shared/temp-state';
 import { clipDevice } from '../clip/device';
 import { scriptEngine, type ScriptLog, type ScriptOutcome } from './engine';
 import {
-  SCRIPTS_LOCKED, addScript, current, initialScripts, limitMs, nextKey, readScripts, scriptForKey, scriptsRecord, updateScript, usesInput,
-  type ScriptItem, type ScriptsRec, type ScriptSrc,
+  SCRIPTS_LOCKED, addScript, current, initialScripts, initialScriptsNoKeys, limitMs, nextKey, readScripts, scriptForKey, scriptsRecord, updateScript, usesInput,
+  type ScriptItem, type ScriptKey, type ScriptsRec, type ScriptSrc,
 } from './script';
 
 export const scriptsKey = (id: string): string => id + ':scripts';
 
 export const scriptsRec = asyncRecord<ScriptsRec>({
   key: scriptsKey,
-  initial: () => initialScripts(),
+  initial: (_now, id) => (id === 'script' ? initialScripts() : initialScriptsNoKeys()),
   read: readScripts,
   write: scriptsRecord,
   lockedText: SCRIPTS_LOCKED,
@@ -296,7 +297,12 @@ export function setSource(d: Dashboard, id: string, sid: string, src: ScriptSrc)
   if (runOf(d, id).phase === 'noin') setRun(d, id, { ...runOf(d, id), phase: 'idle', inErr: '' });
 }
 export function cycleKey(d: Dashboard, id: string, sid: string): void {
-  editScript(d, id, sid, { key: nextKey(scriptsOf(d, id), sid) });
+  editScript(d, id, sid, { key: nextKey(scriptsOf(d, id), sid, keysOfOthers(d, id)) });
+}
+/** Keys the other スクリプト placements use (their records as read here; one not read yet counts with its samples). */
+function keysOfOthers(d: Dashboard, id: string): ScriptKey[] {
+  return d.g.order.filter(x => x !== id && kindOf(x) === 'script')
+    .flatMap(x => scriptsOf(d, x).items.map(it => it.key).filter((k): k is ScriptKey => k !== null));
 }
 
 /** このスクリプトを削除: stops its run; 「元に戻す」 puts back only this script at its place (later edits stay). */
