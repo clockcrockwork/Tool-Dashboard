@@ -8,6 +8,9 @@ import { expect, test, type Page } from '@playwright/test';
 const T0 = new Date('2026-11-19T10:24:36+09:00');
 
 test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
+// Each test opens sheets 6〜10 times and reloads: about 12 s on WebKit here, and over 30 s on the slower CI runner
+// (2026-12-13, the last step timed out on mobile-webkit). The steps keep their own 5 s expectations.
+test.describe.configure({ timeout: 90_000 });
 
 async function open(page: Page): Promise<void> {
   await page.clock.setFixedTime(T0);
@@ -44,7 +47,9 @@ async function addSheet(page: Page) {
 /** 一覧の名前から、そのウィジェットへ移動する. */
 async function goTo(page: Page, name: string): Promise<void> {
   await page.locator('.nav button[aria-label^="ウィジェット一覧"]').click();
-  await page.locator('.sheet.open[aria-label="ウィジェット一覧"]').getByRole('button', { name, exact: true }).click();
+  const idx = page.locator('.sheet.open[aria-label="ウィジェット一覧"]');
+  await expect(idx).toBeVisible();
+  await idx.getByRole('button', { name, exact: true }).click();
 }
 /** 「ウィジェットを追加」を閉じる（Esc は先に吹き出しを閉じることがあるので、閉じるボタン）. */
 async function closeAdd(page: Page): Promise<void> {
