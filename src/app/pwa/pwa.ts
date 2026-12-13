@@ -138,8 +138,14 @@ export function startPwa(d: Dashboard, host: PwaHost, opts: { unread?: () => num
   };
   listen(host.doc, 'visibilitychange', () => { if (host.doc.visibilityState === 'visible') check(); });
   listen(host.win, 'online', check);
-  // A part of the old version is gone (two or more versions came since this tab opened): ask for the reload again.
-  listen(host.win, 'vite:preloadError', () => { d.ui.updLater = false; show(); });
+  // A part of the old version is gone (two or more versions came since this tab opened): ask for the reload again. The front
+  // view that failed is left empty with its scrim over the band (the first tap would only close it): close it first, back to
+  // the board (not to the sheet it was opened from, whose scrim covers the band too). The history follows (shell/history.ts).
+  listen(host.win, 'vite:preloadError', () => {
+    if (d.ui.big) Object.assign(d.ui, { big: null, temp: null, ret: null, panel: 'none', sel: null });
+    d.ui.updLater = false;
+    show();
+  });
 
   applyFn = () => {
     if (!pending) return false;

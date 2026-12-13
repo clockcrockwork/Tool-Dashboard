@@ -4,6 +4,8 @@
 // build as it is. Each port keeps its own deployment, and e2e/pwa.spec.ts gives each Playwright project its own port (its
 // tests run one after another there). A cookie or the User-Agent cannot tell the browsers apart: WebKit's update check of
 // `sw.js` does not always send the cookie, and Chromium's worker does not use the emulated User-Agent.
+// One deployment per port means two tests of one project must not run at the same time (they would redeploy under each
+// other): fine with `fullyParallel: false` (one file runs on one worker, in order); for `--repeat-each`, add `--workers 1`.
 // Usage: node e2e/support/prod-server.mjs <port> [<port>…]
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

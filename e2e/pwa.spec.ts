@@ -6,7 +6,11 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
  * 本番のビルド（`LGD_PROD_URL` で別のものも指せる）に対して、Chromium（PC・スマホ）と WebKit（スマホ）で回す。
  */
 const BASE = new URL(process.env.LGD_PROD_URL ?? 'http://127.0.0.1:4191/');
-/** Each project has its own port of the test server (its own 「deployment」, e2e/support/prod-server.mjs): the next three. */
+/**
+ * Each project has its own port of the test server (its own 「deployment」, e2e/support/prod-server.mjs): the next three.
+ * The tests of one project share that deployment, so they must run one after another: keep this file out of
+ * `fullyParallel`, and run `--repeat-each` with `--workers 1` (copies of a test on two workers redeploy under each other).
+ */
 const PROJECTS = ['desktop-chromium', 'mobile-chromium', 'mobile-webkit'];
 function prodUrl(): string {
   const u = new URL(BASE.href);
@@ -131,9 +135,18 @@ test.describe('PWA', () => {
     // stays while hovered.
     await page.mouse.move(5, 300);
     await expect(page.locator('.toast').filter({ hasText: '次に開いたときに新しい版になります' })).toHaveCount(0, { timeout: 10_000 });
+    // The part being opened is the one that fails: the front view opens (empty, in the real case) with its scrim.
+    await page.locator('.nav button[aria-label^="ウィジェット一覧"]').click();
+    await page.locator('.sheet.open[aria-label="ウィジェット一覧"]').getByRole('button', { name: 'ウィジェットを追加' }).click();
+    await page.locator('.sheet.open[aria-label="ウィジェットを追加"]').getByRole('button', { name: '電卓を置かずに使う' }).click();
+    await expect(page.locator('.tmpbar.open')).toBeVisible();
     // What Vite fires when a lazy part of this (old) version cannot be loaded.
     await page.evaluate(() => { window.dispatchEvent(new Event('vite:preloadError')); });
     await expect(band(page)).toBeVisible();
+    // The failed front view is closed, so the first tap on the band reaches it.
+    await expect(page.locator('.tmpbar.open')).toHaveCount(0);
+    await expect(page.locator('.scrim.open')).toHaveCount(0);
+    await expect(page.locator('.sscrim.open')).toHaveCount(0);
     await band(page).getByRole('button', { name: '再読み込み' }).click();
     await expect(page.locator('.toast').filter({ hasText: '新しい版にしました' })).toBeVisible();
   });

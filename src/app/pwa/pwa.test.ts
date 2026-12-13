@@ -175,8 +175,15 @@ describe('startPwa: 新しい版の帯（実装ガイド 7.2「新しい版が�
     c.reg.arrive();
     updLater(d);
     expect(updOpen(d)).toBe(false);
+    // The part that failed was the front view being opened (一時利用): it closes, so its scrim does not take the band's tap.
+    Object.assign(d.ui, { panel: 'add' });
+    d.openWidget('calc');
+    Object.assign(d.ui, { ret: 'add' });
+    expect(d.ui.big).toBe('calc');
     h.win.emit('vite:preloadError');
     expect(updOpen(d)).toBe(true);
+    // Back to the board, not to the sheet it was opened from (its scrim covers the band too).
+    expect(d.ui).toMatchObject({ big: null, temp: null, ret: null, panel: 'none' });
     updGo(d);
     expect(c.reg.waiting?.sent).toEqual([{ type: 'skip-waiting' }]);
     stop();
