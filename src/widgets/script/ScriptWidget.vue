@@ -17,7 +17,7 @@ import { useFaceClock } from '../shared/time';
 import { codeKey, current, inputNote, jsLines, lineRange, msF, resultMeta, scriptForKey, secJ, usesInput, type Edit, type ScriptSrc } from './script';
 import {
   addNew, copyResult, cycleKey, deleteScript, editScript, noteSelection, runOf, scriptClear, scriptHot, scriptRerun, scriptRun, scriptsOf,
-  scriptsRec, selectScript, selectedText, setSource,
+  keyOwner, listenKeys, scriptsRec, selectScript, selectedText, setSource,
 } from './status';
 
 const props = defineProps<{ id: string }>();
@@ -157,16 +157,20 @@ function onSel(): void {
 }
 function onHotKey(e: KeyboardEvent): void {
   const sc = scriptForKey(rec.value, e);
-  if (!sc) return;
+  if (!sc || e.defaultPrevented) return;
+  // Two スクリプト with the same key: only one runs (P3e, `keyOwner`).
+  if (keyOwner(d, e, document.activeElement) !== w.id) return;
   e.preventDefault();
   e.stopPropagation();
   void scriptHot(d, w.id, sc, selNow());
 }
 onMounted(() => {
+  listenKeys(d, w.id, true);
   window.addEventListener('keydown', onHotKey, true);
   document.addEventListener('selectionchange', onSel);
 });
 onUnmounted(() => {
+  listenKeys(d, w.id, false);
   window.removeEventListener('keydown', onHotKey, true);
   document.removeEventListener('selectionchange', onSel);
 });

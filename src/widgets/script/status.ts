@@ -19,7 +19,7 @@ import { tempState } from '../shared/temp-state';
 import { clipDevice } from '../clip/device';
 import { scriptEngine, type ScriptLog, type ScriptOutcome } from './engine';
 import {
-  SCRIPTS_LOCKED, addScript, current, initialScripts, limitMs, nextKey, readScripts, scriptsRecord, updateScript, usesInput,
+  SCRIPTS_LOCKED, addScript, current, initialScripts, limitMs, nextKey, readScripts, scriptForKey, scriptsRecord, updateScript, usesInput,
   type ScriptItem, type ScriptsRec, type ScriptSrc,
 } from './script';
 
@@ -34,6 +34,25 @@ export const scriptsRec = asyncRecord<ScriptsRec>({
 });
 
 export const scriptsOf = (d: Dashboard, id: string): ScriptsRec => scriptsRec.peek(d, id).value;
+
+// ---------------------------------------------------------------- ショートカット（複数置いたとき、P3e）
+
+/** Script placements on screen now (their widget is mounted and listens to the keys). */
+const keyed = new WeakMap<Dashboard, Set<string>>();
+export function listenKeys(d: Dashboard, id: string, on: boolean): void {
+  let s = keyed.get(d);
+  if (!s) { s = new Set(); keyed.set(d, s); }
+  if (on) s.add(id); else s.delete(id);
+}
+/**
+ * The placement a shortcut runs in when several have a script on that key (each new one starts with Alt+1 and Alt+2): the one
+ * with the focus inside, else the first in board order. One key press runs one script.
+ */
+export function keyOwner(d: Dashboard, e: Parameters<typeof scriptForKey>[1], focus: Element | null): string | null {
+  const ids = d.g.order.filter(x => keyed.get(d)?.has(x) && scriptForKey(scriptsOf(d, x), e));
+  const inside = focus?.closest('[data-wid]')?.getAttribute('data-wid') ?? null;
+  return inside !== null && ids.includes(inside) ? inside : ids[0] ?? null;
+}
 const put = (d: Dashboard, id: string, r: ScriptsRec): void => { scriptsRec.set(d, id, r); };
 
 // ---------------------------------------------------------------- 実行状態（保存しない）

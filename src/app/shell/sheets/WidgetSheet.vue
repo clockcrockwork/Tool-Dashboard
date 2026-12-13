@@ -7,11 +7,13 @@
 import { computed } from 'vue';
 import { useDash } from '../../context';
 import { type Field, type FieldValue } from '../../registry/registry';
+import { NAME_KEY, NAME_MAX } from '../../store/validate';
+import { defaultNameOf } from '../../store/store';
 import { defOf, kindOf } from '../../registry/instances';
 import { ITEM_ICONS, iconPath } from '../../registry/icons';
 import {
   ITEM_WIDGETS, addItem, bulkAddLinks, canNudge, fieldCheck, hideSelected, itemsOf, moveToBoard, nudgePin, parseBulkLinks, patchItem,
-  readIconFile, removeItem, selectExpanded, selectLabel, setFullScreenOn, setWidgetSize, settingsOpen, settingsTarget, sheetState,
+  readIconFile, recordChoices, removeItem, selectExpanded, selectLabel, setFullScreenOn, setWidgetSize, settingsOpen, settingsTarget, sheetState,
   shiftOrder, togglePin, toggleSizeLock, toggleWidgetVeil, widgetDock,
 } from '../../store/sheets';
 import { IC } from '../../parts/icons';
@@ -51,6 +53,13 @@ const veilOn = computed(() => !!sel.value && d.veilOf(sel.value));
  */
 const notifies = computed(() => !!def.value?.perm.includes('notify'));
 const curGi = computed(() => (sel.value ? L.value.pos[sel.value]?.gi ?? -1 : -1));
+// ----- 名前と記録 (P3e): only for a kind that can be placed more than once, once it has a second placement.
+const many = computed(() => !!sel.value && !!def.value?.multi && d.g.order.filter(x => kindOf(x) === kindOf(sel.value ?? '')).length > 1);
+const ownName = computed(() => { const v = sel.value ? d.cfg[sel.value]?.[NAME_KEY] : undefined; return typeof v === 'string' ? v : ''; });
+const autoName = computed(() => (sel.value ? defaultNameOf(sel.value) : ''));
+const recChoices = computed(() => (many.value && sel.value ? recordChoices(d, sel.value) : []));
+const users = computed(() => (many.value && sel.value ? d.sharersOf(sel.value).map(x => d.nameOf(x)) : []));
+const usesOther = computed(() => !!sel.value && d.ownerOf(sel.value) !== sel.value);
 
 // ----- fields (registry f: tg / sg / st / rg / tx / tm / dt)
 type FieldView = { f: Field; v: FieldValue | undefined; kind: 'tg' | 'seg' | 'sel' | 'st' | 'rg' | 'fx'; fid: string };
@@ -128,7 +137,7 @@ function onFile(e: Event, itemId: number): void {
 
 <template>
   <aside class="sheet" :class="[dock, open ? 'open' : '']" aria-label="ウィジェットの設定">
-    <div class="sh"><span class="st">{{ def?.n ?? '' }}</span><button class="nb" aria-label="設定を閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
+    <div class="sh"><span class="st">{{ sel && def ? d.nameOf(sel) : '' }}</span><button class="nb" aria-label="設定を閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
     <div class="fld" style="align-items: flex-start; margin-top: 8px"><span style="padding-top: 10px">サイズ <span class="num mut">{{ sizeText }}</span></span>
       <SizeGrid :size="size" :min="def?.min ?? [1, 1]" :max="def?.max ?? [4, 3]" :cols="L.cols" :rows="L.rows" :locked="locked" :can-full="!!def?.pg" :full="full" @pick="(w, h) => sel && setWidgetSize(d, sel, w, h)" @full="sel && setFullScreenOn(d, sel)" />
     </div>
@@ -141,6 +150,12 @@ function onFile(e: Event, itemId: number): void {
       <p v-if="pinMiss" class="cap" style="margin: 0 0 6px">この画面の大きさでは固定した位置に置けないため、空いている場所に並べています。</p>
     </template>
     <FieldRow label="人前では隠す"><SwitchToggle :model-value="veilOn" label="人前では隠す" @update:model-value="sel && toggleWidgetVeil(d, sel)" /></FieldRow>
+    <template v-if="many && sel">
+      <div class="fld2"><label for="wname">ウィジェットの名前</label><input id="wname" class="inp" type="text" :maxlength="NAME_MAX" :placeholder="autoName" :value="ownName" aria-describedby="wname-h" @input="writeField(sel, NAME_KEY, val($event))" @keydown.stop><span id="wname-h" class="cap">同じ種類のウィジェットを見分ける名前です。空にすると「{{ autoName }}」になります。</span></div>
+      <FieldRow v-if="recChoices.length" label="記録"><SelectButton label="記録" :value="selectLabel(d, 'src')" :expanded="selectExpanded(d, 'src')" @open="e => openSel(d, 'src', '記録', e)" /></FieldRow>
+      <p v-if="usesOther" class="cap" style="margin: 0 0 6px">ほかのウィジェットと同じ記録を見ています。このウィジェットの記録は消えずに残り、「このウィジェットの記録」に戻すと元に戻ります。</p>
+      <p v-else-if="users.length" class="cap" style="margin: 0 0 6px">{{ users.map(n => '「' + n + '」').join('・') }}がこの記録を使っています。</p>
+    </template>
 
     <template v-for="fv in fields" :key="fv.f.k">
       <div v-if="fv.kind === 'fx'" class="fld2"><label :for="fv.fid">{{ fv.f.l }}</label><input :id="fv.fid" class="inp" :class="fx(fv).bad ? 'err' : ''" :type="fx(fv).it" :value="String(fv.v ?? '')" :aria-invalid="fx(fv).bad ? 'true' : 'false'" :aria-describedby="fx(fv).desc || undefined" :style="{ width: fx(fv).w }" @input="setField(fv.f.k, val($event))" @blur="touch(sel + '.' + fv.f.k)" @keydown.stop><span v-if="fx(fv).hint" :id="fv.fid + '-h'" class="cap">{{ fx(fv).hint }}</span><span v-if="fx(fv).bad" :id="fv.fid + '-e'" class="ferr"><Icon :d="SI.err" />{{ fx(fv).err }}</span></div>

@@ -33,7 +33,7 @@ const scale = computed(() => secScale(now.value));
 </script>
 
 <template>
-  <section class="fsw" :class="cls" :data-w="w.kind" :data-wid="w.id" :aria-label="w.def.n" :style="style">
+  <section class="fsw" :class="cls" :data-w="w.kind" :data-wid="w.id" :aria-label="d.nameOf(w.id)" :style="style">
     <svg class="blobs fsw-bg" aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice">
       <defs>
         <linearGradient :id="'focusGrad' + sfx" gradientUnits="userSpaceOnUse" x1="0" y1="200" x2="1000" y2="800">

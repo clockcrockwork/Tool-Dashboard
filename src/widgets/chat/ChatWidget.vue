@@ -9,6 +9,8 @@
 import { computed, watch } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
+import { choosePlacement } from '../../app/shell/sheets/selectMenu';
+import { MEMO_ID } from '../memo/append';
 import { collapse } from '../../app/store/overlays';
 import { BIG_D, SMALL_D, isBig } from '../shared/front';
 import { aiOf, aiRefresh, bandAct, bandOf } from '../localai/status';
@@ -85,7 +87,7 @@ function toggleBig(): void {
           <div v-if="mg.mine" class="mu">{{ mg.t }}</div>
           <div v-else style="display: flex; flex-direction: column; align-items: flex-start">
             <div class="ma" :class="mg.typing">{{ mg.t }}<span v-if="mg.wait" class="mut">準備ができしだい答えます</span></div>
-            <div v-if="mg.acts" class="mact"><button class="nb" aria-label="応答をコピー" @click="chatCopy(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button><button class="nb" aria-label="もう一度答えさせる" @click="chatAgain(d, w.id, mg.mid)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button><button class="nb" aria-label="応答を別の端末へ送る" @click="chatSendAway(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button><button class="nb" aria-label="応答をメモに送る" @click="chatToMemo(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button></div>
+            <div v-if="mg.acts" class="mact"><button class="nb" aria-label="応答をコピー" @click="chatCopy(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button><button class="nb" aria-label="もう一度答えさせる" @click="chatAgain(d, w.id, mg.mid)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button><button class="nb" aria-label="応答を別の端末へ送る" @click="chatSendAway(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button><button class="nb" aria-label="応答をメモに送る" @click="e => choosePlacement(d, MEMO_ID, '送るメモ', e, to => { chatToMemo(d, mg.t, to); })"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button></div>
           </div>
         </template>
         <div v-if="empty && !slot.loading" class="sugg"><button v-for="q in CHAT_SUGG" :key="q" class="chip" @click="chatAsk(d, w.id, q)">{{ q }}</button></div>

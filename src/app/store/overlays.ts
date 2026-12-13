@@ -6,7 +6,7 @@
  * only render and wire DOM events.
  */
 import { shallowRef } from 'vue';
-import { defOf, kindOf, nameOf } from '../registry/instances';
+import { defOf, kindOf } from '../registry/instances';
 import { runtimeOf } from '../runtime/runtime';
 import type { Dashboard } from './store';
 import { STORE_NOTE, detectEnv, envGuide, pendingToast, placeAt, selectOptions, sheetState, targetBoard, type EnvGuide, type SelectKey, type SelectOption } from './sheets';
@@ -373,7 +373,7 @@ export function updLater(d: Dashboard): void {
  */
 export function reloadStops(d: Dashboard): string[] {
   const rt = runtimeOf(d);
-  return [...new Set(rt.busy().map(id => rt.busyLabel(id) ?? nameOf(id)))];
+  return [...new Set(rt.busy().map(id => rt.busyLabel(id) ?? d.nameOf(id)))];
 }
 
 /** The confirmation of 「再読み込み」 while something runs (prototype `dlg: 'reload'`). */

@@ -183,9 +183,10 @@ export function trSend(d: Dashboard, id: string): void {
   const o = outOf(d, id);
   if (o) void sendFromWidget(d, o);
 }
-export function trToMemo(d: Dashboard, id: string): void {
+/** 訳文をメモに送る。`to`: the memo to add to (`MEMO_ID` when not given; the widget asks which with `choosePlacement`). */
+export function trToMemo(d: Dashboard, id: string, to?: string): void {
   const o = outOf(d, id);
-  if (o) appendToMemo(d, o);
+  if (o) appendToMemo(d, o, to);
 }
 
 /** Stories, the gallery and tests: show a run state as is (nothing is generated). */

@@ -12,17 +12,17 @@ import { REGISTRY } from '../src/app/registry/registry';
 const KINDS = ['agenda', 'month', 'week', 'habit', 'counter', 'recorder', 'sketch', 'memo'];
 const VEILED_TOAST = '通知があります。人前では隠すがオンなので、内容はウィジェットで確認してください';
 
-type Seed = { gs?: Record<string, unknown>; unplaced?: string[]; at?: string };
+type Seed = { gs?: Record<string, unknown>; unplaced?: string[]; at?: string; more?: string[] };
 
 /** Opens the board with the P2b kinds (and メモ) placed. `widgets` are written to `lgd.v1:w:<id>` as `{ v: 1, ...sec }`. */
 async function open(page: Page, widgets: Record<string, Record<string, unknown>> = {}, seed: Seed = {}): Promise<void> {
   await page.clock.install({ time: new Date(seed.at ?? '2026-11-19T10:24:36+09:00') });
-  const placed = KINDS.filter(k => !(seed.unplaced ?? []).includes(k));
+  const placed = [...KINDS.filter(k => !(seed.unplaced ?? []).includes(k)), ...(seed.more ?? [])];
   const items: Record<string, string> = {
     'lgd.v1:global': JSON.stringify({
-      v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: Object.keys(REGISTRY),
+      v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: [...Object.keys(REGISTRY), ...(seed.more ?? [])],
       off: Object.fromEntries(Object.keys(REGISTRY).filter(k => !placed.includes(k)).map(k => [k, true])),
-      place: Object.fromEntries(KINDS.map(k => [k, 'g0'])),
+      place: Object.fromEntries([...KINDS, ...(seed.more ?? [])].map(k => [k, 'g0'])),
       ...(seed.gs ? { gs: seed.gs } : {}),
     }),
   };
@@ -450,6 +450,16 @@ test('予定: 記録が空なら「メモを開く」。メモが置いてあれ
   await w(page, 'agenda').getByRole('button', { name: 'メモを開く' }).click();
   await expect(w(page, 'memo')).toBeInViewport();
   await expect(w(page, 'memo')).not.toHaveClass(/\btmp\b/);
+});
+
+test('予定: メモが2つ以上あれば「メモを開く」はどれを開くか選ぶ（P3e）', async ({ page }) => {
+  await open(page, { agenda: { dv: 1, data: { events: [] } } }, { more: ['memo#2'] });
+  await toWidget(page, 'agenda');
+  await w(page, 'agenda').getByRole('button', { name: 'メモを開く' }).click();
+  const menu = page.getByRole('listbox', { name: '開くメモ' });
+  await expect(menu.getByRole('option')).toHaveText(['メモ', 'メモ 2']);
+  await menu.getByRole('option', { name: 'メモ 2' }).click();
+  await expect(w(page, 'memo#2')).toBeInViewport();
 });
 
 test('予定の通知: 設定「通知」が10分前なら、未配置でも開始の10分前に「10:40 レビュー」と知らせる（1度だけ）', async ({ page }) => {

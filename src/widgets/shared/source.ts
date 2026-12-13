@@ -2,8 +2,9 @@
  * 外部の情報の取得と5つの状態（RSS・GitHub PR・今日は何の日で共通）. 天気（`weather/status.ts`）の仕組みを、段の無い1つの取得に
  * 縮めたもの（仕様書 3章「状態」「段階表示」、実装ガイド 8章、review #7）。保存しない（Dashboard ごとの runtime）。
  *
- *  - 状態（通常・読み込み中・更新中・空・失敗）は Dashboard ごとに1つ（プロトタイプの `demo` と同じく、開発用の表示テストが
- *    `setState(d, 'err')` で決める）。共通の枠が登録の `states` に合わせて覆いを出す。
+ *  - 状態（通常・読み込み中・更新中・空・失敗）は置いた1個ごと（RSS を2つ置いたとき、片方の「もう一度」がもう片方に出ない。P3e）。
+ *    開発用の表示テストは `setState(d, 'err')` で全部の配置をその状態にする（プロトタイプの `demo`）。共通の枠が登録の `states`
+ *    に合わせて覆いを出す。
  *  - 取得・更新は**表示中のとき**（`isShown`）だけ。見本は起動したときから届いている（プロトタイプと同じく、始めに読み込み中を
  *    出さない）。表示されたときに古ければ（登録の `refresh.every`。P4 まで null＝見本を取り直さない）取り直し、「更新中」を経て
  *    差し替える。取るものが変わった（`key`。今日は何の日の日付）ときも、表示中なら取り直す。それまでは前の内容を出しておく。
@@ -39,12 +40,14 @@ export function sampleAdapter<T>(get: (key: string) => T, ms = 1100): SourceAdap
  * `again`: the answer of 「もう一度」 came while the placement was not shown, so it was not used; it is fetched again when the
  * placement is shown (review 2026-12-05 #26: it stayed 「読み込み中」 for good before).
  */
-export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean; again?: boolean };
 /**
- * `retrying`: 「読み込み中」 was set by 「もう一度」 (not forced by the display test), so the failure of the newest fetch ends
- * it as 失敗 — also a fetch for another key started meanwhile (review 2026-12-08 #26: it stayed 「読み込み中」).
+ * `st`: the placement's state (P3e: one per placement). `retrying`: 「読み込み中」 was set by 「もう一度」 (not forced by the
+ * display test), so the failure of the newest fetch ends it as 失敗 — also a fetch for another key started meanwhile
+ * (review 2026-12-08 #26: it stayed 「読み込み中」).
  */
-export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>>; retrying?: boolean };
+export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean; again?: boolean; st: SourceState; retrying?: boolean };
+/** `st`: the state the display test chose (`setState`); a placement made later starts in it. */
+export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>> };
 
 export type SourceOpts<T> = Readonly<{ adapter?: SourceAdapter<T>; refreshMs?: number | null }>;
 
@@ -52,8 +55,9 @@ export type Source<T> = Readonly<{
   runtime: (d: Dashboard) => SourceRuntime<T>;
   /** The content of a placement (the sample for `key` from the start). */
   place: (d: Dashboard, id: string, key: string) => SourcePlace<T>;
-  state: (d: Dashboard) => SourceState;
-  /** Display test hook: force one of the 5 states. */
+  /** The state of placement `id` (without `id`: the one the display test chose). */
+  state: (d: Dashboard, id?: string) => SourceState;
+  /** Display test hook: force one of the 5 states on every placement. */
   setState: (d: Dashboard, st: SourceState) => void;
   /** 「もう一度」「接続する」: 読み込み中 → 届いたら通常（失敗なら失敗）. */
   retry: (d: Dashboard, id: string, key: string, opts?: SourceOpts<T>) => void;
@@ -101,25 +105,25 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const r = runtime(d);
     let p = r.places[id];
     if (!p) {
-      r.places[id] = { key, val: def.initial(key), at: d.now(), busy: false };
+      r.places[id] = { key, val: def.initial(key), at: d.now(), busy: false, st: r.st };
       p = r.places[id];
     }
     return p;
   };
   /** After a fetch: the state it settles in (a state forced by the display test is kept). */
-  const settle = (r: SourceRuntime<T>, val: T): void => {
+  const settle = (r: SourcePlace<T>, val: T): void => {
     if (r.st === 'load' || r.st === 'stale') r.st = def.empty?.(val) ? 'empty' : 'ok';
     r.retrying = false;
   };
   /** After the newest fetch failed: 更新中, or 読み込み中 that 「もう一度」 set, becomes 失敗. */
-  const failed = (r: SourceRuntime<T>, again = false): void => {
+  const failed = (r: SourcePlace<T>, again = false): void => {
     if (r.st === 'stale' || (r.st === 'load' && (again || r.retrying))) r.st = 'err';
     r.retrying = false;
   };
 
   const retry = (d: Dashboard, id: string, key: string, opts: SourceOpts<T> = {}): void => {
-    const r = runtime(d);
     const p = place(d, id, key);
+    const r = p;
     r.st = 'load';
     r.retrying = true;
     const g = nextGen(p);
@@ -142,8 +146,8 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
   const use = (d: Dashboard, id: string, key: () => string, opts: SourceOpts<T> = {}): SourcePlace<T> => {
     const adapter = opts.adapter ?? def.adapter();
     const refreshMs = opts.refreshMs === undefined ? def.refreshMs : opts.refreshMs;
-    const r = runtime(d);
     const p = place(d, id, key());
+    const r = p;
     let running: { ac: AbortController; key: string; g: number; again: boolean } | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
@@ -209,7 +213,11 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
 
   return {
     runtime, place, retry, use,
-    state: d => runtime(d).st,
-    setState: (d, st) => { const r = runtime(d); r.st = st; r.retrying = false; },
+    state: (d, id) => (id !== undefined ? runtime(d).places[id]?.st : undefined) ?? runtime(d).st,
+    setState: (d, st) => {
+      const r = runtime(d);
+      r.st = st;
+      for (const p of Object.values(r.places)) { p.st = st; p.retrying = false; }
+    },
   };
 }

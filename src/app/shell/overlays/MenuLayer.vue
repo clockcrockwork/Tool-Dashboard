@@ -25,7 +25,7 @@ const role = computed(() => (d.ui.mn?.kind === 'select' ? 'listbox' : 'menu'));
 const label = computed(() => {
   const mn = d.ui.mn;
   if (!mn) return '';
-  return mn.kind === 'select' ? d.ui.mnAt?.al ?? '' : (defOf(mn.id)?.n ?? '') + ' の操作';
+  return mn.kind === 'select' ? d.ui.mnAt?.al ?? '' : (defOf(mn.id) ? d.nameOf(mn.id) : '') + ' の操作';
 });
 const geo = computed(() => {
   const mn = d.ui.mn;

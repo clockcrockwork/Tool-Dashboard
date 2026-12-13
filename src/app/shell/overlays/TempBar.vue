@@ -10,7 +10,7 @@ import { targetBoard } from '../../store/sheets';
 
 const d = useDash();
 const open = computed(() => !!d.ui.temp && d.ui.big === d.ui.temp);
-const name = computed(() => (d.ui.temp ? defOf(d.ui.temp)?.n ?? '' : ''));
+const name = computed(() => (d.ui.temp && defOf(d.ui.temp) ? d.nameOf(d.ui.temp) : ''));
 const place = computed(() => '「' + targetBoard(d).n + '」に追加');
 </script>
 

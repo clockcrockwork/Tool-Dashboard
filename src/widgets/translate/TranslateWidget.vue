@@ -9,6 +9,8 @@
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
+import { choosePlacement } from '../../app/shell/sheets/selectMenu';
+import { MEMO_ID } from '../memo/append';
 import { collapse } from '../../app/store/overlays';
 import { BIG_D, SMALL_D, isBig } from '../shared/front';
 import { aiOf, aiRefresh, bandAct, bandOf } from '../localai/status';
@@ -78,7 +80,7 @@ function toggleBig(): void {
           <button class="abb" aria-label="入力を消す" @pointerdown.prevent @click="trClear(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
           <button class="abb" aria-label="訳文をコピー" @click="trCopy(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
           <button class="abb" aria-label="訳文を別の端末へ送る" @click="trSend(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button>
-          <button class="abb" aria-label="訳文をメモに送る" @click="trToMemo(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button>
+          <button class="abb" aria-label="訳文をメモに送る" @click="e => choosePlacement(d, MEMO_ID, '送るメモ', e, to => { trToMemo(d, w.id, to); })"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button>
         </template>
         <span class="abs" />
         <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button>

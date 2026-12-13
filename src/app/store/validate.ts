@@ -6,9 +6,19 @@
  */
 import { z } from 'zod';
 import { REGISTRY, type Field, type FieldValue } from '../registry/registry';
+import { isInstanceId, kindOf } from '../registry/instances';
 
 /** 1行の入力欄 (`tx`) の長さの上限. */
 export const TX_MAX = 2000;
+/** Settings every placement of a kind that can be placed more than once may have (P3e), besides the kind's own `f`. */
+export const NAME_KEY = 'name';
+export const SRC_KEY = 'src';
+/** Longest name of a placement (P3e): a heading, a menu row and a toast must still fit. */
+export const NAME_MAX = 30;
+/** A placement's name as kept: one line, trimmed, at most `NAME_MAX` characters. */
+export function cleanName(v: string): string {
+  return [...v.replace(/\s+/g, ' ').trim()].slice(0, NAME_MAX).join('');
+}
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -59,6 +69,10 @@ function schemaFor(kind: string, f: Field): z.ZodType<FieldValue> {
  */
 export function checkField(kind: string, key: string, v: unknown): FieldValue | undefined {
   if (key === 'veil') return typeof v === 'boolean' ? v : undefined;
+  // P3e: the placement's own name (kinds that can be placed more than once; '' = the default 「メモ 2」).
+  if (key === NAME_KEY) return REGISTRY[kind]?.multi && typeof v === 'string' ? cleanName(v) : undefined;
+  // P3e: whose record the placement uses ('' = its own). Whether that placement still exists is checked when it is read.
+  if (key === SRC_KEY) return REGISTRY[kind]?.share && typeof v === 'string' && (v === '' || (isInstanceId(v) && kindOf(v) === kind)) ? v : undefined;
   const f = REGISTRY[kind]?.f.find(x => x.k === key);
   if (!f) return undefined;
   const r = schemaFor(kind, f).safeParse(v);

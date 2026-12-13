@@ -9,7 +9,7 @@
  */
 import { computed } from 'vue';
 import { useDash } from '../context';
-import { kindOf, nameOf } from '../registry/instances';
+import { kindOf } from '../registry/instances';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 import CoverCard from './CoverCard.vue';
@@ -17,7 +17,7 @@ import { PENDING_COVER } from './cover';
 
 const props = defineProps<{ id: string; mode: 'veil' | 'pending' }>();
 const d = useDash();
-const name = computed(() => nameOf(props.id));
+const name = computed(() => d.nameOf(props.id));
 const L = computed(() => d.layout.value);
 const page = computed(() => L.value.fullScreens.find(s => s.id === props.id)?.page ?? 0);
 const style = computed(() => ({
