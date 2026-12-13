@@ -12,6 +12,7 @@ import type { Dashboard } from './store';
 import { STORE_NOTE, detectEnv, envGuide, pendingToast, placeAt, selectOptions, sheetState, targetBoard, type EnvGuide, type SelectKey, type SelectOption } from './sheets';
 import type { DialogSpec, MenuAnchor, MenuSpec, NoticeBar } from './types';
 import { copyText } from './copy';
+import { applyUpdate } from '../pwa/pwa';
 
 // ---------------------------------------------------------------- icons (prototype `IX()`)
 export const MI = {
@@ -383,9 +384,13 @@ export function reloadDialog(d: Dashboard, stops: readonly string[]): DialogSpec
   };
 }
 
-/** The reload itself. The real reload arrives with the Service Worker in P3; until then it acts like the prototype. */
+/**
+ * The reload itself: the waiting version takes over and the page reloads (`applyUpdate`, P3c). Without a real new version
+ * (the display test 「新しい版」, development) it acts like the prototype.
+ */
 function doReload(d: Dashboard): void {
   Object.assign(d.ui, { upd: false, updLater: false, dlg: null });
+  if (applyUpdate()) return;
   d.toast('新しい版にしました（見本）', 'ok');
 }
 

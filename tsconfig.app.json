@@ -5,5 +5,8 @@
     "src/**/*.vue",
     "contracts/**/*.ts",
     "vite.config.ts"
+  ],
+  "exclude": [
+    "src/sw/**"
   ]
 }

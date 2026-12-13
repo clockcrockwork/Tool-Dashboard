@@ -10,6 +10,9 @@ import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
 import { WIDGET_RECORDS } from './widgets/records';
+import { startPwa } from './app/pwa/pwa';
+import { unreadTotal } from './app/store/overlays';
+import { detectEnv } from './app/store/sheets';
 
 type SavePicker = (opts: { suggestedName: string; types: { description: string; accept: Record<string, string[]> }[] }) => Promise<{
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
@@ -73,3 +76,22 @@ const owner = webLockOwner(browserLocks());
 // 知らせた発火の記録（タブ間で共有し、担当が移っても同じ発火を二度知らせない、fired.ts）.
 const fired = storageFiredLog(window.localStorage);
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
+
+// PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.
+const session = ((): Storage | null => { try { return window.sessionStorage; } catch { return null; } })();
+startPwa(dash, {
+  container: import.meta.env.PROD && 'serviceWorker' in navigator ? navigator.serviceWorker : null,
+  url: import.meta.env.BASE_URL + 'sw.js',
+  scope: import.meta.env.BASE_URL,
+  reload: () => { window.location.reload(); },
+  session,
+  win: window,
+  doc: document,
+  now: () => Date.now(),
+  storage: navigator.storage,
+  isApp: detectEnv() === 'app',
+  usedFonts: () => performance.getEntriesByType('resource').map(e => e.name).filter(n => n.endsWith('.woff2')),
+  badge: 'setAppBadge' in navigator && 'clearAppBadge' in navigator
+    ? { set: (n: number) => navigator.setAppBadge(n), clear: () => navigator.clearAppBadge() }
+    : undefined,
+}, { unread: () => unreadTotal(dash) });
