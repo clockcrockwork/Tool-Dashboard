@@ -6,9 +6,9 @@
 import { copyText } from './copy';
 import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
-import { defOf, kindOf } from '../registry/instances';
+import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
-import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, defaultNameOf, type Dashboard } from './store';
+import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
 import { checkCustomUrl } from './search-url';
 import { SRC_KEY } from './validate';
@@ -903,13 +903,13 @@ export function placementChoices(d: Dashboard, kind: string): string[] {
 
 /**
  * Names for a menu of placements of one kind: when two have the same name (a name can be given freely), each gets its
- * automatic name too (「メモ（メモ 2）」), so the menu tells them apart (レビュー 2026-12-13 #41).
+ * number too (「メモ（メモ 1）」「メモ（メモ 2）」), so the menu tells them apart (レビュー 2026-12-13 #41).
  */
 export function namesOf(d: Dashboard, ids: readonly string[]): string[] {
   const ns = ids.map(x => d.nameOf(x));
   return ids.map((x, i) => {
     const n = ns[i] ?? x;
-    return ns.filter(y => y === n).length > 1 ? n + '（' + defaultNameOf(x) + '）' : n;
+    return ns.filter(y => y === n).length > 1 ? n + '（' + (REGISTRY[kindOf(x)]?.n ?? x) + ' ' + String(instanceNo(x)) + '）' : n;
   });
 }
 
@@ -952,10 +952,14 @@ export function useRecordOf(d: Dashboard, id: string, owner: string): void {
   const cur = d.cfg[id]?.[SRC_KEY];
   const ownerSrc = owner === id ? '' : d.cfg[owner]?.[SRC_KEY];
   if ((typeof cur === 'string' ? cur : '') === want && d.ownerOf(id) === owner && !ownerSrc) return;
+  const idle = owner === id ? d.g.order.filter(x => x !== id && d.cfg[x]?.[SRC_KEY] === id && d.ownerOf(x) === x) : [];
   if (!d.setCfg(id, SRC_KEY, want)) return;
   // The chosen placement shows its own record (it is offered only then), so a 「記録」 it still names is not in effect:
   // cleared, so the two do not point at each other and nothing changes later when one of them is cleared.
   if (typeof ownerSrc === 'string' && ownerSrc !== '') d.setCfg(owner, SRC_KEY, '');
+  // Back to its own record: a 「記録」 of another placement that names this one and was not in effect (the other half of a
+  // loop) would take effect now and silently change what that placement shows; it is cleared (レビュー 2026-12-13 #41).
+  for (const x of idle) d.setCfg(x, SRC_KEY, '');
   d.undoable(owner === id ? d.nameOf(id) + ' は自分の記録に戻りました' : d.nameOf(id) + ' は「' + d.nameOf(owner) + '」の記録を使います');
 }
 

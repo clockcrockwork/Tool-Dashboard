@@ -254,7 +254,25 @@ describe('レビュー 2026-12-13 #41', () => {
     useRecordOf(d, 'memo#2', 'memo#2');
     expect(d.cfg['memo#2']?.[SRC_KEY]).toBe('');
     expect(lastToast(d)).toBe('メモ 2 は自分の記録に戻りました');
-    expect(d.ownerOf('memo')).toBe('memo#2');
+    // The other half of the loop is cleared too, so メモ keeps showing its own record (next test).
+    expect(d.ownerOf('memo')).toBe('memo');
+  });
+  it('a loop: back to its own record leaves the other placement showing what it showed (its idle 「記録」 is cleared)', () => {
+    const { d } = make();
+    d.addInstance('memo');
+    d.setData<MemoData>('memo', { ...d.dataOf<MemoData>('memo'), text: 'A' });
+    d.setData<MemoData>('memo#2', { ...d.dataOf<MemoData>('memo#2'), text: 'B' });
+    d.setCfg('memo', SRC_KEY, 'memo#2');
+    d.setCfg('memo#2', SRC_KEY, 'memo');
+    useRecordOf(d, 'memo#2', 'memo#2');
+    expect(text(d, 'memo')).toBe('A');
+    expect(text(d, 'memo#2')).toBe('B');
+    expect(d.cfg.memo?.[SRC_KEY]).toBe('');
+    // A choice that is in effect is not touched.
+    d.addInstance('memo');
+    useRecordOf(d, 'memo#3', 'memo');
+    useRecordOf(d, 'memo', 'memo');
+    expect(d.ownerOf('memo#3')).toBe('memo');
   });
   it('one choice per record in 「どれに」; two placements with the same name get their automatic names too', () => {
     const { d } = make();
@@ -264,7 +282,7 @@ describe('レビュー 2026-12-13 #41', () => {
     expect(placementChoices(d, 'memo')).toEqual(['memo', 'memo#3']);
     d.setCfg('memo#3', NAME_KEY, 'メモ');
     pickPlacement(d, 'memo', () => undefined, () => undefined);
-    expect(selectOptions(d, 'pick').map(o => o.n)).toEqual(['メモ（メモ）', 'メモ（メモ 3）']);
+    expect(selectOptions(d, 'pick').map(o => o.n)).toEqual(['メモ（メモ 1）', 'メモ（メモ 3）']);
   });
   it('a placement taken off a board is offered as a record with 「外しています」', () => {
     const { d } = make();
