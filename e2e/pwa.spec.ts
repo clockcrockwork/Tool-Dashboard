@@ -5,7 +5,15 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
  * 入れ替える（勝手に再読み込みしない）。Service Worker は本番のビルドだけなので、playwright.config.ts が :4191 で出している
  * 本番のビルド（`LGD_PROD_URL` で別のものも指せる）に対して、Chromium（PC・スマホ）と WebKit（スマホ）で回す。
  */
-const PROD = process.env.LGD_PROD_URL ?? 'http://127.0.0.1:4191/';
+const BASE = new URL(process.env.LGD_PROD_URL ?? 'http://127.0.0.1:4191/');
+/** Each project has its own port of the test server (its own 「deployment」, e2e/support/prod-server.mjs): the next three. */
+const PROJECTS = ['desktop-chromium', 'mobile-chromium', 'mobile-webkit'];
+function prodUrl(): string {
+  const u = new URL(BASE.href);
+  u.port = String(Number(BASE.port) + 1 + Math.max(0, PROJECTS.indexOf(test.info().project.name)));
+  return u.href;
+}
+let PROD = BASE.href;
 
 test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP', serviceWorkers: 'allow' });
 
@@ -27,16 +35,22 @@ async function openInstalled(page: Page): Promise<void> {
 }
 
 /**
- * A new deployment for this context only: the test server (e2e/support/prod-server.mjs) then serves `sw.js` changed by one
- * byte, and the browser installs it as a new version. (Playwright's routing does not see the worker's own script.)
+ * A new deployment on this project's port (e2e/support/prod-server.mjs): `sw.js` then has another version, and the browser
+ * installs it as a new one. (Playwright's routing does not see the worker's own script.)
  */
 async function deployNewVersion(context: BrowserContext, tag: string): Promise<void> {
-  await context.addCookies([{ name: 'lgd-sw', value: tag, url: PROD }]);
+  const res = await context.request.get(new URL('__lgd-deploy?tag=' + tag, PROD).href);
+  expect(res.status()).toBe(204);
 }
 
 const band = (page: Page) => page.locator('.rcv.open').filter({ hasText: '新しい版があります' });
 
 test.describe('PWA', () => {
+  // Every test starts from the build as it is.
+  test.beforeEach(async ({ context }) => {
+    PROD = prodUrl();
+    await deployNewVersion(context, '');
+  });
 
   test('マニフェストとアイコンが配信され、ページから指されている', async ({ page, request }) => {
     await page.goto(PROD);
@@ -85,6 +99,43 @@ test.describe('PWA', () => {
     await expect(band(page)).toHaveCount(0);
     // The new one is active now: no version waits.
     expect(await page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting)).toBe(false);
+  });
+
+  test('入れ替わるたびに、その版と1つ前の版のキャッシュだけが残る', async ({ page, context }) => {
+    await openInstalled(page);
+    const apps = (): Promise<string[]> => page.evaluate(async () => (await caches.keys()).filter(k => k.startsWith('lgd-app-')));
+    const [first] = await apps();
+    expect(first).toBeTruthy();
+    for (const tag of ['b', 'c']) {
+      await deployNewVersion(context, tag);
+      await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
+      await band(page).getByRole('button', { name: '再読み込み' }).click();
+      await expect(page.locator('.toast').filter({ hasText: '新しい版にしました' })).toBeVisible();
+      await expect.poll(apps).toContain(first + '-' + tag);
+    }
+    await expect.poll(apps).toEqual([first + '-b', first + '-c']);
+    // Still opens offline from the new version.
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator('.w[data-w="todo"]')).toBeVisible();
+    await context.setOffline(false);
+  });
+
+  test('古い版の部品が読めなかったら（vite:preloadError）、「あとで」のあとでも帯を出し直す', async ({ page, context }) => {
+    await openInstalled(page);
+    await deployNewVersion(context, 'd');
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
+    await band(page).getByRole('button', { name: 'あとで' }).click();
+    await expect(band(page)).toHaveCount(0);
+    // Some time later (the toast of 「あとで」 is gone; on a phone it sits over the band). The pointer leaves the toast, which
+    // stays while hovered.
+    await page.mouse.move(5, 300);
+    await expect(page.locator('.toast').filter({ hasText: '次に開いたときに新しい版になります' })).toHaveCount(0, { timeout: 10_000 });
+    // What Vite fires when a lazy part of this (old) version cannot be loaded.
+    await page.evaluate(() => { window.dispatchEvent(new Event('vite:preloadError')); });
+    await expect(band(page)).toBeVisible();
+    await band(page).getByRole('button', { name: '再読み込み' }).click();
+    await expect(page.locator('.toast').filter({ hasText: '新しい版にしました' })).toBeVisible();
   });
 
   test('新しい版: 「あとで」はその起動の間は出さない。別のタブが入れ替えたら、このタブにも帯が出る', async ({ page, context }) => {

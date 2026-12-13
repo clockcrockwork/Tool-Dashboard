@@ -31,6 +31,7 @@ export default defineConfig({
   webServer: [
     { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },
     // The production build (e2e/production.spec.ts, e2e/pwa.spec.ts): the Service Worker exists only there (P3c).
-    { command: 'npm run build && node e2e/support/prod-server.mjs 4191', url: 'http://127.0.0.1:4191', reuseExistingServer: !process.env.CI, timeout: 180_000 },
+    // Never reused: a server left from an earlier run would serve an old build.
+    { command: 'npm run build && node e2e/support/prod-server.mjs 4191 4192 4193 4194', url: 'http://127.0.0.1:4191', reuseExistingServer: false, timeout: 180_000 },
   ],
 });

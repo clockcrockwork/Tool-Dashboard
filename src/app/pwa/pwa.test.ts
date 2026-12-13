@@ -146,6 +146,8 @@ describe('startPwa: 新しい版の帯（実装ガイド 7.2「新しい版が�
     expect(applyUpdate()).toBe(true);
     await vi.advanceTimersByTimeAsync(TAKEOVER_WAIT_MS);
     expect(h.reloads).toBe(1);
+    // The version may still wait: no 「新しい版にしました」 next to the band.
+    expect(h.store.has(UPDATED_KEY)).toBe(false);
     stop();
   });
 
@@ -160,7 +162,35 @@ describe('startPwa: 新しい版の帯（実装ガイド 7.2「新しい版が�
     expect(h.reloads).toBe(0);
     updGo(d);
     expect(h.reloads).toBe(1);
+    expect(h.store.get(UPDATED_KEY)).toBe('1');
     stop();
+  });
+
+  it('a part of the old version that is gone (vite:preloadError) shows the band again, also after 「あとで」', async () => {
+    const d = dash();
+    const c = new Container(true);
+    const h = host(c);
+    const stop = startPwa(d, h);
+    await flush();
+    c.reg.arrive();
+    updLater(d);
+    expect(updOpen(d)).toBe(false);
+    h.win.emit('vite:preloadError');
+    expect(updOpen(d)).toBe(true);
+    updGo(d);
+    expect(c.reg.waiting?.sent).toEqual([{ type: 'skip-waiting' }]);
+    stop();
+    expect(h.win.count('vite:preloadError')).toBe(0);
+    // Without a waiting version (the new one is active already): the band, and 「再読み込み」 reloads.
+    const d2 = dash();
+    const h2 = host(new Container(true));
+    const stop2 = startPwa(d2, h2);
+    await flush();
+    h2.win.emit('vite:preloadError');
+    expect(updOpen(d2)).toBe(true);
+    updGo(d2);
+    expect(h2.reloads).toBe(1);
+    stop2();
   });
 
   it('「あとで」 hides the band for this launch; without a real new version 「再読み込み」 stays the sample', async () => {

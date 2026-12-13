@@ -20,6 +20,9 @@ const M: Manifest = __LGD_SW__;
 const PREFIX = 'lgd-app-';
 const CACHE = PREFIX + M.version;
 const FONTS = 'lgd-fonts';
+/** The order the versions came in (`caches.keys()` is not in that order everywhere: WebKit lists them otherwise). */
+const META = 'lgd-meta';
+const ORDER_KEY = 'versions';
 const PAGE = 'index.html';
 /**
  * The page asks for its scripts with `crossorigin` (an `Origin` header) and servers may answer `Vary: Origin`; the cached
@@ -38,12 +41,16 @@ sw.addEventListener('install', (e) => {
 
 sw.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    // caches.keys() lists in the order they were made: keep this version and the newest older one.
-    const apps = (await caches.keys()).filter(k => k.startsWith(PREFIX) && k !== CACHE);
-    await Promise.all(apps.slice(0, -1).map(k => caches.delete(k)));
+    // Keep this version and the one before it (by the order they came in, written here).
+    const meta = await caches.open(META);
+    const order = await readOrder(meta);
+    const before = order.filter(k => k !== CACHE).at(-1);
+    const keep = new Set([CACHE, ...(before ? [before] : [])]);
+    await Promise.all((await caches.keys()).filter(k => k.startsWith(PREFIX) && !keep.has(k)).map(k => caches.delete(k)));
+    await meta.put(abs(ORDER_KEY), new Response(JSON.stringify([...keep].reverse())));
     const fc = await caches.open(FONTS);
-    const keep = fontSet();
-    await Promise.all((await fc.keys()).filter(r => !keep.has(r.url)).map(r => fc.delete(r)));
+    const own = fontSet();
+    await Promise.all((await fc.keys()).filter(r => !own.has(r.url)).map(r => fc.delete(r)));
     // The first install takes the open page at once (its lazy parts then come from the cache too).
     await sw.clients.claim();
   })());
@@ -71,6 +78,13 @@ sw.addEventListener('message', (e) => {
   if (msg.type === 'skip-waiting') void sw.skipWaiting();
   else if (msg.type === 'keep-fonts') e.waitUntil(keepFonts(msg.urls).catch(() => undefined));
 });
+
+async function readOrder(meta: Cache): Promise<string[]> {
+  try {
+    const v: unknown = await (await meta.match(abs(ORDER_KEY)))?.json();
+    return Array.isArray(v) ? v.filter((k): k is string => typeof k === 'string') : [];
+  } catch { return []; }
+}
 
 async function page(req: Request): Promise<Response> {
   const hit = await (await caches.open(CACHE)).match(abs(PAGE), MATCH);

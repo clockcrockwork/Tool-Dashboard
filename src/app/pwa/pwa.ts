@@ -11,6 +11,8 @@
  * - 別のタブが入れ替えたときは、このタブは古い版のまま動いているので、帯を出す（押せば読み込み直すだけ）。
  * - 新しい版を見に行くのは、ブラウザに任せる（開いたとき）ほか、画面がまた見えたときとオンラインに戻ったとき、前に
  *   見てから1時間たっていれば（何も起きなければ何もしない、idle）。
+ * - 古い版のまま開いているタブが、まだ読んでいない部品を読めなかったとき（その間に2回以上入れ替わり、その版のキャッシュが
+ *   もう無い。Vite の `vite:preloadError`）は、「あとで」を選んでいても帯を出し直す（何も言わずに開かないままにしない）。
  */
 import { watch } from 'vue';
 import type { Dashboard } from '../store/store';
@@ -95,6 +97,10 @@ export function startPwa(d: Dashboard, host: PwaHost, opts: { unread?: () => num
 
   const show = (): void => { pending = true; d.ui.upd = true; };
   const reload = (): void => { clearTimeout(takeover); host.reload(); };
+  /** 「新しい版にしました」 after the reload: only when this tab really runs the new version then. */
+  const markUpdated = (): void => {
+    try { host.session?.setItem(UPDATED_KEY, '1'); } catch { /* storage refused: no toast after the reload */ }
+  };
   const listen = (t: Target, type: string, fn: Listener): void => {
     t.addEventListener(type, fn);
     cleanups.push(() => { t.removeEventListener(type, fn); });
@@ -108,8 +114,7 @@ export function startPwa(d: Dashboard, host: PwaHost, opts: { unread?: () => num
       try { c.controller?.postMessage({ type: 'keep-fonts', urls: host.usedFonts?.() ?? [] }); } catch { /* ignore */ }
       return;
     }
-    if (requested) reload();
-    else show();
+    if (requested) { markUpdated(); reload(); } else show();
   });
 
   const watchInstall = (r: SwRegistration): void => {
@@ -133,16 +138,20 @@ export function startPwa(d: Dashboard, host: PwaHost, opts: { unread?: () => num
   };
   listen(host.doc, 'visibilitychange', () => { if (host.doc.visibilityState === 'visible') check(); });
   listen(host.win, 'online', check);
+  // A part of the old version is gone (two or more versions came since this tab opened): ask for the reload again.
+  listen(host.win, 'vite:preloadError', () => { d.ui.updLater = false; show(); });
 
   applyFn = () => {
     if (!pending) return false;
-    try { host.session?.setItem(UPDATED_KEY, '1'); } catch { /* storage refused: no toast after the reload */ }
     const w = reg?.waiting;
     if (w) {
       requested = true;
       w.postMessage({ type: 'skip-waiting' });
+      // Never taken over: reload all the same, without 「新しい版にしました」 (the version may still wait).
       takeover = setTimeout(reload, TAKEOVER_WAIT_MS);
     } else {
+      // Another tab took the new version already: the reload runs it.
+      markUpdated();
       reload();
     }
     return true;
