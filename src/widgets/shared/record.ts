@@ -30,7 +30,8 @@ export type RecSlot<T> = {
 export type RecordDef<T> = Readonly<{
   /** Record key of a placement (starts with the placement ID). */
   key: (id: string) => string;
-  initial: (now: number) => T;
+  /** The value when nothing is stored (`id`: the placement, so a second one can start differently). */
+  initial: (now: number, id: string) => T;
   /** Checks a stored value (unknown items dropped, limits applied). */
   read: (raw: unknown) => RecRead<T>;
   /** The plain value written. */
@@ -79,7 +80,7 @@ export function asyncRecord<T>(def: RecordDef<T>): AsyncRecord<T> {
         return;
       }
       slot.locked = false;
-      slot.value = r.state === 'ok' ? r.value : def.initial(d.now());
+      slot.value = r.state === 'ok' ? r.value : def.initial(d.now(), id);
     }, () => { /* reported by records.onError; the slot keeps what it has */ });
   };
   const save = (d: Dashboard, id: string, slot: RecSlot<T>): void => {
@@ -104,14 +105,14 @@ export function asyncRecord<T>(def: RecordDef<T>): AsyncRecord<T> {
     const m = of(d);
     const cur = m[id];
     if (cur) return cur;
-    m[id] = { value: def.initial(d.now()), loading: !!d.records, locked: false };
+    m[id] = { value: def.initial(d.now(), id), loading: !!d.records, locked: false };
     const slot = m[id];
     waits.set(slot, load(d, id, slot));
     return slot;
   };
   return {
     ensure,
-    peek: (d, id) => of(d)[id] ?? { value: def.initial(d.now()), loading: false, locked: false },
+    peek: (d, id) => of(d)[id] ?? { value: def.initial(d.now(), id), loading: false, locked: false },
     set: (d, id, value) => {
       const slot = ensure(d, id);
       slot.value = value;

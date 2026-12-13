@@ -17,13 +17,12 @@ import { BY_MINUTE, useShownBy } from '../shared/time';
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const rt = rssSource.runtime(d);
 const place = rssSource.use(d, w.id, () => RSS_KEY);
 const v = computed(() => rssView(place.val, rssFeedOf(d, w.id)));
-const stc = computed(() => stateClass(rt.st));
+const stc = computed(() => stateClass(place.st));
 /** 失敗の「最終更新」は分の単位（毎秒描き直さない、#30）. */
 const minute = useShownBy(d, w.id, BY_MINUTE);
-const st = computed(() => stateText(rt.st, rt.st === 'err' ? minute.value : 0));
+const st = computed(() => stateText(place.st, place.st === 'err' ? minute.value : 0));
 </script>
 
 <template>

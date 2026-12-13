@@ -83,8 +83,12 @@ describe('refresh / keys / lazy / icon / share', () => {
   it('no implemented kind is lazy (the first 7 keep rendering as before)', () => {
     for (const id of STARTER) expect(def(id).lazy, id).toBe(false);
   });
-  it('icon and share stay undefined until decided (実装ガイド 7.6)', () => {
-    for (const r of defs) { expect(r.icon).toBeUndefined(); expect(r.share).toBeUndefined(); }
+  it('icon stays undefined until decided (実装ガイド 7.6)', () => {
+    for (const r of defs) expect(r.icon).toBeUndefined();
+  });
+  it('share: only the kinds that keep their record in their own section, and only those that can be placed more than once (P3e)', () => {
+    expect(defs.filter(r => r.share).map(r => r.id).sort()).toEqual(['counter', 'habit', 'links', 'memo']);
+    for (const r of defs) if (r.share) expect(r.multi).toBe(true);
   });
   it('the year only changes the countdown default', () => {
     const a = buildRegistry(2026), b = buildRegistry(2027);

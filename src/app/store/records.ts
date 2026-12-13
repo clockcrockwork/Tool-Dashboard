@@ -98,9 +98,9 @@ export function broadcastChannel(name = 'lgd-records'): RecordChannel | undefine
 }
 
 /** The notice of a failed operation, named after the placement its key starts with (「スケッチを保存できませんでした」). */
-export function recordErrorText(e: RecordError): string {
+export function recordErrorText(e: RecordError, name0: (id: string) => string = nameOf): string {
   const id = e.key.split(':')[0] ?? '';
-  const name = isInstanceId(id) ? nameOf(id) : '記録';
+  const name = isInstanceId(id) ? name0(id) : '記録';
   if (e.op === 'get' || e.op === 'keys') return name + 'を読み込めませんでした';
   const full = e.error instanceof Error || e.error instanceof DOMException ? e.error.name === 'QuotaExceededError' : false;
   return (full ? '容量がいっぱいで、' : '') + name + 'を保存できませんでした';
@@ -109,6 +109,8 @@ export function recordErrorText(e: RecordError): string {
 /** What `toastRecordErrors` needs of the Dashboard. */
 export type RecordNoticeTarget = {
   toast: (text: string, kind: 'warn') => unknown;
+  /** The placement's name (「表 2」, P3e). */
+  nameOf: (id: string) => string;
   readonly ui: { readonly toasts: readonly { readonly text: string; readonly out?: boolean }[] };
 };
 
@@ -120,7 +122,7 @@ export type RecordNoticeTarget = {
 export function toastRecordErrors(rs: RecordStore, d: RecordNoticeTarget): RecordStore {
   rs.onError = (e) => {
     if (e.key.startsWith('@')) return;
-    const text = recordErrorText(e);
+    const text = recordErrorText(e, id => d.nameOf(id));
     if (!d.ui.toasts.some(t => t.text === text && !t.out)) d.toast(text, 'warn');
   };
   return rs;

@@ -7,6 +7,8 @@
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
+import { choosePlacement } from '../../app/shell/sheets/selectMenu';
+import { MEMO_ID } from '../memo/append';
 import { dayStart, useShownNow } from '../shared/time';
 import type { AgendaData } from './data';
 import { AGENDA_EMPTY, eventRows } from './agenda';
@@ -18,9 +20,9 @@ const now = useShownNow(d, w.id);
 const day = computed(() => dayStart(now.value));
 const rows = computed(() => eventRows(w.data<AgendaData>().events, day.value));
 
-/** 「メモを開く」: the first メモ placement (`memo`), like メモ adds to the first 予定 (choosing another one comes with 複数配置, P3). */
-function toMemo(): void {
-  d.openWidget('memo');
+/** 「メモを開く」: the メモ on a board, or the one chosen when there are two or more (P3e). */
+function toMemo(e: Event): void {
+  choosePlacement(d, MEMO_ID, '開くメモ', e, id => { d.openWidget(id); });
 }
 </script>
 

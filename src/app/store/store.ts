@@ -9,7 +9,7 @@
  */
 import { computed, reactive, watch, type ComputedRef, type WatchStopHandle } from 'vue';
 import { REGISTRY, fieldDefault, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
-import { defOf, isInstanceId, kindOf, nameOf, nextInstanceId, sortInstances } from '../registry/instances';
+import { defOf, instanceNo, isInstanceId, kindOf, nameOf, nextInstanceId, sortInstances } from '../registry/instances';
 import { computeLayout, isFullScreen, sizeOf, type Layout, type Pin } from '../layout/layout';
 import { ACCENTS, defaultGlobal, defaultUi, renumber } from './defaults';
 import {
@@ -17,7 +17,7 @@ import {
   parseWidgetSection, readGlobal, readWidget, sanitizeCfg, sanitizeGlobal, widgetKey,
   type LockReason, type SectionStore, type WidgetSection,
 } from './persist';
-import { checkField, envelopeHeader } from './validate';
+import { NAME_KEY, SRC_KEY, checkField, envelopeHeader } from './validate';
 import { backStep } from './back';
 import type { RecordKind, RecordStore } from './records';
 import type { DialogSpec, GlobalSection, GlobalSettings, Panel, Toast, ToastAct, ToastKind, UiState, WidgetCfg, WidgetDataDef } from './types';
@@ -72,6 +72,12 @@ export type SectionSnapshot = Readonly<{
 export function veilSetting(cfg: Readonly<Record<string, unknown>> | undefined, def: Pick<WidgetDef, 'priv'> | undefined): boolean {
   const c = cfg?.veil;
   return typeof c === 'boolean' ? c : !!def?.priv;
+}
+
+/** The name of a placement without a name of its own: the kind name, with its number from the second one on (「メモ 2」). */
+export function defaultNameOf(id: string): string {
+  const n = instanceNo(id);
+  return nameOf(id) + (n >= 2 ? ' ' + String(n) : '');
 }
 
 /** Prefix of every key the dashboard saves (`lgd.v1:global`, `lgd.v1:w:<配置ID>`). */
@@ -374,11 +380,40 @@ export class Dashboard {
   setG<K extends keyof GlobalSettings>(key: K, v: GlobalSettings[K]): void {
     this.g.gs[key] = v;
   }
+  /**
+   * The name a placement is shown by (P3e): its own name if it has one, else the kind name, with the number from the second
+   * one on (「メモ」, 「メモ 2」). The first placement of every kind keeps the name it always had.
+   */
+  nameOf(id: string): string {
+    const own = this.cfg[id]?.[NAME_KEY];
+    return typeof own === 'string' && own !== '' ? own : defaultNameOf(id);
+  }
+  /**
+   * The placement whose record `id` uses (P3e): another placement of the same kind when its 「記録」 setting names one that
+   * still exists and uses its own record, else `id` itself. One step only, so a record is always owned by a placement that
+   * keeps it; a setting that no longer fits (the other placement is gone, or uses a third one's record) falls back to the
+   * placement's own record, which is never removed by choosing another.
+   */
+  ownerOf(id: string): string {
+    const src = this.srcOf(id);
+    return src !== '' && this.srcOf(src) === '' ? src : id;
+  }
+  /** The other placement named by `id`'s 「記録」 setting, if it is one that exists ('' = none or not valid). */
+  private srcOf(id: string): string {
+    const v = this.cfg[id]?.[SRC_KEY];
+    if (typeof v !== 'string' || v === '' || v === id || kindOf(v) !== kindOf(id) || !REGISTRY[kindOf(id)]?.share) return '';
+    return this.g.order.includes(v) ? v : '';
+  }
+  /** Placements that use `id`'s record (P3e; their 「記録」 names it). */
+  sharersOf(id: string): string[] {
+    return this.g.order.filter(x => x !== id && this.ownerOf(x) === id);
+  }
+  /** A placement's record: the record of the placement it uses (`ownerOf`, P3e), its own by default. */
   dataOf<T>(id: string): T {
-    return this.data[id] as T;
+    return this.data[this.ownerOf(id)] as T;
   }
   setData<T>(id: string, v: T): void {
-    this.data[id] = v;
+    this.data[this.ownerOf(id)] = v;
   }
   /**
    * Writes a placement's section now instead of on the next tick, and says whether the store took it, so a widget that
@@ -432,7 +467,15 @@ export class Dashboard {
    * 「表示する」. Takes precedence everywhere: board, front view, temporary use, full screen, state overlay, 1×1 notices.
    */
   veiled(id: string): boolean {
-    return this.g.gs.veil && !this.ui.peek[id] && this.veilOf(id);
+    return this.g.gs.veil && !this.ui.peek[id] && this.veilsRecord(id);
+  }
+  /**
+   * The placement hides in public, or shows a record whose owner does (P3e: a placement that uses another one's record must
+   * not show what the owner hides; レビュー 2026-12-13 #41).
+   */
+  veilsRecord(id: string): boolean {
+    const owner = this.ownerOf(id);
+    return this.veilOf(id) || (owner !== id && this.veilOf(owner));
   }
   /** The toasts on screen, and how many notices that stay wait behind them (「ほか N 件」). */
   shownToasts(): { list: Toast[]; more: number } {
@@ -464,7 +507,7 @@ export class Dashboard {
   screenLabel(i: number, sep: 'の' | '-'): string {
     const L = this.layout.value;
     const full = L.full[i];
-    if (full) return nameOf(full);
+    if (full) return this.nameOf(full);
     const gi = Math.max(0, L.phys[i] ?? 0);
     const f = L.first[gi] ?? 0;
     const many = L.phys.filter(x => x === gi).length > 1;
@@ -657,11 +700,13 @@ export class Dashboard {
   // ---------- placement ----------
   /** Remove from board (未配置). */
   unplace(id: string): void {
+    // A widget taken off while shown large (メモは狭い画面で書くと大きく表示) must not come back large when placed again.
+    if (this.ui.big === id) Object.assign(this.ui, { big: null, temp: null, ret: null });
     this.g.off = { ...this.g.off, [id]: true };
     const pins = { ...this.g.pins };
     delete pins[id];
     this.g.pins = pins;
-    this.undoable(nameOf(id) + ' をボードから外しました');
+    this.undoable(this.nameOf(id) + ' をボードから外しました');
   }
   place(id: string, groupId: string): void {
     const off = { ...this.g.off };
@@ -679,7 +724,7 @@ export class Dashboard {
    * Creates another placement of `kind` (`links#2`) on board `gid` (default: the first board) and returns its ID.
    * Refused (null) for unknown kinds, for kinds with `multi: false`, whose only placement is the kind ID itself, and at
    * `DATA_LIMITS.placements`.
-   * The UI for this (「ここにも置く」) and shared records (`share`) are P3; records are independent by default.
+   * Its record is its own (利用者の決定 2026-12-09: 既定は独立); using another placement's record is a setting (`ownerOf`).
    */
   addInstance(kind: string, gid?: string): string | null {
     const def = REGISTRY[kind];

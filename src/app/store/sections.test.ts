@@ -103,7 +103,8 @@ describe('#5 種類 ID と配置 ID', () => {
     expect(L.pos['clock#2']).toMatchObject({ page: 1, pg: true });
     expect(L.pos.clock).toMatchObject({ page: 0, w: 2, h: 1 });
     expect(L.pos.clock?.pg).toBeUndefined();
-    expect(d.screenLabel(1, 'の')).toBe('時計');
+    // The second clock is named with its number (P3e).
+    expect(d.screenLabel(1, 'の')).toBe('時計 2');
     // A kind without pg cannot be full-screen even if pgW says so.
     const L2 = computeLayout({ width: 1440, height: 900 }, { ...d.g, dens: 1, pgW: { todo: true } });
     expect(L2.fullScreens).toEqual([]);

@@ -17,13 +17,12 @@ import { BY_MINUTE, useShownBy } from '../shared/time';
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const rt = githubSource.runtime(d);
 const place = githubSource.use(d, w.id, () => GITHUB_KEY);
 const rows = computed(() => prRows(place.val));
-const stc = computed(() => stateClass(rt.st));
+const stc = computed(() => stateClass(place.st));
 /** 失敗の「最終更新」は分の単位（毎秒描き直さない、#30）. */
 const minute = useShownBy(d, w.id, BY_MINUTE);
-const st = computed(() => stateText(rt.st, rt.st === 'err' ? minute.value : 0));
+const st = computed(() => stateText(place.st, place.st === 'err' ? minute.value : 0));
 </script>
 
 <template>

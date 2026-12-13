@@ -6,11 +6,12 @@
 import { copyText } from './copy';
 import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
-import { defOf, kindOf, nameOf } from '../registry/instances';
+import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
 import type { GlobalSettings } from './types';
 import { checkCustomUrl } from './search-url';
+import { SRC_KEY } from './validate';
 
 // ---------------------------------------------------------------- search (仕様書 2章「ウィジェットを探す」)
 
@@ -195,13 +196,40 @@ export function placeAt(d: Dashboard, id: string, gid: string, stay: boolean): b
   d.g.order = [...d.g.order.filter(x => x !== id), id];
   if (!stay) follow(d, id);
   flashOn(d, id);
-  d.undoable(nameOf(id) + ' を「' + boardNameOf(d, gid) + '」に' + (wasOff ? '追加' : '移動') + 'しました');
+  d.undoable(d.nameOf(id) + ' を「' + boardNameOf(d, gid) + '」に' + (wasOff ? '追加' : '移動') + 'しました');
   return true;
+}
+
+/** Placements of `kind` in board order that are on a board (P3e). */
+export function placedOf(d: Dashboard, kind: string): string[] {
+  return d.g.order.filter(id => kindOf(id) === kind && !d.g.off[id] && defOf(id));
+}
+
+/**
+ * 「ここにも置く」 (実装ガイド 7.4, P3e): one more placement of a kind that can be placed more than once, on board `gid`.
+ * A placement of the kind that was taken off a board comes back first, with its settings and record (外したウィジェットは
+ * 「ウィジェットを追加」からいつでも戻せる; 外すのは削除ではない). Otherwise a new one, with its own settings and record
+ * (利用者の決定 2026-12-09: 既定は独立). Returns its ID, or null when nothing was added (the kind is not implemented, or
+ * `DATA_LIMITS.placements` is reached; the reason is shown).
+ */
+export function placeAnother(d: Dashboard, kind: string, gid: string, stay: boolean): string | null {
+  if (!d.isReady(kind)) { pendingToast(d, kind); return null; }
+  const back = d.g.order.find(id => kindOf(id) === kind && d.g.off[id] && defOf(id));
+  if (back !== undefined) return placeAt(d, back, gid, stay) ? back : null;
+  const id = d.addInstance(kind, gid);
+  if (id === null) {
+    d.toast('ウィジェットは' + String(DATA_LIMITS.placements) + '個までです。これ以上置けません', 'warn');
+    return null;
+  }
+  if (!stay) follow(d, id);
+  flashOn(d, id);
+  d.undoable(d.nameOf(id) + ' を「' + boardNameOf(d, gid) + '」に追加しました');
+  return id;
 }
 
 /** 「〇〇 は準備中です」 (an add that did not happen; review #9). */
 export function pendingToast(d: Dashboard, id: string): void {
-  d.toast(nameOf(id) + ' は準備中です', 'info');
+  d.toast(d.nameOf(id) + ' は準備中です', 'info');
 }
 
 // ---------------------------------------------------------------- boards and presets
@@ -717,14 +745,14 @@ const FALLBACK_ITEMS: Readonly<Record<string, readonly EditItem[]>> = {
 };
 
 export function itemsOf(d: Dashboard, id: string): EditItem[] {
-  const v = d.data[id];
+  const v = d.dataOf<unknown>(id);
   if (Array.isArray(v)) return v as EditItem[];
   if (v && typeof v === 'object' && Array.isArray((v as { items?: unknown }).items)) return (v as { items: EditItem[] }).items;
   return [...(FALLBACK_ITEMS[kindOf(id)] ?? [])];
 }
 
 export function setItems(d: Dashboard, id: string, items: EditItem[]): void {
-  const v = d.data[id];
+  const v = d.dataOf<unknown>(id);
   if (Array.isArray(v)) d.setData(id, items);
   else d.setData(id, { ...(v && typeof v === 'object' ? v : {}), items });
 }
@@ -765,7 +793,7 @@ export function parseBulkLinks(txt: string): { url: string; label: string }[] {
 }
 
 /** Adds the pasted links to quick-link placement `id` (default: the first one). */
-export function bulkAddLinks(d: Dashboard, id = 'links'): void {
+export function bulkAddLinks(d: Dashboard, id: string): void {
   const s = sheetState(d);
   const got = parseBulkLinks(s.bulkTx);
   if (!got.length) return;
@@ -803,7 +831,7 @@ export function readIconFile(d: Dashboard, file: File | undefined, done: (url: s
 
 // ---------------------------------------------------------------- select menus (選択メニュー; drawn by the overlays layer)
 
-export type SelectKey = 'home' | 'tgt' | 'move' | `sunloc:${string}` | `f:${string}`;
+export type SelectKey = 'home' | 'tgt' | 'move' | 'src' | 'pick' | `sunloc:${string}` | `f:${string}`;
 export type SelectOption = { n: string; on: boolean; tap: () => void };
 
 /**
@@ -825,6 +853,18 @@ export function selectOptions(d: Dashboard, key: string): SelectOption[] {
     const sp = sel ? d.layout.value.pos[sel] : undefined;
     return groups.map((gr, gi) => ({ n: gr.n, on: !!sp && sp.gi === gi, tap: () => { if (sel) moveToBoard(d, sel, gr.id); } }));
   }
+  if (key === 'pick') {
+    const p = picks.get(d);
+    if (!p) return [];
+    const ns = namesOf(d, p.ids);
+    return p.ids.map((x, i) => ({ n: ns[i] ?? x, on: false, tap: () => { p.then(x); } }));
+  }
+  if (key === 'src') {
+    const sel = settingsTarget(d);
+    if (!sel) return [];
+    const cur = d.ownerOf(sel);
+    return recordChoices(d, sel).map(x => ({ n: x.n, on: x.id === cur, tap: () => { useRecordOf(d, sel, x.id); } }));
+  }
   if (key.startsWith('sunloc:')) {
     const id = key.slice('sunloc:'.length);
     if (kindOf(id) !== 'sun') return [];
@@ -840,6 +880,87 @@ export function selectOptions(d: Dashboard, key: string): SelectOption[] {
     return (f.o ?? []).map(o => ({ n: o, on: o === cur, tap: () => { d.setCfg(sel, fk, o); } }));
   }
   return [];
+}
+
+/** What the open 「どれに」 menu (`pick`) does with the chosen placement. */
+const picks = new WeakMap<Dashboard, { ids: string[]; then: (id: string) => void }>();
+
+/**
+ * The placements of `kind` another widget may send to or open (P3e: 翻訳・AIチャットの「メモに送る」、予定の「メモを開く」):
+ * those on a board, in board order; the first placement when none is.
+ */
+export function placementChoices(d: Dashboard, kind: string): string[] {
+  // One per record: two placements that show the same record would add to the same place (レビュー 2026-12-13 #41).
+  const seen = new Set<string>();
+  const on = placedOf(d, kind).filter((x) => {
+    const o = d.ownerOf(x);
+    if (seen.has(o)) return false;
+    seen.add(o);
+    return true;
+  });
+  return on.length ? on : [kind];
+}
+
+/**
+ * Names for a menu of placements of one kind: when two have the same name (a name can be given freely), each gets its
+ * number too (「メモ（メモ 1）」「メモ（メモ 2）」), so the menu tells them apart (レビュー 2026-12-13 #41).
+ */
+export function namesOf(d: Dashboard, ids: readonly string[]): string[] {
+  const ns = ids.map(x => d.nameOf(x));
+  return ids.map((x, i) => {
+    const n = ns[i] ?? x;
+    return ns.filter(y => y === n).length > 1 ? n + '（' + (REGISTRY[kindOf(x)]?.n ?? x) + ' ' + String(instanceNo(x)) + '）' : n;
+  });
+}
+
+/**
+ * Runs `then` with the placement of `kind` to use: at once when there is one, else after the user chose it in the 「どれに」
+ * menu (利用者の決定 2026-12-13: メモが2つ以上あるときだけ選ぶ). `open(key)` opens that select menu at the pressed button.
+ */
+export function pickPlacement(d: Dashboard, kind: string, open: (key: SelectKey) => void, then: (id: string) => void): void {
+  const ids = placementChoices(d, kind);
+  if (ids.length <= 1) { then(ids[0] ?? kind); return; }
+  picks.set(d, { ids, then });
+  open('pick');
+}
+
+/**
+ * The 「記録」 setting of a placement (P3e, 利用者の決定 2026-12-13: 置いたあと設定で選ぶ): its own record, or the record of
+ * another placement of the same kind that keeps its own. Empty when there is nothing to choose: the kind does not share, it
+ * has no other placement, or other placements use this one's record (it stays theirs; `sharersOf`).
+ */
+export function recordChoices(d: Dashboard, id: string): { id: string; n: string }[] {
+  const kind = kindOf(id);
+  if (!REGISTRY[kind]?.share || d.sharersOf(id).length) return [];
+  const others = d.g.order.filter(x => x !== id && kindOf(x) === kind && d.ownerOf(x) === x);
+  if (!others.length) return [];
+  const ns = namesOf(d, d.g.order.filter(x => kindOf(x) === kind));
+  const all = d.g.order.filter(x => kindOf(x) === kind);
+  const nameOf = (x: string): string => ns[all.indexOf(x)] ?? x;
+  // A placement taken off a board keeps its record (外すのは削除ではない); the label says it is off.
+  return [{ id, n: 'このウィジェットの記録' }, ...others.map(x => ({ id: x, n: '「' + nameOf(x) + '」と同じ' + (d.g.off[x] ? '（外しています）' : '') }))];
+}
+
+/**
+ * Makes `id` use the record of `owner` (`owner === id`: its own again). Its own record is kept as it is, so choosing it again
+ * brings it back; 「元に戻す」 undoes the choice.
+ */
+export function useRecordOf(d: Dashboard, id: string, owner: string): void {
+  // Compared with the stored 「記録」 too: a choice left from another tab or a file (a loop, two steps) is not in effect
+  // (`ownerOf` goes one step only), and choosing again must still write it (レビュー 2026-12-13 #41).
+  const want = owner === id ? '' : owner;
+  const cur = d.cfg[id]?.[SRC_KEY];
+  const ownerSrc = owner === id ? '' : d.cfg[owner]?.[SRC_KEY];
+  if ((typeof cur === 'string' ? cur : '') === want && d.ownerOf(id) === owner && !ownerSrc) return;
+  const idle = owner === id ? d.g.order.filter(x => x !== id && d.cfg[x]?.[SRC_KEY] === id && d.ownerOf(x) === x) : [];
+  if (!d.setCfg(id, SRC_KEY, want)) return;
+  // The chosen placement shows its own record (it is offered only then), so a 「記録」 it still names is not in effect:
+  // cleared, so the two do not point at each other and nothing changes later when one of them is cleared.
+  if (typeof ownerSrc === 'string' && ownerSrc !== '') d.setCfg(owner, SRC_KEY, '');
+  // Back to its own record: a 「記録」 of another placement that names this one and was not in effect (the other half of a
+  // loop) would take effect now and silently change what that placement shows; it is cleared (レビュー 2026-12-13 #41).
+  for (const x of idle) d.setCfg(x, SRC_KEY, '');
+  d.undoable(owner === id ? d.nameOf(id) + ' は自分の記録に戻りました' : d.nameOf(id) + ' は「' + d.nameOf(owner) + '」の記録を使います');
 }
 
 /** Label shown on the select button (the chosen option, or 「選ぶ」). */

@@ -3,7 +3,7 @@
  * The settings sheet edits items through `addLink` / `updateLink` / `removeLink` (pure) or the `*In(d, …)` helpers.
  * `links` is part of the undo history (store HIST_DATA), so `d.undo()` restores edits.
  */
-import type { Dashboard, WidgetDataDef } from '../../app/store/store';
+import type { WidgetDataDef } from '../../app/store/store';
 import { isNum, isObj, isStr, pickList } from '../shared/guards';
 
 export type LinkItem = { id: number; label: string; ic: string; url: string; img?: string };
@@ -74,24 +74,4 @@ export function updateLink(data: LinksData, id: number, patch: LinkPatch): Links
 
 export function removeLink(data: LinksData, id: number): LinksData {
   return { items: data.items.filter(x => x.id !== id) };
-}
-
-// ---------- store helpers ----------
-
-export function linksOf(d: Dashboard): LinksData {
-  return d.dataOf<LinksData>('links');
-}
-export function addLinkIn(d: Dashboard, init: Partial<Omit<LinkItem, 'id'>> = {}): number {
-  const id = d.now();
-  d.setData<LinksData>('links', addLink(linksOf(d), id, init));
-  return id;
-}
-export function updateLinkIn(d: Dashboard, id: number, patch: LinkPatch): void {
-  d.setData<LinksData>('links', updateLink(linksOf(d), id, patch));
-}
-/** Removes with a 「元に戻す」 toast (取り消せる削除). */
-export function removeLinkIn(d: Dashboard, id: number): void {
-  const it = linksOf(d).items.find(x => x.id === id);
-  d.setData<LinksData>('links', removeLink(linksOf(d), id));
-  d.undoable((it?.label || 'リンク') + ' を削除しました');
 }

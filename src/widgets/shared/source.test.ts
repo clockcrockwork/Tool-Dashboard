@@ -50,7 +50,7 @@ describe('表示中だけ取得・更新する', () => {
     await vi.advanceTimersByTimeAsync(FETCH * 3);
     expect(a.calls).toEqual([]);
     expect(v.val).toBe('init:k');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
 
   it('古くなったら「更新中」を経て差し替える（表示中だけ）', async () => {
@@ -60,10 +60,10 @@ describe('表示中だけ取得・更新する', () => {
     const { v } = mount(() => s.use(d, 'rss', () => 'k', { adapter: a }));
     await vi.advanceTimersByTimeAsync(REFRESH);
     expect(a.calls).toEqual(['k']);
-    expect(s.state(d)).toBe('stale');
+    expect(s.state(d, 'rss')).toBe('stale');
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('v:k');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
 
   it('表示していない画面では更新しない。表示されたときに古ければ取り直す', async () => {
@@ -122,10 +122,10 @@ describe('止める・古い応答・unmount', () => {
     const a = counting(true);
     const { v } = mount(() => s.use(d, 'rss', () => 'k', { adapter: a }));
     await vi.advanceTimersByTimeAsync(REFRESH);
-    expect(s.state(d)).toBe('stale');
+    expect(s.state(d, 'rss')).toBe('stale');
     d.g.place = { ...d.g.place, rss: 'g1' };
     await nextTick();
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('init:k');
   });
@@ -159,23 +159,23 @@ describe('5つの状態', () => {
     s.setState(d, 'err');
     mount(() => s.use(d, 'rss', () => 'k', { adapter: counting() }));
     await vi.advanceTimersByTimeAsync(REFRESH + FETCH);
-    expect(s.state(d)).toBe('err');
+    expect(s.state(d, 'rss')).toBe('err');
   });
   it('もう一度: 読み込み中 → 届いたら通常。空の内容なら空、失敗なら失敗', async () => {
     const s = src();
     const d = make();
     s.setState(d, 'err');
     s.retry(d, 'rss', 'k', { adapter: sampleAdapter(k => 'v:' + k, 1400) });
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
     await vi.advanceTimersByTimeAsync(1400);
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
     expect(s.place(d, 'rss', 'k').val).toBe('v:k');
     s.retry(d, 'rss', 'none', { adapter: sampleAdapter(() => 'v:none', 10) });
     await vi.advanceTimersByTimeAsync(10);
-    expect(s.state(d)).toBe('empty');
+    expect(s.state(d, 'rss')).toBe('empty');
     s.retry(d, 'rss', 'k', { adapter: { fetch: () => Promise.reject(new Error('net')) } });
     await vi.advanceTimersByTimeAsync(0);
-    expect(s.state(d)).toBe('err');
+    expect(s.state(d, 'rss')).toBe('err');
   });
   it('もう一度の応答は、そのあとに取るものが変わったら捨てる（review 2026-12-04 #26）', async () => {
     const s = src(null);
@@ -189,10 +189,10 @@ describe('5つの状態', () => {
     await nextTick();
     await vi.advanceTimersByTimeAsync(500);
     expect(v.val).not.toBe('retry:old');
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('v:new');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
   it('もう一度の応答は、表示されなくなったあとには使わない', async () => {
     const s = src(null);
@@ -220,10 +220,10 @@ describe('5つの状態', () => {
     d.g.place = { ...d.g.place, rss: 'g0' };
     await nextTick();
     expect(a.calls).toEqual(['k']);
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('v:k');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
   it('戻って取り直している途中にまた離れても、次に戻ったとき取り直す（review 2026-12-06 #26）', async () => {
     const s = src(null);
@@ -249,7 +249,7 @@ describe('5つの状態', () => {
     expect(a.calls).toEqual(['k', 'k']);
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('v:k');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
   it('戻って取り直している途中に別のフィードへ変え、その取得が失敗したら失敗を出す（review 2026-12-08 #26）', async () => {
     const s = src(null);
@@ -274,13 +274,13 @@ describe('5つの状態', () => {
     await nextTick();
     expect(calls).toEqual(['old', 'new']);
     await vi.advanceTimersByTimeAsync(FETCH);
-    expect(s.state(d)).toBe('err');
+    expect(s.state(d, 'rss')).toBe('err');
     expect(v.val).toBe('init:old');
     // From the failure, 「もう一度」 works.
     s.retry(d, 'rss', 'new', { adapter: sampleAdapter(k => 'retry:' + k, 500) });
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
     await vi.advanceTimersByTimeAsync(500);
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
   it('表示テストで決めた「読み込み中」は、取得の失敗で上書きしない', async () => {
     const s = src(null);
@@ -292,7 +292,7 @@ describe('5つの状態', () => {
     key.value = 'b';
     await nextTick();
     await vi.advanceTimersByTimeAsync(FETCH);
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
   });
   it('取り直しの途中で部品を閉じても、作り直したとき取り直す（review 2026-12-06 #26）', async () => {
     const s = src(null);
@@ -313,7 +313,7 @@ describe('5つの状態', () => {
     expect(b.calls).toEqual(['k']);
     await vi.advanceTimersByTimeAsync(FETCH);
     expect(v.val).toBe('v:k');
-    expect(s.state(d)).toBe('ok');
+    expect(s.state(d, 'rss')).toBe('ok');
   });
   it('離れている間に終わった「もう一度」は、戻ったとき（部品を作り直したときも）取り直す。失敗なら失敗', async () => {
     const s = src(null);
@@ -322,12 +322,12 @@ describe('5つの状態', () => {
     s.retry(d, 'rss', 'k', { adapter: { fetch: () => Promise.reject(new Error('net')) } });
     d.g.place = { ...d.g.place, rss: 'g1' };
     await vi.advanceTimersByTimeAsync(0);
-    expect(s.state(d)).toBe('load');
+    expect(s.state(d, 'rss')).toBe('load');
     d.g.place = { ...d.g.place, rss: 'g0' };
     const failing: SourceAdapter<string> = { fetch: () => Promise.reject(new Error('net')) };
     const { unmount } = mount(() => s.use(d, 'rss', () => 'k', { adapter: failing }));
     await vi.advanceTimersByTimeAsync(0);
-    expect(s.state(d)).toBe('err');
+    expect(s.state(d, 'rss')).toBe('err');
     unmount();
   });
   it('状態は Dashboard ごと（ストーリーやテストの2つの Dashboard で混ざらない）', () => {
@@ -335,5 +335,24 @@ describe('5つの状態', () => {
     const a = make(), b = make();
     s.setState(a, 'empty');
     expect(s.state(b)).toBe('ok');
+  });
+});
+
+describe('状態は置いた1個ごと（P3e）', () => {
+  it('「もう一度」 of one RSS shows 読み込み中 and 失敗 on that one only; the display test sets every one', async () => {
+    const s = src();
+    const d = make();
+    const id2 = d.addInstance('rss', 'g0') ?? '';
+    expect(id2).toBe('rss#2');
+    const failing: SourceAdapter<string> = { fetch: () => Promise.reject(new Error('x')) };
+    s.retry(d, 'rss', 'k', { adapter: failing });
+    s.place(d, id2, 'k');
+    expect(s.state(d, 'rss')).toBe('load');
+    expect(s.state(d, id2)).toBe('ok');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.state(d, 'rss')).toBe('err');
+    expect(s.state(d, id2)).toBe('ok');
+    s.setState(d, 'empty');
+    expect([s.state(d, 'rss'), s.state(d, id2), s.state(d)]).toEqual(['empty', 'empty', 'empty']);
   });
 });

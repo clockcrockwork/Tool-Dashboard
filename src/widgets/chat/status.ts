@@ -248,8 +248,9 @@ export function chatCopy(d: Dashboard, t: string): void {
 export function chatSendAway(d: Dashboard, t: string): void {
   void sendFromWidget(d, t);
 }
-export function chatToMemo(d: Dashboard, t: string): void {
-  appendToMemo(d, t);
+/** 応答をメモに送る。`to`: the memo to add to (`MEMO_ID` when not given; the widget asks which with `choosePlacement`). */
+export function chatToMemo(d: Dashboard, t: string, to?: string): void {
+  appendToMemo(d, t, to);
 }
 
 /** Stories, the gallery and tests: a conversation and a run state as they are (nothing is generated). */

@@ -7,7 +7,8 @@
  *   `net` network kind, `perm` permissions, `f` per-widget settings fields.
  * - Items the prototype lacks (実装ガイド 4章「足りない」, review #6): `priv` default of 「人前では隠す」 (仕様書 3章; independent
  *   of `vd`), `states` the shared states the frame may show, `refresh` how the widget updates, `keys` keys used only inside
- *   the widget, `lazy` do not render until shown. `icon` and `share` stay undefined until decided (実装ガイド 7.6).
+ *   the widget, `lazy` do not render until shown. `icon` stays undefined until decided (実装ガイド 7.6). `share`: a placement
+ *   may use another placement's record instead of its own, chosen in its settings (P3e, 利用者の決定 2026-12-13; `SHARE`).
  *   `store` (record name and version) is not duplicated here: see `storeOf()` in `./store-ref.ts` (from `WIDGET_DATA`).
  * - `run` the run lifetime and how a run starts (`RunLife`, p2a-followup.md 1章). Display updates stay in `refresh` only.
  *   Kinds with `perm: ['notify']` notify through `src/app/runtime/notify.ts`; their 通知の設定 is the `tg` field `notify`
@@ -108,8 +109,11 @@ export type WidgetDef = Readonly<{
   lazy: boolean;
   /** 線のアイコン (not decided yet). */
   icon?: string;
-  /** Whether placements share one record (実装ガイド 7.4, 7.6: not decided; undefined = independent). */
-  share?: boolean;
+  /**
+   * A placement may use another placement's record (its 「記録」 setting, `cfg.src`) instead of its own (実装ガイド 7.4・7.6,
+   * P3e). Off by default: every placement keeps its own record, and sharing is only what the user chooses.
+   */
+  share: boolean;
 }>;
 
 type Base = { n: string; s: Size; f: readonly Field[]; pg?: boolean; ts?: Size; vd?: boolean };
@@ -184,6 +188,12 @@ const META: Readonly<Record<string, Meta>> = {
   chat: ['ローカルAI', 2, 2, 'n:dl', 'えーあい チャット 生成AI'], translate: ['ローカルAI', 2, 2, 'n:dl', 'ほんやく 翻訳 英語'],
   bar: ['データ表示', 2, 1, 'm', 'ぼうぐらふ 棒グラフ チャート'], line: ['データ表示', 2, 1, 'm', 'おれせんぐらふ 折れ線 推移'], pie: ['データ表示', 2, 1, 'm', 'えんぐらふ 円グラフ 割合'], donut: ['データ表示', 1, 1, 'm', 'どーなつぐらふ 進み具合'], heat: ['データ表示', 3, 1, 'm', 'ひーとまっぷ 草 活動'], meter: ['データ表示', 1, 1, 'm', 'めーたー 使用率 すてーたす 状態 ばってりー 電池 すとれーじ めもり'],
 };
+
+/**
+ * Kinds whose placements may use another placement's record (P3e, 利用者の決定 2026-12-13: 必要最低限). Only the records
+ * kept in the placement's own section; the large records in IndexedDB (表・スクリプト) stay per placement.
+ */
+export const SHARE: readonly string[] = ['memo', 'counter', 'habit', 'links'];
 
 /** 「人前では隠す」 on by default (仕様書 3章). Not derived from `vd`. */
 export const PRIV_DEFAULT: readonly string[] = ['memo', 'todo', 'agenda', 'clip', 'chat', 'translate', 'share', 'table', 'script', 'timelog', 'sketch'];
@@ -264,6 +274,7 @@ export function buildRegistry(year: number): Readonly<Record<string, WidgetDef>>
       perm: flags.filter(x => x.startsWith('p:')).map(x => x.slice(2) as Permission),
       f: r.f,
       priv: PRIV_DEFAULT.includes(id),
+      share: SHARE.includes(id) && flags.includes('m'),
       states: STATES[id] ?? [],
       keys: KEYS[id] ?? [],
       lazy: LAZY.includes(id),

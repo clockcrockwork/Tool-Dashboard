@@ -43,7 +43,7 @@ function pick(t: PenTool): void { setPen(d, w.id, t.pen); }
 </script>
 
 <template>
-  <section class="fsw" :class="on ? '' : 'off'" :data-w="w.kind" :data-wid="w.id" :aria-label="w.def.n" :style="style">
+  <section class="fsw" :class="on ? '' : 'off'" :data-w="w.kind" :data-wid="w.id" :aria-label="d.nameOf(w.id)" :style="style">
     <svg class="fsw-surf" role="img" aria-label="手書き面" style="cursor: crosshair; touch-action: none" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"><path v-for="l in layers" :key="l.k" :d="paths[l.k]" fill="none" :stroke-width="l.sw" stroke-linecap="round" stroke-linejoin="round" :style="{ stroke: l.v }" /></svg>
     <svg class="i fsw-hint" aria-hidden="true" viewBox="0 0 24 24" :style="{ opacity: hint }"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg>
     <div class="bbar fsw-bar">

@@ -67,7 +67,7 @@ P2 以降の分類ごとの作業は、**1分類 = 1つのまとまったコミ�
 ### ストアと状態
 
 - `Dashboard`（`src/app/store/store.ts`）が唯一の状態。土台の部品は `useDash()` で受け取る。
-- **種類 ID と配置 ID を分ける**（[review-flow #5](./review-flow.md)、この PR で対応中）。種類 ID は登録のキー（`links`）で、登録（`src/app/registry/registry.ts`）と `WIDGETS`・`WIDGET_DATA` はこれで引く。配置 ID は置いた1個の ID で、最初の1個は種類 ID そのもの（`links`。既存7個の ID と見た目は変えない）、2個目以降は `<kind>#<n>`（`links#2`）。`order`・`place`・`sizes`・`off`・`pins`・`lockSz`・`pgW` と区画 `w:<配置ID>` は配置 ID で持つ。`multi: false` の種類は2個目を作れない。全画面は「`pg` の種類で `pgW[配置ID]` が真の配置」を汎用に扱い、種類ごとの分岐（時計・スケッチ専用の一覧など）を足さない。複数置く UI と記録の共有の選択は P3、共有の対象（`share`）は未決定（実装ガイド 7.6）で、既定は独立。
+- **種類 ID と配置 ID を分ける**（[review-flow #5](./review-flow.md)、この PR で対応中）。種類 ID は登録のキー（`links`）で、登録（`src/app/registry/registry.ts`）と `WIDGETS`・`WIDGET_DATA` はこれで引く。配置 ID は置いた1個の ID で、最初の1個は種類 ID そのもの（`links`。既存7個の ID と見た目は変えない）、2個目以降は `<kind>#<n>`（`links#2`）。`order`・`place`・`sizes`・`off`・`pins`・`lockSz`・`pgW` と区画 `w:<配置ID>` は配置 ID で持つ。`multi: false` の種類は2個目を作れない。全画面は「`pg` の種類で `pgW[配置ID]` が真の配置」を汎用に扱い、種類ごとの分岐（時計・スケッチ専用の一覧など）を足さない。複数置く UI と記録の共有の選択は P3e で入れた。既定は独立で、共有できるのは登録の `share`（メモ・カウンター・ハビット・クイックリンク）だけ（[p3](./p3.md)「P3e 複数置く」）。
 - 状態は3つに分ける: `g`（区画「全体」に保存）、`cfg[配置ID]` と `data[配置ID]`（区画 `w:<配置ID>` に保存）、`ui`（保存しない一時状態）。これとは別に、**実行状態**（動いているか・終わる時刻・経過の基準など）は Dashboard の実行管理 `runtimeOf(d)`（`src/app/runtime/runtime.ts`）に配置 ID ごとに持ち、保存しない（下の「実行の寿命」）。プロトタイプの `state` のキーはこのどれかへ移す。保存しないもの（実装ガイド 6章: 開いているシート・今の画面・前面表示・再生中かどうか・録音、画像変換の一覧と画像、現在地、スクリプトの実行結果、会話保存オフの会話、生成途中の応答）と鍵・認証情報は `cfg`/`data` に入れない。
 - ウィジェットの記録は `WidgetDataDef`（`version`・`initial`・`sanitize`・必要なら `toSaved`・`migrate`）で定義し、`src/widgets/index.ts` の `WIDGET_DATA` に登録する。読み込み時は必ず `sanitize` を通し、知らない項目は捨て、足りない項目は既定値で補う。登録の `store` はここから引き、二重に書かない（review #6）。
 - **区画の版**（[review-flow #1](./review-flow.md)、この PR で対応中）: 全体の区画に `v`、ウィジェットの区画に `v`（区画の形の版）と `dv`（記録の版＝`WidgetDataDef.version`）。未来の版・不正な区画は読み込まず、保存 bytes にも書かない（読み取り専用として残す）。古い版は `migrate` があれば移し、無ければ未来の版と同じく残す。記録の形を変えたら `version` を上げて `migrate` を足す。
@@ -242,4 +242,5 @@ P1 の確認・P2 の各分類の確認、公開（本番ビルドを人に渡�
 | P3d 大きな記録 | 実装済み（PR 確認待ち。ブランチ `feat/lgd-p3d-records`） | IndexedDB の記録のタブ間の同期（BroadcastChannel、書き戻さない）、書き出し・読み込みへの追加、読み込む前の状態の1世代（再読み込みのあとも戻せる）、書けなかった記録を保存の問題の帯に出す。[p3](./p3.md) |
 | P3b 戻る操作・`<dialog>` | 済み | [p3](./p3.md)「P3b 戻る操作と `<dialog>`」 |
 | P3c PWA | 済み | [p3](./p3.md)「P3c PWA」 |
-| P3e・P3f・P4 | 未着手 | [p3](./p3.md)、[HANDOFF](./HANDOFF.md) 4章 |
+| P3e 複数置く | 済み | [p3](./p3.md)「P3e 複数置く」 |
+| P3f・P4 | 未着手 | [p3](./p3.md)、[HANDOFF](./HANDOFF.md) 4章 |

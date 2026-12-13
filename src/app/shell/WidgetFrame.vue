@@ -16,6 +16,8 @@
 import { computed } from 'vue';
 import { useDash, useWidget, widgetContext } from '../context';
 import { OVERLAY_STATES } from '../registry/registry';
+import { instanceNo } from '../registry/instances';
+import { NAME_KEY } from '../store/validate';
 import { IC } from '../parts/icons';
 import Icon from '../parts/LineIcon.vue';
 import CoverCard from './CoverCard.vue';
@@ -41,7 +43,16 @@ const d = useDash();
 const w = props.id !== undefined ? widgetContext(d, props.id) : useWidget();
 /** Placement ID (grid area, heading id, peek, selection); `data-w` keeps the kind ID for kind-wide CSS. */
 const wid = w.id;
-const name = computed(() => props.heading || w.def.n);
+/**
+ * The name shown and read out: the placement's own name, else the widget's heading (「RSS ピッカー」) or the kind name, with
+ * the number from the second placement on (P3e: 「メモ 2」, 「RSS ピッカー 2」).
+ */
+const name = computed(() => {
+  const own = d.cfg[w.id]?.[NAME_KEY];
+  if ((typeof own === 'string' && own !== '') || !props.heading) return d.nameOf(w.id);
+  const n = instanceNo(w.id);
+  return props.heading + (n >= 2 ? ' ' + String(n) : '');
+});
 const pos = computed(() => d.layout.value);
 const style = computed(() => {
   const L = pos.value;
