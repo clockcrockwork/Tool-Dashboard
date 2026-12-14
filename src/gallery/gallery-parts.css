@@ -14,3 +14,7 @@
 .g-snap2 { width: 344px; height: 150px; }
 /* 無効の見本 */
 .g-off { opacity: .4; }
+
+/* 動きの見本の速さ（gallery.css の calc(… * var(--sf,1))）。「ゆっくり」で 4 倍 */
+.ds { --sf: 1; }
+.ds.g-slow { --sf: 4; }

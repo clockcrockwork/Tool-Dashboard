@@ -13,12 +13,14 @@
  *  S8 no personal data or model identifiers in tracked text files.
  *  S9 every large-record key a widget makes (`id + ':<suffix>'`) is in WIDGET_RECORDS (src/widgets/records.ts), with the
  *     kind of its folder, so its records go into the export and the reading (P3d).
- * S10 no inline appearance (P3f): a template in src has no static `style="…"` (nor a `*-style="…"` prop), a bound `:style`
- *     carries only values that change (no string of declarations, no property set to a fixed literal), and a .ts in src
- *     writes no CSS text (`style: '…: …'`, `.style.cssText`, `setAttribute('style', …)`). Fixed looks go to a class:
+ * S10 no inline appearance (P3f): a template in src (read with vue/compiler-sfc, so any quoting) has no static `style`
+ *     (nor a `*-style` / `*Style` prop), and a bound `:style` / `v-bind="{ style }"` carries only values that change (no
+ *     string of declarations, no property set to a fixed literal or switched between two, no script const of either).
+ *     Code (.ts and .vue <script>) is checked by eslint (S10_SYNTAX in eslint.config.mjs). Fixed looks go to a class:
  *     a shared one in src/app/styles/parts.css (u-*) or one in the component's <style scoped>.
  */
 import { createHash } from 'node:crypto';
+import { parse as parseSfc, babelParse } from 'vue/compiler-sfc';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -87,27 +89,90 @@ for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f))) {
 }
 
 // ---- S10 ----
-const lineOf = (src, i) => src.slice(0, i).split('\n').length;
+// テンプレートを Vue のパーサーで読み、属性の書き方（引用符・バッククォート・v-bind の形）に左右されずに見る。
+// コード（.ts と .vue の <script>）は eslint の no-restricted-syntax（eslint.config.mjs の S10_SYNTAX）が見る。
 const S10_FIX = 'put the fixed look in a class (src/app/styles/parts.css u-*, or the component\'s <style scoped>); keep only changing values in :style';
-for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f) && existsSync(join(ROOT, f)))) {
-  const src = read(f);
-  const tpl = src.slice(src.indexOf('<template>'), src.lastIndexOf('</template>'));
-  const at = src.indexOf('<template>');
-  for (const m of tpl.matchAll(/\s((?:[\w-]+-)?style)="([^"]*)"/g)) {
-    if (src[at + m.index - 1] === ':' ) continue;
-    fail('S10', `${f}:${lineOf(src, at + m.index)}`, `inline ${m[1]}="${m[2].slice(0, 40)}"; ${S10_FIX}`);
+const isStyleName = (n) => n === 'style' || /-style$/i.test(n) || /[a-z]Style$/.test(n);
+const DECL = /[a-z-]\s*:\s*\S/;
+const fixedValue = (v) => v && (v.type === 'StringLiteral' || v.type === 'NumericLiteral' || (v.type === 'TemplateLiteral' && v.expressions.length === 0)
+  || (v.type === 'UnaryExpression' && v.argument.type === 'NumericLiteral'));
+/** script の一番外の `const X = …`（決まった値の見た目を :style="X" で渡していないか見るため） */
+function topConsts(desc) {
+  const out = new Map();
+  for (const block of [desc.script, desc.scriptSetup]) {
+    if (!block) continue;
+    let ast;
+    try { ast = babelParse(block.content, { sourceType: 'module', plugins: ['typescript'] }); } catch { continue; }
+    for (const st of ast.program.body) {
+      const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
+      if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
+      for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.init) out.set(d.id.name, d.init);
+    }
   }
-  for (const m of tpl.matchAll(/(?::|v-bind:)style="([^"]*)"/g)) {
-    const v = m[1];
-    const where = `${f}:${lineOf(src, at + m.index)}`;
-    // 宣言の文字列（'a: b'）、または性質に決まった値（{ height: '28%' } / { zIndex: 1 }）
-    if ([...v.matchAll(/'([^']*)'/g)].some(q => /[a-z-]\s*:\s*\S/.test(q[1]))) fail('S10', where, `:style has a string of declarations; ${S10_FIX}`);
-    for (const e of v.matchAll(/[{,]\s*([A-Za-z]+|'[^']+')\s*:\s*('[^']*'|-?\d+(?:\.\d+)?)\s*(?=[,}])/g)) fail('S10', where, `:style sets ${e[1]} to the fixed ${e[2]}; ${S10_FIX}`);
+  return out;
+}
+/** :style に渡す式を見て、決まった見た目の書き込みを返す */
+function fixedStyle(node, consts, seen = new Set()) {
+  if (!node) return [];
+  switch (node.type) {
+    case 'TSAsExpression': case 'TSSatisfiesExpression': case 'ParenthesizedExpression': return fixedStyle(node.expression, consts, seen);
+    case 'StringLiteral': return DECL.test(node.value) ? ['a string of declarations'] : [];
+    case 'TemplateLiteral': return DECL.test(node.quasis.map(q => q.value.cooked).join('')) ? ['a string of declarations'] : [];
+    case 'BinaryExpression': return node.operator === '+' ? [...fixedStyle(node.left, consts, seen), ...fixedStyle(node.right, consts, seen)] : [];
+    case 'ArrayExpression': return node.elements.flatMap(e => fixedStyle(e, consts, seen));
+    case 'ConditionalExpression': case 'LogicalExpression':
+      return [...fixedStyle(node.consequent ?? node.left, consts, seen), ...fixedStyle(node.alternate ?? node.right, consts, seen)];
+    case 'ObjectExpression': return node.properties.flatMap((p) => {
+      if (p.type === 'SpreadElement') return fixedStyle(p.argument, consts, seen);
+      const key = p.key?.name ?? p.key?.value;
+      const v = p.value;
+      if (fixedValue(v)) return [`${key} set to a fixed value`];
+      if (v?.type === 'ConditionalExpression' && fixedValue(v.consequent) && fixedValue(v.alternate)) return [`${key} switched between fixed values (switch classes with :class instead)`];
+      return [];
+    });
+    case 'Identifier': {
+      if (seen.has(node.name) || !consts.has(node.name)) return [];
+      seen.add(node.name);
+      return fixedStyle(consts.get(node.name), consts, seen).map(m => `${m} (const ${node.name})`);
+    }
+    default: return [];
   }
 }
-for (const f of tracked.filter(f => /^src\/.*\.ts$/.test(f) && !/\.(test|stories)\.ts$/.test(f) && existsSync(join(ROOT, f)))) {
-  const src = read(f);
-  for (const m of src.matchAll(/\bstyle\s*:\s*'[^']*[a-z-]\s*:[^']*'|\.style\.cssText\s*=|setAttribute\(\s*'style'/g)) fail('S10', `${f}:${lineOf(src, m.index)}`, `CSS text in code; ${S10_FIX}`);
+function walkTpl(node, visit) {
+  if (node.type === 1) visit(node);
+  for (const c of node.children ?? []) walkTpl(c, visit);
+}
+const parseExpr = (code) => babelParse(`(${code})`, { sourceType: 'module', plugins: ['typescript'] }).program.body[0]?.expression;
+for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f) && existsSync(join(ROOT, f)))) {
+  const { descriptor: desc, errors: perr } = parseSfc(read(f), { filename: f });
+  if (perr.length) { fail('S10', f, `could not parse the component: ${perr[0].message}`); continue; }
+  if (!desc.template?.ast) continue;
+  const consts = topConsts(desc);
+  walkTpl(desc.template.ast, (el) => {
+    for (const p of el.props) {
+      const where = `${f}:${p.loc.start.line}`;
+      if (p.type === 6) {
+        if (isStyleName(p.name)) fail('S10', where, `inline ${p.name}="${(p.value?.content ?? '').slice(0, 40)}"; ${S10_FIX}`);
+        continue;
+      }
+      if (p.type !== 7 || p.name !== 'bind' || !p.exp) continue;
+      const arg = p.arg?.type === 4 && p.arg.isStatic ? p.arg.content : null;
+      if (p.arg && !arg) continue;
+      let expr;
+      try { expr = parseExpr(p.exp.content); } catch { fail('S10', where, 'could not read the bound expression'); continue; }
+      let targets = [];
+      if (arg && isStyleName(arg)) targets = [[arg, expr]];
+      else if (!p.arg) {
+        // v-bind="{ style: … }" / v-bind="attrs"（script の決まった値）
+        const obj = expr?.type === 'Identifier' && consts.get(expr.name)?.type === 'ObjectExpression' ? consts.get(expr.name) : expr;
+        if (obj?.type === 'ObjectExpression') for (const q of obj.properties) {
+          const k = q.key?.name ?? q.key?.value;
+          if (q.type !== 'SpreadElement' && typeof k === 'string' && isStyleName(k)) targets.push([k, q.value]);
+        }
+      }
+      for (const [name, node] of targets) for (const m of fixedStyle(node, consts)) fail('S10', where, `:${name} has ${m}; ${S10_FIX}`);
+    }
+  });
 }
 
 // ---- S6 / S7 ----

@@ -2,6 +2,10 @@
 //   node vrt/style-diff.ts --base <URL> --head <URL> [-s シナリオ] [-v desktop] [-t light] [--gallery] [--seen <file>]
 //   node vrt/style-diff.ts --sb-base <URL> --sb-head <URL> [--seen <file>]   （Storybook の全ストーリーと、ウィジェットの大きさ違い）
 //   --only <文字列> で、名前にその文字列を含むものだけ比べる
+//   --pseudo で、::before・::after・::placeholder・::marker も比べる
+//   --states hover,focus,focus-visible,active で、操作できる要素（ボタン・リンク・入力など）すべてにその状態を強制して比べる（CDP）
+//   --media forced-colors,contrast-more,reduced-motion で、そのメディアを真似て比べる
+//   層の勝ち負け（P3f）が効くのはこうした状態なので、CSS の置き場所を変えたときは一度つけて回す
 // 再現度テストのシナリオ（と、--gallery で部品シート、--sb-* で Storybook）を、書き換える前（base）と後（head）の両方で同じ手順で開き、
 // 全要素の getComputedStyle を比べる。DOM の形が違うとき・値が1つでも違うときは終了コード 1。
 // 画像の比較（npm run vrt）より厳しく、見えない差（隠れている要素・はみ出した部分）も拾う。
@@ -20,9 +24,11 @@ interface Snap {
   props: string[];
 }
 
-/** ページの全要素について、パス・計算済みスタイル（全プロパティ）・style 属性を取る */
-async function snap(page: Page): Promise<Snap> {
-  return page.evaluate(() => {
+/** ページの全要素について、パス・計算済みスタイル（全プロパティ）・style 属性を取る。大きなページ（部品シート＋疑似要素）でも
+ *  文字列の上限を超えないよう、要素の一覧をページに置いてから、スタイルを 400 件ずつ受け取る */
+async function snap(page: Page, pseudo: boolean): Promise<Snap> {
+  type W = Window & { __sd?: { els: (readonly [Element, string])[]; props: string[] } };
+  const head = await page.evaluate((pseudo) => {
     for (const a of document.getAnimations()) {
       try {
         a.finish();
@@ -31,10 +37,12 @@ async function snap(page: Page): Promise<Snap> {
         a.cancel();
       }
     }
-    const els = [...document.querySelectorAll('body *')];
+    const PSEUDO = pseudo ? ['::before', '::after', '::placeholder', '::marker'] : [];
+    const els = [...document.querySelectorAll('body *')].flatMap((el) => [[el, ''] as const, ...PSEUDO.map((p) => [el, p] as const)]);
     const first = getComputedStyle(document.body);
     const props: string[] = [];
     for (let i = 0; i < first.length; i++) props.push(first[i]!);
+    (window as W).__sd = { els, props };
     const pathOf = (el: Element): string => {
       const parts: string[] = [];
       for (let e: Element | null = el; e && e !== document.body; e = e.parentElement) {
@@ -44,22 +52,52 @@ async function snap(page: Page): Promise<Snap> {
       return parts.reverse().join('>');
     };
     return {
-      paths: els.map(pathOf),
-      styles: els.map((el) => {
-        const cs = getComputedStyle(el);
-        return props.map((p) => cs.getPropertyValue(p)).join('\u0001');
-      }),
-      inline: els.map((el) => el.getAttribute('style') ?? ''),
+      paths: els.map(([el, p]) => pathOf(el) + p),
+      inline: els.map(([el, p]) => (p ? '' : (el.getAttribute('style') ?? ''))),
       props,
     };
-  });
+  }, pseudo);
+  const styles: string[] = [];
+  for (let from = 0; from < head.paths.length; from += 400) {
+    styles.push(...(await page.evaluate(([from, to]) => {
+      const { els, props } = (window as W).__sd!;
+      return els.slice(from, to).map(([el, p]) => {
+        const cs = getComputedStyle(el, p || null);
+        return props.map((q) => cs.getPropertyValue(q)).join('\u0001');
+      });
+    }, [from, from + 400] as const)));
+  }
+  return { ...head, styles };
+}
+
+interface Extra {
+  pseudo: boolean;
+  states: string[];
+  media: string[];
+}
+
+/** 操作できる要素すべてに、疑似クラス（hover など）を強制する */
+async function forceStates(page: Page, states: string[]): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'a[href], button, input, select, textarea, summary, label, [tabindex], [role="button"], [role="tab"], [role="switch"], [role="menuitem"]' });
+  for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: states });
 }
 
 /** クラス名だけ違うのは書き換えのうちなので、パスの比較ではクラスを外す */
 const bare = (p: string): string => p.replace(/\.[^:>]+:/g, ':');
 
-async function open(browser: Browser, url: string, shot: { steps: PlannedShot['scenario']['steps']; ready?: PlannedShot['scenario']['ready']; seed?: PlannedShot['scenario']['seed'] }, viewport: ViewportName, theme: ThemeName, appReady: string): Promise<{ s: Snap; close: () => Promise<void> }> {
+async function open(browser: Browser, url: string, shot: { steps?: PlannedShot['scenario']['steps']; ready?: PlannedShot['scenario']['ready']; seed?: PlannedShot['scenario']['seed'] }, viewport: ViewportName, theme: ThemeName, appReady: string, extra: Extra): Promise<{ s: Snap; close: () => Promise<void> }> {
   const { context, page } = await newPage(browser, { viewport, theme, storage: appStorage(shot.seed) });
+  if (extra.media.length) {
+    await page.emulateMedia({
+      ...(extra.media.includes('forced-colors') ? { forcedColors: 'active' as const } : {}),
+      ...(extra.media.includes('contrast-more') ? { contrast: 'more' as const } : {}),
+      ...(extra.media.includes('reduced-motion') ? { reducedMotion: 'reduce' as const } : {}),
+    });
+  }
   await page.goto(url, { waitUntil: 'load', timeout: 30000 });
   await page.locator(appReady).first().waitFor({ state: 'visible', timeout: 20000 });
   await waitFonts(page);
@@ -72,8 +110,9 @@ async function open(browser: Browser, url: string, shot: { steps: PlannedShot['s
   // 模擬の読み込み中（天気の段は約 1 秒の骨組みのあとに出る）が終わるのを待つ。読み込み中の見本はそのまま（5 秒で諦める）
   await page.waitForFunction(() => !document.querySelector('.skl'), null, { timeout: 5000 }).catch(() => {});
   await waitFonts(page);
+  if (extra.states.length) await forceStates(page, extra.states);
   await page.waitForTimeout(400);
-  return { s: await snap(page), close: () => context.close() };
+  return { s: await snap(page, extra.pseudo), close: () => context.close() };
 }
 
 function compare(a: Snap, b: Snap): string[] {
@@ -94,7 +133,11 @@ function compare(a: Snap, b: Snap): string[] {
 }
 
 async function main(): Promise<number> {
-  const { filters, values } = parseCli({ base: { type: 'string' }, head: { type: 'string' }, gallery: { type: 'boolean' }, seen: { type: 'string' }, jobs: { type: 'string' }, 'sb-base': { type: 'string' }, 'sb-head': { type: 'string' }, only: { type: 'string' } });
+  const { filters, values } = parseCli({ base: { type: 'string' }, head: { type: 'string' }, gallery: { type: 'boolean' }, seen: { type: 'string' }, jobs: { type: 'string' }, 'sb-base': { type: 'string' }, 'sb-head': { type: 'string' }, only: { type: 'string' }, pseudo: { type: 'boolean' }, states: { type: 'string' }, media: { type: 'string' } });
+  const list = (v: unknown): string[] => (typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter(Boolean) : []);
+  const extra: Extra = { pseudo: !!values.pseudo, states: list(values.states), media: list(values.media) };
+  for (const m of extra.media) if (!['forced-colors', 'contrast-more', 'reduced-motion'].includes(m)) throw new Error(`--media は forced-colors / contrast-more / reduced-motion: ${m}`);
+  for (const st of extra.states) if (!['hover', 'focus', 'focus-visible', 'focus-within', 'active', 'visited'].includes(st)) throw new Error(`--states は hover / focus / focus-visible / focus-within / active / visited: ${st}`);
   type Item = { id: string; url: string; base: string; head: string; viewport: ViewportName; theme: ThemeName; ready: string; shot: Parameters<typeof open>[2] };
   const items: Item[] = [];
   const base = values.base as string | undefined;
@@ -140,8 +183,8 @@ async function main(): Promise<number> {
       let a: Awaited<ReturnType<typeof open>> | null = null;
       let b: Awaited<ReturnType<typeof open>> | null = null;
       try {
-        a = await open(browser, new URL(it.url, it.base).href, it.shot, it.viewport, it.theme, it.ready);
-        b = await open(browser, new URL(it.url, it.head).href, it.shot, it.viewport, it.theme, it.ready);
+        a = await open(browser, new URL(it.url, it.base).href, it.shot, it.viewport, it.theme, it.ready, extra);
+        b = await open(browser, new URL(it.url, it.head).href, it.shot, it.viewport, it.theme, it.ready, extra);
         for (const v of a.s.inline) if (v) seen.add(v);
         const d = compare(a.s, b.s);
         if (d.length) {

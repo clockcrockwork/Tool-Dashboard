@@ -74,8 +74,10 @@ function play(e: MouseEvent, key: string): void {
     const sel = a.all ?? m.all;
     const els: HTMLElement[] = a.t ? Array.from(box.querySelectorAll<HTMLElement>(a.t)) : sel ? Array.from(box.querySelectorAll<HTMLElement>(sel)) : [tg];
     for (const el of els) {
-      if (a.o) el.style.transformOrigin = a.o;
-      const k = a.h ? [{ height: '0%' }, { height: el.style.height || '50%' }] : (a.k ?? [{ opacity: 1 }, { opacity: 1 }]);
+      const k0: Keyframe[] = a.h ? [{ height: '0%' }, { height: el.style.height || '50%' }] : (a.k ?? [{ opacity: 1 }, { opacity: 1 }]);
+      // 原本は要素の style に transformOrigin を書いていた。動きのあいだだけ要るので、キーフレームに入れる（S10）
+      const o = a.o;
+      const k = o ? k0.map(x => ({ ...x, transformOrigin: o })) : k0;
       el.animate(k, { duration: Math.max(1, a.d * f), easing: a.e, delay: (a.delay ?? 0) * f, fill: 'backwards' });
     }
   }
