@@ -91,3 +91,25 @@ dialog.dlg::backdrop{background:transparent}
 .mnuw{z-index:var(--z-menu)}
 .dscrim{z-index:var(--z-dlg-veil)}
 .dlg{z-index:var(--z-dlg)}
+
+/*
+ * 横向きの左右の切り欠き（P3f-2、仕様書 3章「端末の切り欠き」、実装ガイド 5章）。上下（--sat・--sab）はプロトタイプが
+ * .sap で測って JS で渡す（行の数に効くため）。左右は面の幅（.pages の clientWidth）に入るので CSS だけで足りる。
+ * --sal・--sar を .dash に置き（試験ではここを上書きして切り欠きを真似る）、ボードの面を内側に寄せ、端に付くものを避けさせる。
+ * 中央に置く帯（下部バー・トースト・知らせの帯・案内）は、左右のうち大きいほうの 2 倍だけ幅の上限を狭める。
+ */
+.dash{--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);--sax:max(var(--sal),var(--sar))}
+.dash .pages{left:var(--sal);right:var(--sar)}
+.dash .sheet.right{right:calc(14px + var(--sar))}
+.dash .sheet.left{left:calc(14px + var(--sal))}
+.dash .sheet.bottom,.dash .sheet.top{left:calc(8px + var(--sal));right:calc(8px + var(--sar))}
+.dash .mnu.dock{left:calc(8px + var(--sal))!important;right:calc(8px + var(--sar))}
+@media (max-width:719.98px){.dash .w.big:not(.tmp){left:calc(8px + var(--sal));right:calc(8px + var(--sar))}}
+@media (min-width:720px){.dash .w.big:not(.tmp){width:min(760px,calc(100% - 48px - 2 * var(--sax)))}}
+.dash .w.big.tmp{width:min(var(--tw,360px),calc(100% - 16px - 2 * var(--sax)))}
+.dash .nav{max-width:calc(100% - 16px - 2 * var(--sax))}
+.dash .toasts{max-width:calc(100% - 24px - 2 * var(--sax))}
+.dash .rcv,.dash .epill{max-width:calc(100% - 24px - 2 * var(--sax))}
+.dash .tcard{width:min(380px,calc(100% - 24px - 2 * var(--sax)))}
+.dash .runbar,.dash .runlist{max-width:calc(100% - 16px - 2 * var(--sax))}
+.dash .runlist{min-width:min(240px,calc(100% - 16px - 2 * var(--sax)))}
