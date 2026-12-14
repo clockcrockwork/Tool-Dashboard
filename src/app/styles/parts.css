@@ -109,6 +109,17 @@
 .u-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* そのほか */
-.u-bgnone { background: none; }
+/* background: none の代わり。短縮形で書くと本番の圧縮で background: 0 0 になり、
+   位置の値が 0% 0% から 0px 0px に変わる。位置は初期値の 0% 0% のままでよいので、
+   位置以外を一つずつ戻す（位置まで書くと圧縮で短縮形にまとめ直される） */
+.u-bgnone {
+  background-image: none;
+  background-size: auto;
+  background-repeat: repeat;
+  background-attachment: scroll;
+  background-origin: padding-box;
+  background-clip: border-box;
+  background-color: transparent;
+}
 .u-ptr { cursor: pointer; }
 .u-nopt { pointer-events: none; }
