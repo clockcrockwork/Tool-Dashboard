@@ -31,9 +31,11 @@ const tipEl = ref<HTMLElement | null>(null);
  * button gets `data-anc-tip` in `pointer.ts`), or by the JS position ('top' / '' where popover does not work).
  */
 const tipMode = ref<TopMode>('');
-const tipStyle = computed(() => (tipMode.value === 'anc' ? {} : { left: String(tip.value?.x ?? 0) + 'px', top: String(tip.value?.y ?? 0) + 'px' }));
+/** Only while it is shown (a hidden tooltip keeps the prototype's styles, with no `popover`). */
+const tipTop = computed(() => (tip.value ? tipMode.value : ''));
+const tipStyle = computed(() => (tipTop.value === 'anc' ? {} : { left: String(tip.value?.x ?? 0) + 'px', top: String(tip.value?.y ?? 0) + 'px' }));
 watch(() => !!tip.value, (on) => { if (!on) markAnchor('tip', null); });
-watch(tip, (t) => { showTop(tipEl.value, !!t && !!tipMode.value); }, { flush: 'post' });
+watch(tip, (t) => { showTop(tipEl.value, !!t && !!tipTop.value); }, { flush: 'post' });
 const cleanups: (() => void)[] = [];
 let root: HTMLElement | null = null;
 
@@ -90,7 +92,7 @@ onBeforeUnmount(() => { clearTimeout(ft); cleanups.forEach((f) => { f(); }); });
   <div ref="anchor" class="pgb" :class="{ open: !!d.ui.pageLoad }" role="progressbar" aria-label="ページを読み込み中"><div /></div>
   <TempBar />
   <DialogLayer />
-  <div ref="tipEl" class="tip" :class="{ open: !!tip, anc: tipMode === 'anc' }" role="tooltip" :popover="tipMode ? 'manual' : undefined" :style="tipStyle">{{ tip?.text }}<kbd v-if="tip?.key">{{ tip.key }}</kbd></div>
+  <div ref="tipEl" class="tip" :class="{ open: !!tip, anc: tipTop === 'anc' }" role="tooltip" :popover="tipTop ? 'manual' : undefined" :style="tipStyle">{{ tip?.text }}<kbd v-if="tip?.key">{{ tip.key }}</kbd></div>
   <TourCard />
   <TopBars />
   <MenuLayer />
