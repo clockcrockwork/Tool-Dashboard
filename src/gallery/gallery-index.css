@@ -1,0 +1,8 @@
+/* ギャラリーの CSS の入口。本体と同じく、正本の CSS とギャラリーの見た目を proto 層に入れる（src/app/styles/index.css）。 */
+@layer proto;
+@import '../app/styles/dashboard.css' layer(proto);
+@import '../app/styles/overrides.css' layer(proto);
+@import './gallery.css' layer(proto);
+@import './gallery-live.css' layer(proto);
+@import '../app/styles/parts.css';
+@import './gallery-parts.css';

@@ -18,11 +18,19 @@ const v = computed(() => donutOf(d.dataOf<TodoData | undefined>('todo')?.items ?
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: center">
-      <div style="position: relative; height: min(80cqh, 80cqw); aspect-ratio: 1">
-        <svg aria-hidden="true" viewBox="0 0 100 100" style="width: 100%; height: 100%; transform: rotate(-90deg)"><circle cx="50" cy="50" r="38" fill="none" stroke-width="12" style="stroke: var(--fill2)" /><circle cx="50" cy="50" r="38" fill="none" stroke-width="12" stroke-linecap="round" :stroke-dasharray="v.dash" style="stroke: var(--c1); transition: stroke-dasharray var(--dur-4)" /></svg>
-        <div class="num" style="position: absolute; inset: 0; display: grid; place-items: center; font-size: min(22cqh, 22cqw); font-weight: 300">{{ v.text }}</div>
+    <div class="in u-ac u-jc">
+      <div class="u-rel u-sq dn-ring">
+        <svg aria-hidden="true" viewBox="0 0 100 100" class="u-w100 u-h100 dn-turn"><circle cx="50" cy="50" r="38" fill="none" stroke-width="12" class="dn-track" /><circle cx="50" cy="50" r="38" fill="none" stroke-width="12" stroke-linecap="round" :stroke-dasharray="v.dash" class="dn-arc" /></svg>
+        <div class="num u-abs u-inset0 u-grid u-fw3 dn-center">{{ v.text }}</div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.dn-ring { height: min(80cqh, 80cqw); }
+.dn-turn { transform: rotate(-90deg); }
+.dn-track { stroke: var(--fill2); }
+.dn-arc { stroke: var(--c1); transition: stroke-dasharray var(--dur-4); }
+.dn-center { place-items: center; font-size: min(22cqh, 22cqw); }
+</style>

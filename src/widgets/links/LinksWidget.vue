@@ -22,9 +22,14 @@ function openItems(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: space-evenly; gap: 6px; flex-wrap: wrap; align-content: center">
+    <div class="in u-ac u-g6 u-wrap">
       <div v-if="!items.length" class="empt"><span>よく開くページを登録します</span><button class="chip sm" @click="openItems">リンクを追加</button></div>
-      <button v-for="l in items" :key="l.id" class="btn" :aria-label="l.label" style="border-radius: var(--r3); width: 48px; height: 48px" @click="tap(l)"><svg v-if="!l.img" class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 22px; height: 22px"><path :d="l.d" /></svg><img v-else class="hbi" alt="" :src="l.img"></button>
+      <button v-for="l in items" :key="l.id" class="btn lk-btn" :aria-label="l.label" @click="tap(l)"><svg v-if="!l.img" class="i u-i22" aria-hidden="true" viewBox="0 0 24 24"><path :d="l.d" /></svg><img v-else class="hbi" alt="" :src="l.img"></button>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { justify-content: space-evenly; align-content: center; }
+.lk-btn { border-radius: var(--r3); width: 48px; height: 48px; }
+</style>

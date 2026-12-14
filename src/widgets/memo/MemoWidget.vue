@@ -157,7 +157,7 @@ function send(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 4px; padding: 14px 16px 8px">
+    <div class="in u-col u-g4">
       <div v-if="!view" class="mdw" :style="{ fontSize: px + 'px' }">
         <div class="mdhl" aria-hidden="true"><div :style="{ translate: '0 ' + String(-scrollY) + 'px' }">
           <div v-for="(ml, i) in mdLines" :key="i" class="mdl"><span class="mk">{{ ml.m }}</span><span :class="ml.c">{{ ml.t }}</span></div>
@@ -165,18 +165,18 @@ function send(): void {
         <textarea ref="ta" class="mdta" aria-label="メモ" placeholder="メモ…" :value="memo.text" @input="onInput" @keydown="onKey" @keyup="syncCaret" @click="syncCaret" @select="syncCaret" @scroll="onScroll" @focus="onFocus" @blur="onBlur" />
       </div>
       <div v-if="view" class="pvw" :style="{ fontSize: px + 'px' }">
-        <div v-for="(pl, i) in pvLines" :key="i" class="pv" :class="pl.k"><button v-if="pl.chk" class="pvc" :aria-label="pl.al" :aria-pressed="pl.done" @click="check(i)"><span><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 12px; height: 12px; stroke-width: 2.6"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span></button><span class="sx"><span v-for="(sg, j) in pl.segs" :key="j" :class="sg.c">{{ sg.t }}</span></span><button v-if="pl.cand" class="pva" :disabled="pl.did" @click="addCand(pl.cand)">{{ pl.al2 }}</button></div>
+        <div v-for="(pl, i) in pvLines" :key="i" class="pv" :class="pl.k"><button v-if="pl.chk" class="pvc" :aria-label="pl.al" :aria-pressed="pl.done" @click="check(i)"><span><svg class="i u-i12 memo-thick" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span></button><span class="sx"><span v-for="(sg, j) in pl.segs" :key="j" :class="sg.c">{{ sg.t }}</span></span><button v-if="pl.cand" class="pva" :disabled="pl.did" @click="addCand(pl.cand)">{{ pl.al2 }}</button></div>
       </div>
       <div class="sug" :class="sug && !view ? 'show' : ''">
-        <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px; color: var(--mut)"><path :d="sugD" /></svg>
+        <svg class="i u-i16 u-mut" aria-hidden="true" viewBox="0 0 24 24"><path :d="sugD" /></svg>
         <span class="tx">{{ sugText }}</span>
-        <button class="abb" style="font-weight: 600" @pointerdown.prevent @click="sugAdd">{{ sugAct }}</button>
-        <button class="abb" aria-label="この行は追加しない" @pointerdown.prevent @click="sugSkip"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+        <button class="abb u-fw6" @pointerdown.prevent @click="sugAdd">{{ sugAct }}</button>
+        <button class="abb" aria-label="この行は追加しない" @pointerdown.prevent @click="sugSkip"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
       </div>
       <div class="ab show">
         <button v-for="mt in tools" :key="mt[0]" class="abb" :aria-label="mt[2]" @pointerdown.prevent @click="format(mt[0])">{{ mt[1] }}</button>
         <span class="abs" />
-        <span class="cap num" style="flex: none; padding: 0 6px">{{ count }}</span>
+        <span class="cap num u-fn memo-count">{{ count }}</span>
         <button class="abb" aria-label="メモを別の端末へ送る" @click="send"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button>
         <button class="abb" :class="view ? 'on' : ''" :aria-label="view ? '編集に戻る' : 'プレビュー'" :aria-pressed="view" @click="view = !view"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12c1.8-3.8 5.3-6 9.5-6s7.7 2.2 9.5 6c-1.8 3.8-5.3 6-9.5 6s-7.7-2.2-9.5-6zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z" /></svg></button>
         <button class="abb" :aria-label="isBig ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="isBig ? 'M10 4v6H4M14 20v-6h6' : 'M4 10V4h6M20 14v6h-6'" /></svg></button>
@@ -184,3 +184,9 @@ function send(): void {
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 14px 16px 8px; }
+.memo-thick { stroke-width: 2.6; }
+.memo-count { padding: 0 6px; }
+</style>

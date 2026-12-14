@@ -22,11 +22,15 @@ const onInput = (i: number, e: Event): void => { setMixLevel(d, w.id, i, (e.targ
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 8px">
-      <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+    <div class="in u-col u-g8">
+      <div class="u-f1 u-minh0 u-grid u-g8 mx-strips">
         <label v-for="fd in fds" :key="fd.i" class="fd"><span class="fdf" :style="{ height: fd.h }" /><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="fd.d" /></svg><input class="vr" type="range" min="0" max="100" :aria-label="fd.label" :value="fd.v" @input="onInput(fd.i, $event)"></label>
       </div>
-      <button class="chip" :class="btn.cls" :aria-label="btn.label" style="padding: 0" @click="mixToggle(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="btn.d" /></svg></button>
+      <button class="chip u-p0" :class="btn.cls" :aria-label="btn.label" @click="mixToggle(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="btn.d" /></svg></button>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.mx-strips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+</style>

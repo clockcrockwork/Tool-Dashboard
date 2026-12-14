@@ -38,15 +38,20 @@ function phrase(t: string): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 6px">
+    <div class="in u-col u-g6">
       <input ref="inp" class="inp" placeholder="追加…" aria-label="TODOを追加" @keydown="onKey">
-      <div class="ab" :class="bar ? 'show' : ''" style="margin: -4px -6px -4px">
+      <div class="ab" :class="bar ? 'show' : ''">
         <button v-for="t in TODO_PHRASES" :key="t" class="abb" @pointerdown.prevent @click="phrase(t)">{{ t }}</button>
       </div>
-      <div class="scr" style="display: flex; flex-direction: column; flex: 1; min-height: 0">
+      <div class="scr u-flex u-col u-f1 u-minh0">
         <p v-if="empty" class="empt">{{ empty }}</p>
-        <button v-for="it in items" :key="it.id" class="todo" :class="it.done ? 'done' : ''" :aria-pressed="it.done" @click="toggle(it.id)"><span class="ck"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 14px; height: 14px; stroke-width: 2.4"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="tx">{{ it.t }}</span></button>
+        <button v-for="it in items" :key="it.id" class="todo" :class="it.done ? 'done' : ''" :aria-pressed="it.done" @click="toggle(it.id)"><span class="ck"><svg class="i u-i14 todo-check" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="tx">{{ it.t }}</span></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.ab { margin: -4px -6px -4px; }
+.todo-check { stroke-width: 2.4; }
+</style>

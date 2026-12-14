@@ -13,12 +13,18 @@ useWidget(props.id);
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; gap: 14px; padding-inline: 18px">
-      <div aria-hidden="true" style="flex: none; font-size: min(58cqh, 22cqw); font-weight: 200; line-height: 1">「</div>
-      <div style="min-width: 0">
-        <div style="font-size: min(21cqh, 22px); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ QUOTE.text }}</div>
+    <div class="in u-ac u-g14">
+      <div aria-hidden="true" class="u-fn u-fw2 u-lh1 qt-mark">「</div>
+      <div class="u-minw0">
+        <div class="u-ell u-fw5 qt-text">{{ QUOTE.text }}</div>
         <div class="cap">{{ QUOTE.by }}</div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.qt-mark { font-size: min(58cqh, 22cqw); }
+.qt-text { font-size: min(21cqh, 22px); }
+</style>

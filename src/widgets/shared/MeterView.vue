@@ -12,11 +12,16 @@ defineProps<{ rows: readonly MeterRow[] }>();
 </script>
 
 <template>
-  <div class="in" style="flex-direction: column; justify-content: center; gap: 12px; padding-inline: 18px">
+  <div class="in u-col u-jc u-g12">
     <div v-for="r in rows" :key="r.key" class="mt" :title="r.label + '：' + meterText(r.reading).title" :data-meter="r.key" :data-state="r.reading.state">
       <svg class="i" role="img" :aria-label="r.label" viewBox="0 0 24 24"><path :d="r.icon" /></svg>
       <div class="mtb"><div :style="{ width: String(r.reading.value?.pct ?? 0) + '%', ...(r.color ? { background: r.color } : {}) }" /></div>
-      <span class="cap num" style="width: 20px; text-align: right">{{ meterText(r.reading).num }}</span>
+      <span class="cap num u-tr mt-pct">{{ meterText(r.reading).num }}</span>
     </div>
   </div>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.mt-pct { width: 20px; }
+</style>

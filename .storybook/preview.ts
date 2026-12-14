@@ -1,8 +1,7 @@
 /** 全ストーリー共通: フォントと見た目の正本の CSS を読み込み、メモリ上の Dashboard と `.dash` で包む。 */
 import type { Preview } from '@storybook/vue3-vite';
 import '../src/app/styles/fonts';
-import '../src/app/styles/dashboard.css';
-import '../src/app/styles/overrides.css';
+import '../src/app/styles/index.css';
 import { withDashboard } from '../src/gallery/storybook';
 
 const preview: Preview = {

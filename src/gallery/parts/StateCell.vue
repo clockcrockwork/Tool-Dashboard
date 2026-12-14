@@ -29,12 +29,16 @@ const on = computed(() => props.st === 'on');
   <button v-else-if="part === 'bad'" class="chip bad" :class="cls" :disabled="dis">削除する</button>
   <button v-else-if="part === 'sm'" class="chip sm" :class="cls" :disabled="dis"><Icon :d="IC.plus" :size="16" />項目</button>
   <button v-else-if="part === 'sel'" class="chip sel" :class="cls" :disabled="dis" :aria-expanded="on"><span class="sv">ボード 1</span><Icon :d="GIC.chevDown" /></button>
-  <button v-else-if="part === 'btn'" class="btn" :class="cls" :disabled="dis" aria-label="再生"><Icon :d="IC.play" style="fill: currentColor; stroke: none" /></button>
+  <button v-else-if="part === 'btn'" class="btn" :class="cls" :disabled="dis" aria-label="再生"><Icon :d="IC.play" class="u-solid" /></button>
   <button v-else-if="part === 'nb'" class="nb" :class="cls" :disabled="dis" aria-label="設定"><Icon :d="IC.sliders" /></button>
   <button v-else-if="part === 'abb'" class="abb" :class="cls" :disabled="dis" aria-label="コピー"><Icon :d="GIC.copy" /></button>
   <div v-else-if="part === 'seg'" class="seg"><button class="sg" :class="{ on }">ウェブ</button><button class="sg" :class="on ? '' : cls" :disabled="dis">画像</button></div>
   <button v-else-if="part === 'sw'" class="sw" :class="cls" role="switch" :aria-checked="on" :disabled="dis"><span class="tr"><span class="kn" /></span></button>
-  <input v-else-if="part === 'inp'" class="inp" :class="cls" value="リキッド" style="width: 120px" :disabled="dis">
+  <input v-else-if="part === 'inp'" class="inp g-w120" :class="cls" value="リキッド" :disabled="dis">
   <div v-else-if="part === 'mi'" class="mnu stx"><div class="mi" :class="cls"><Icon v-if="on" :d="IC.check" />大阪</div></div>
-  <button v-else-if="part === 'pgc'" class="pgc" :class="cls"><b class="num">3</b><span class="num">/ 12</span><i class="pgm"><i style="width: 25%" /></i></button>
+  <button v-else-if="part === 'pgc'" class="pgc" :class="cls"><b class="num">3</b><span class="num">/ 12</span><i class="pgm"><i class="ex-q" /></i></button>
 </template>
+
+<style scoped>
+.ex-q { width: 25%; }
+</style>

@@ -70,7 +70,7 @@ function onInput(e: Event, r: number, c: number): void {
 
 <template>
   <WidgetFrame>
-    <div ref="root" class="in" style="flex-direction: column; gap: 6px; padding: 10px 10px 6px">
+    <div ref="root" class="in u-col u-g6">
       <div class="tbw">
         <table class="tb" aria-label="表の中身">
           <tbody>
@@ -81,18 +81,23 @@ function onInput(e: Event, r: number, c: number): void {
         </table>
       </div>
       <div class="ab show">
-        <button class="abb" aria-label="下に行を追加" @click="focusCell(tableAddRow(d, w.id))"><span style="display: flex; align-items: center; gap: 4px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12M12 6v12" /></svg>行</span></button>
-        <button class="abb" aria-label="右に列を追加" @click="focusCell(tableAddCol(d, w.id))"><span style="display: flex; align-items: center; gap: 4px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12M12 6v12" /></svg>列</span></button>
-        <button class="abb lo" :aria-label="delRowAl" @click="tableDelRow(d, w.id)"><span style="display: flex; align-items: center; gap: 4px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12" /></svg>行</span></button>
-        <button class="abb lo" :aria-label="delColAl" @click="tableDelCol(d, w.id)"><span style="display: flex; align-items: center; gap: 4px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12" /></svg>列</span></button>
-        <button class="abb lo" :class="t.fixR ? 'on' : ''" aria-label="見出しとして固定する行の数" style="font-size: var(--fs-m)" @click="tableCycFixR(d, w.id)">固定行 {{ t.fixR }}</button>
-        <button class="abb lo" :class="t.fixC ? 'on' : ''" aria-label="見出しとして固定する列の数" style="font-size: var(--fs-m)" @click="tableCycFixC(d, w.id)">固定列 {{ t.fixC }}</button>
+        <button class="abb" aria-label="下に行を追加" @click="focusCell(tableAddRow(d, w.id))"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg>行</span></button>
+        <button class="abb" aria-label="右に列を追加" @click="focusCell(tableAddCol(d, w.id))"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg>列</span></button>
+        <button class="abb lo" :aria-label="delRowAl" @click="tableDelRow(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>行</span></button>
+        <button class="abb lo" :aria-label="delColAl" @click="tableDelCol(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>列</span></button>
+        <button class="abb lo u-fs-m" :class="t.fixR ? 'on' : ''" aria-label="見出しとして固定する行の数" @click="tableCycFixR(d, w.id)">固定行 {{ t.fixR }}</button>
+        <button class="abb lo u-fs-m" :class="t.fixC ? 'on' : ''" aria-label="見出しとして固定する列の数" @click="tableCycFixC(d, w.id)">固定列 {{ t.fixC }}</button>
         <span class="abs" />
-        <button class="abb lo" aria-label="書き出す形式を切り替える" style="font-size: var(--fs-m)" @click="tableCycFmt(d, w.id)">{{ fmt }}</button>
+        <button class="abb lo u-fs-m" aria-label="書き出す形式を切り替える" @click="tableCycFmt(d, w.id)">{{ fmt }}</button>
         <button class="abb" :aria-label="fmt + 'でコピー'" @click="tableCopy(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
         <button class="abb" :aria-label="fmt + 'のファイルに保存'" @click="tableSave(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg></button>
-        <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="stroke-width: 3"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
+        <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i tb-thick" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 10px 10px 6px; }
+.tb-thick { stroke-width: 3; }
+</style>

@@ -27,11 +27,17 @@ const tap = (i: number): void => { switchAlarm(d, w.id, i); };
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; padding-inline: 18px">
-      <div v-for="(a, i) in rows" :key="i" style="display: flex; align-items: center; justify-content: space-between; min-height: 46px">
-        <span class="num" style="font-size: min(24cqh, 28px); font-weight: 300">{{ a.time }}</span>
+    <div class="in u-col u-jc">
+      <div v-for="(a, i) in rows" :key="i" class="u-flex u-ac u-jb al-row">
+        <span class="num u-fw3 al-time">{{ a.time }}</span>
         <button class="sw" :class="a.cls" role="switch" :aria-checked="a.on" :aria-label="a.label" @click="tap(i)"><span class="tr"><span class="kn" /></span></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.al-row { min-height: 46px; }
+.al-time { font-size: min(24cqh, 28px); }
+</style>

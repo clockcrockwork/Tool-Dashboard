@@ -19,11 +19,16 @@ const tap = (k: CalcKey): void => { calcTap(d, w.id, k); };
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 10px">
-      <div class="num" aria-live="polite" style="flex: 0 0 22%; display: flex; align-items: flex-end; justify-content: flex-end; padding: 0 6px; font-size: clamp(22px, 13cqw, 46px); font-weight: 300; line-height: 1; white-space: nowrap; overflow: hidden">{{ disp }}</div>
-      <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px">
+    <div class="in u-col u-g10">
+      <div class="num u-flex u-je u-fw3 u-lh1 u-nowrap u-clip calc-disp" aria-live="polite">{{ disp }}</div>
+      <div class="u-f1 u-minh0 u-grid u-g8 calc-keys">
         <button v-for="ky in keys" :key="ky.l" class="k num" :class="ky.cls" :aria-label="ky.aria" @click="tap(ky.l)">{{ ky.l }}</button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.calc-disp { flex: 0 0 22%; align-items: flex-end; padding: 0 6px; font-size: clamp(22px, 13cqw, 46px); }
+.calc-keys { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+</style>

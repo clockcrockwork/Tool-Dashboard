@@ -30,10 +30,10 @@ function onKey(e: KeyboardEvent): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; align-content: center; flex-wrap: wrap; gap: 8px">
-      <div style="flex: 1 1 150px; min-width: 0; position: relative; display: flex; align-items: center">
-        <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="position: absolute; left: 14px; color: var(--mut)"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l4.5 4.5" /></svg>
-        <input class="inp" type="search" :placeholder="ph" :aria-label="ph" style="padding-left: 42px; border-radius: 999px" @keydown="onKey">
+    <div class="in u-ac u-acc u-wrap u-g8">
+      <div class="u-minw0 u-rel u-flex u-ac sr-box">
+        <svg class="i u-abs u-mut sr-lens" aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" /><path d="M15 15l4.5 4.5" /></svg>
+        <input class="inp sr-q" type="search" :placeholder="ph" :aria-label="ph" @keydown="onKey">
       </div>
       <div v-if="showScopes" class="seg" role="group" aria-label="検索対象">
         <button v-for="(l, i) in SCOPE_NAMES" :key="l" class="sg" :class="i === scope ? 'on' : ''" :aria-pressed="i === scope" @click="scope = i">{{ l }}</button>
@@ -41,3 +41,9 @@ function onKey(e: KeyboardEvent): void {
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.sr-box { flex: 1 1 150px; }
+.sr-lens { left: 14px; }
+.sr-q { padding-left: 42px; border-radius: 999px; }
+</style>

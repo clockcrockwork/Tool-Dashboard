@@ -51,10 +51,10 @@ function toggleBig(): void {
 
 <template>
   <WidgetFrame>
-    <svg role="img" aria-label="手書きパッド" style="position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"><path v-for="l in layers" :key="l.k" :d="paths[l.k]" fill="none" :stroke-width="l.sw" stroke-linecap="round" stroke-linejoin="round" :style="{ stroke: l.v }" /></svg>
-    <svg class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ position: 'absolute', left: '14px', top: '14px', color: 'var(--mut)', pointerEvents: 'none', opacity: hint }"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg>
-    <div class="ab" :class="bar ? 'show' : ''" style="position: absolute; left: 8px; right: 8px; bottom: 6px; margin: 0">
-      <button v-for="pn in tools" :key="pn.key" class="abb" :class="pn.on ? 'on' : ''" :aria-label="pn.label" :aria-pressed="pn.on" @pointerdown.prevent @click="pick(pn)"><span :style="{ display: 'block', width: pn.s, height: pn.s, borderRadius: '99px', background: pn.bg }" /></button>
+    <svg role="img" aria-label="手書きパッド" class="u-abs u-inset0 u-w100 u-h100 sk-surf" @pointerdown="down" @pointermove="move" @pointerup="up" @pointercancel="up"><path v-for="l in layers" :key="l.k" :d="paths[l.k]" fill="none" :stroke-width="l.sw" stroke-linecap="round" stroke-linejoin="round" :style="{ stroke: l.v }" /></svg>
+    <svg class="i sk-hint" aria-hidden="true" viewBox="0 0 24 24" :style="{ opacity: hint }"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg>
+    <div class="ab u-abs u-m0 sk-pens" :class="bar ? 'show' : ''">
+      <button v-for="pn in tools" :key="pn.key" class="abb" :class="pn.on ? 'on' : ''" :aria-label="pn.label" :aria-pressed="pn.on" @pointerdown.prevent @click="pick(pn)"><span class="sk-dot" :style="{ width: pn.s, height: pn.s, background: pn.bg }" /></button>
       <span class="abs" />
       <button class="abb" aria-label="1つ戻す" @pointerdown.prevent @click="undoStroke(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6L4 10l4 4M4 10h10a5 5 0 0 1 0 10h-3" /></svg></button>
       <button class="abb" aria-label="すべて消去" @pointerdown.prevent @click="clearWithUndo(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" /></svg></button>
@@ -62,3 +62,10 @@ function toggleBig(): void {
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.sk-hint { position: absolute; left: 14px; top: 14px; color: var(--mut); pointer-events: none; }
+.sk-dot { display: block; border-radius: 99px; }
+.sk-surf { touch-action: none; cursor: crosshair; }
+.sk-pens { left: 8px; right: 8px; bottom: 6px; }
+</style>

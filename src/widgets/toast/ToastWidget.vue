@@ -15,8 +15,12 @@ useWidget(props.id);
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: space-evenly; gap: 8px">
-      <button v-for="f in TOAST_FIRES" :key="f.kind" class="btn" :aria-label="f.label" style="width: 52px; height: 52px" @click="d.toast(f.text, f.kind)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 24px; height: 24px"><path :d="f.d" /></svg></button>
+    <div class="in u-ac u-jev u-g8">
+      <button v-for="f in TOAST_FIRES" :key="f.kind" class="btn ts-go" :aria-label="f.label" @click="d.toast(f.text, f.kind)"><svg class="i u-i24" aria-hidden="true" viewBox="0 0 24 24"><path :d="f.d" /></svg></button>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.ts-go { width: 52px; height: 52px; }
+</style>

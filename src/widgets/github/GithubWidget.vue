@@ -27,8 +27,13 @@ const st = computed(() => stateText(place.st, place.st === 'err' ? minute.value 
 
 <template>
   <WidgetFrame heading="GitHub プルリクエスト" :state-class="stc" :st-msg="st[0]" :st-act="st[1]" :st-sub="st[2]" @retry="retryGithub(d, w.id)">
-    <div class="in" style="flex-direction: column; justify-content: center; gap: 2px; padding-inline: 18px">
-      <div v-for="r in rows" :key="r.key" class="row"><svg class="i" role="img" :aria-label="r.st" viewBox="0 0 24 24" :style="r.icon.style"><circle v-for="(c, i) in r.icon.circles" :key="i" :cx="c[0]" :cy="c[1]" r="2" /><path :d="r.icon.d" /></svg><span class="mut num" style="font-size: var(--fs-s)">{{ r.num }}</span><span class="tt">{{ r.t }}</span><span class="cap">{{ r.st }}</span></div>
+    <div class="in u-col u-jc u-g2">
+      <div v-for="r in rows" :key="r.key" class="row"><svg class="i" :class="r.icon.cls" role="img" :aria-label="r.st" viewBox="0 0 24 24"><circle v-for="(c, i) in r.icon.circles" :key="i" :cx="c[0]" :cy="c[1]" r="2" /><path :d="r.icon.d" /></svg><span class="mut num u-fs-s">{{ r.num }}</span><span class="tt">{{ r.t }}</span><span class="cap">{{ r.st }}</span></div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.gh-draft { stroke-dasharray: 2.5 2.5; }
+.in { padding-inline: 18px; }
+</style>

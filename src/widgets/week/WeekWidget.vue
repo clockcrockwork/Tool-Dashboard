@@ -24,8 +24,8 @@ const days = computed(() => weekDays(new Date(day.value), w.cfg('start') === '�
 
 <template>
   <WidgetFrame heading="週間カレンダー">
-    <div class="in" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center">
-      <div v-for="(x, i) in days" :key="i" class="wd" :class="x.cls"><span class="mut" style="font-size: var(--fs-xs)">{{ x.dow }}</span><span class="dn num">{{ x.d }}<span v-if="x.hol" class="vh">{{ x.hn }}</span></span><span class="ds" aria-hidden="true">{{ x.dots }}</span></div>
+    <div class="in u-grid u-cols7 u-ac">
+      <div v-for="(x, i) in days" :key="i" class="wd" :class="x.cls"><span class="mut u-fs-xs">{{ x.dow }}</span><span class="dn num">{{ x.d }}<span v-if="x.hol" class="vh">{{ x.hn }}</span></span><span class="ds" aria-hidden="true">{{ x.dots }}</span></div>
     </div>
   </WidgetFrame>
 </template>

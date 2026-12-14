@@ -125,45 +125,60 @@ function del(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" :style="tier.list === 'side' ? 'flex-direction: row; gap: 14px; padding: 16px' : 'flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; padding: 16px'">
+    <div class="in" :class="tier.list === 'side' ? 'pn-in-side' : 'pn-in'">
       <!-- 横3以上は打刻の列と一覧を横に並べる。それ以外はこの包みを display: contents にして、プロトタイプと同じ1列にする. -->
-      <div :style="tier.list === 'side' ? 'display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 0' : 'display: contents'">
+      <div :class="tier.list === 'side' ? 'pn-core-side' : 'pn-core'">
         <template v-if="tier.chips">
-          <div style="display: flex; align-items: center; gap: 4px; flex: none; width: 100%; min-width: 0">
-            <div class="tgts" role="group" aria-label="業務の種類" style="flex: 1; min-width: 0">
+          <div class="u-flex u-ac u-g4 u-fn u-w100 u-minw0">
+            <div class="tgts u-f1 u-minw0" role="group" aria-label="業務の種類">
               <button v-for="t in data.types" :key="t.id" class="chip" :class="t.id === cur?.id ? 'on' : ''" :aria-pressed="t.id === cur?.id" @click="sel(t.id)">{{ t.n }}</button>
-              <button class="chip sm" aria-label="業務の種類を追加" :disabled="!canAdd" style="min-width: 36px; padding: 0 8px" @click="add"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12M12 6v12" /></svg></button>
+              <button class="chip sm pn-adj" aria-label="業務の種類を追加" :disabled="!canAdd" @click="add"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg></button>
             </div>
-            <button class="nb" :class="ed ? 'on' : ''" aria-label="種類の名前と削除" :aria-expanded="ed" @click="ed = !ed"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg></button>
+            <button class="nb" :class="ed ? 'on' : ''" aria-label="種類の名前と削除" :aria-expanded="ed" @click="ed = !ed"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg></button>
           </div>
-          <div v-if="ed" style="display: flex; gap: 6px; align-items: center; flex: none; width: 100%">
-            <input ref="nameInp" class="inp" aria-label="種類の名前" :value="cur?.n ?? ''" :maxlength="TYPE_NAME_MAX" style="min-height: 40px; flex: 1" @keydown="nameKey" @change="rename">
-            <button class="nb" aria-label="この種類を削除" :disabled="!canDel" @click="del"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13" /></svg></button>
+          <div v-if="ed" class="u-flex u-g6 u-ac u-fn u-w100">
+            <input ref="nameInp" class="inp u-mh40 u-f1" aria-label="種類の名前" :value="cur?.n ?? ''" :maxlength="TYPE_NAME_MAX" @keydown="nameKey" @change="rename">
+            <button class="nb" aria-label="この種類を削除" :disabled="!canDel" @click="del"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13" /></svg></button>
           </div>
         </template>
-        <div style="text-align: center"><div class="cap" aria-live="polite">{{ cap() }}</div><div class="num" :style="{ fontSize: tier.list === 'side' ? 'min(22cqh, 9cqw)' : 'min(22cqh, 17cqw)', fontWeight: 300, lineHeight: 1.15 }">{{ v.worked }}</div></div>
+        <div class="u-tc"><div class="cap" aria-live="polite">{{ cap() }}</div><div class="num pn-time" :class="tier.list === 'side' ? 'pn-time-side' : ''">{{ v.worked }}</div></div>
         <template v-if="tier.lines">
-          <div v-if="ed" class="cap" style="text-align: center">{{ edHint }}</div>
+          <div v-if="ed" class="cap u-tc">{{ edHint }}</div>
           <template v-else>
-            <div class="num mut" style="font-size: var(--fs-s); white-space: nowrap; overflow: hidden; max-width: 100%">{{ v.line }}</div>
-            <div class="num cap" style="white-space: nowrap; overflow: hidden; max-width: 100%">{{ v.sum }}</div>
+            <div class="num mut u-fs-s u-nowrap u-clip pn-fit">{{ v.line }}</div>
+            <div class="num cap u-nowrap u-clip pn-fit">{{ v.sum }}</div>
           </template>
         </template>
-        <div style="display: flex; gap: 8px; width: 100%; order: 2">
-          <button class="chip" :class="v.mainCls" style="flex: 2; padding: 0" @click="main">{{ v.mainLabel }}</button>
-          <button v-if="tier.break" class="chip pnbrk" :disabled="v.off" style="flex: 1; padding: 0" @click="brk">{{ v.breakLabel }}</button>
+        <div class="u-flex u-g8 u-w100 pn-acts">
+          <button class="chip u-p0 pn-main" :class="v.mainCls" @click="main">{{ v.mainLabel }}</button>
+          <button v-if="tier.break" class="chip pnbrk u-f1 u-p0" :disabled="v.off" @click="brk">{{ v.breakLabel }}</button>
         </div>
       </div>
       <!-- 最近のセッション（order: 1 で、1列のときはボタンの上、横に並べるときは右）. -->
-      <div v-if="tier.list" class="scr" :class="tier.list === 'side' ? 'pnside' : ''" role="list" aria-label="最近のセッション" :style="tier.list === 'side' ? 'display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; order: 1; padding-left: 14px; box-shadow: inset 1px 0 0 var(--fill2)' : 'display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; order: 1'">
+      <div v-if="tier.list" class="scr" :class="tier.list === 'side' ? 'pnside pn-list-side' : 'pn-list'" role="list" aria-label="最近のセッション">
         <p v-if="!rows.length" class="empt">出勤すると、ここにセッションが並びます</p>
-        <div v-for="r in rows" :key="r.id" class="row" role="listitem"><span class="mut num" style="width: 64px; flex: none; font-size: var(--fs-s)">{{ r.day }}</span><span class="tt">{{ r.n }}</span><span class="mut num pnspan" style="font-size: var(--fs-s); white-space: nowrap">{{ r.span }}</span><span class="num" style="width: 44px; flex: none; text-align: right">{{ r.len }}</span></div>
+        <div v-for="r in rows" :key="r.id" class="row" role="listitem"><span class="mut num u-fn u-fs-s pn-day">{{ r.day }}</span><span class="tt">{{ r.n }}</span><span class="mut num pnspan u-fs-s u-nowrap">{{ r.span }}</span><span class="num u-fn u-tr pn-len">{{ r.len }}</span></div>
       </div>
     </div>
   </WidgetFrame>
 </template>
 
 <style scoped>
+/* 横に一覧を出すとき（side）と、下に出すとき・一覧なし */
+.pn-in { flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; padding: 16px; }
+.pn-in-side { flex-direction: row; gap: 14px; padding: 16px; }
+.pn-core { display: contents; }
+.pn-core-side { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; flex: 1; min-width: 0; min-height: 0; }
+.pn-time { font-size: min(22cqh, 17cqw); font-weight: 300; line-height: 1.15; }
+.pn-time.pn-time-side { font-size: min(22cqh, 9cqw); }
+.pn-list { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; order: 1; }
+.pn-list-side { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; order: 1; padding-left: 14px; box-shadow: inset 1px 0 0 var(--fill2); }
+.pn-adj { min-width: 36px; padding: 0 8px; }
+.pn-fit { max-width: 100%; }
+.pn-acts { order: 2; }
+.pn-main { flex: 2; }
+.pn-day { width: 64px; }
+.pn-len { width: 44px; }
 /* 横に並べた一覧が狭いとき（3×2 など）は、出勤〜退勤の時刻を省いて日付・種類・長さだけにする. */
 @container (max-width: 640px) {
   .pnside .pnspan { display: none; }

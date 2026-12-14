@@ -39,16 +39,22 @@ function reset(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: space-between; align-items: center; gap: 6px; padding: 16px">
-      <div class="num" style="font-size: min(22cqh, 19cqw); font-weight: 300; line-height: 1.1">{{ time }}</div>
-      <div class="num mut" style="flex: 1; min-height: 0; overflow: hidden; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--fs-m)">
-        <div v-for="lp in laps" :key="lp.n" style="display: flex; gap: 14px"><span>{{ lp.n }}</span><span style="color: var(--text)">{{ lp.t }}</span></div>
+    <div class="in u-col u-jb u-ac u-g6">
+      <div class="num u-fw3 sw-time">{{ time }}</div>
+      <div class="num mut u-f1 u-minh0 u-clip u-w100 u-flex u-col u-ac u-g2 u-fs-m">
+        <div v-for="lp in laps" :key="lp.n" class="u-flex u-g14"><span>{{ lp.n }}</span><span class="u-text">{{ lp.t }}</span></div>
       </div>
-      <div style="display: flex; gap: 10px">
+      <div class="u-flex u-g10">
         <button class="btn" aria-label="ラップ" @click="lap"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 20V4M6 5h11l-2.5 4 2.5 4H6" /></svg></button>
-        <button class="btn on" aria-label="スタート・ストップ" :aria-pressed="s.run" style="min-width: 52px; min-height: 52px" @click="toggle"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 22px; height: 22px"><path :d="icon" /></svg></button>
+        <button class="btn on sw-go" aria-label="スタート・ストップ" :aria-pressed="s.run" @click="toggle"><svg class="i u-i22" aria-hidden="true" viewBox="0 0 24 24"><path :d="icon" /></svg></button>
         <button class="btn" aria-label="リセット" @click="reset"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 16px; }
+.sw-time { font-size: min(22cqh, 19cqw); line-height: 1.1; }
+.sw-go { min-width: 52px; min-height: 52px; }
+</style>

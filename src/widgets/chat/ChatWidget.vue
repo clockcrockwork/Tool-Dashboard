@@ -75,7 +75,7 @@ function toggleBig(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 8px; padding: 12px 14px 8px">
+    <div class="in u-col u-g8">
       <div class="ais" :class="band.cls" role="status">
         <span v-if="band.spin" class="sp" aria-hidden="true" />
         <span v-if="band.bar" class="aip" aria-hidden="true"><div :style="{ scale: band.pct + ' 1' }" /></span>
@@ -85,16 +85,16 @@ function toggleBig(): void {
       <div class="cht scr rev" aria-live="polite">
         <template v-for="mg in msgs" :key="mg.key">
           <div v-if="mg.mine" class="mu">{{ mg.t }}</div>
-          <div v-else style="display: flex; flex-direction: column; align-items: flex-start">
+          <div v-else class="u-flex u-col u-as">
             <div class="ma" :class="mg.typing">{{ mg.t }}<span v-if="mg.wait" class="mut">準備ができしだい答えます</span></div>
-            <div v-if="mg.acts" class="mact"><button class="nb" aria-label="応答をコピー" @click="chatCopy(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button><button class="nb" aria-label="もう一度答えさせる" @click="chatAgain(d, w.id, mg.mid)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button><button class="nb" aria-label="応答を別の端末へ送る" @click="chatSendAway(d, mg.t)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button><button class="nb" aria-label="応答をメモに送る" @click="e => choosePlacement(d, MEMO_ID, '送るメモ', e, to => { chatToMemo(d, mg.t, to); })"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button></div>
+            <div v-if="mg.acts" class="mact"><button class="nb" aria-label="応答をコピー" @click="chatCopy(d, mg.t)"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button><button class="nb" aria-label="もう一度答えさせる" @click="chatAgain(d, w.id, mg.mid)"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button><button class="nb" aria-label="応答を別の端末へ送る" @click="chatSendAway(d, mg.t)"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button><button class="nb" aria-label="応答をメモに送る" @click="e => choosePlacement(d, MEMO_ID, '送るメモ', e, to => { chatToMemo(d, mg.t, to); })"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 19l1-4L16.5 4.5l3 3L9 18z" /></svg></button></div>
           </div>
         </template>
         <div v-if="empty && !slot.loading" class="sugg"><button v-for="q in CHAT_SUGG" :key="q" class="chip" @click="chatAsk(d, w.id, q)">{{ q }}</button></div>
       </div>
       <div class="cin">
         <textarea class="inp" rows="1" aria-label="AIへのメッセージ" placeholder="メッセージ" :value="input" :style="{ height: inputHeight(input) + 'px' }" @input="onInput" @keydown="onKey" @focus="onFocus" />
-        <button v-if="gen" class="btn" aria-label="生成を止める" @click="chatStop(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="fill: currentColor; stroke: none"><path d="M7 7h10v10H7z" /></svg></button>
+        <button v-if="gen" class="btn" aria-label="生成を止める" @click="chatStop(d, w.id)"><svg class="i u-solid" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 7h10v10H7z" /></svg></button>
         <button v-else class="btn on" aria-label="送信" :disabled="noSend" @click="chatSend(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" /></svg></button>
       </div>
       <div class="ab show">
@@ -106,3 +106,7 @@ function toggleBig(): void {
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 12px 14px 8px; }
+</style>

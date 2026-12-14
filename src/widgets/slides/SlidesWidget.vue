@@ -53,14 +53,22 @@ onBeforeUnmount(() => { if (raf) cancelAnimationFrame(raf); });
 <template>
   <WidgetFrame>
     <div ref="trk" class="trk" role="group" aria-roledescription="carousel" aria-label="スライド" @scroll="onScroll">
-      <div v-for="sl in rows" :key="sl.n" role="group" aria-roledescription="slide" :aria-label="sl.label" :style="{ background: sl.bg }"><span class="num" style="font-size: min(38cqh, 38cqw); font-weight: 200">{{ sl.n }}</span></div>
+      <div v-for="sl in rows" :key="sl.n" role="group" aria-roledescription="slide" :aria-label="sl.label" :style="{ background: sl.bg }"><span class="num u-fw2 sl-no">{{ sl.n }}</span></div>
     </div>
-    <button class="btn" aria-label="前のスライド" style="position: absolute; left: 8px; top: calc(50% - 22px)" @click="step(-1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></svg></button>
-    <button class="btn" aria-label="次のスライド" style="position: absolute; right: 8px; top: calc(50% - 22px)" @click="step(1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></svg></button>
-    <button class="btn" :aria-label="v.pauseLabel" style="position: absolute; right: 8px; bottom: 8px" @click="toggleSlideAuto(d, w.id, auto.reduce.value)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="v.pauseD" /></svg></button>
+    <button class="btn u-abs sl-prev" aria-label="前のスライド" @click="step(-1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></svg></button>
+    <button class="btn u-abs sl-next" aria-label="次のスライド" @click="step(1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></svg></button>
+    <button class="btn u-abs sl-full" :aria-label="v.pauseLabel" @click="toggleSlideAuto(d, w.id, auto.reduce.value)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="v.pauseD" /></svg></button>
     <span class="vh" role="status">{{ v.status }}</span>
-    <div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 6px; pointer-events: none">
+    <div aria-hidden="true" class="u-abs u-flex u-jc u-g6 u-nopt sl-dots">
       <span v-for="sl in rows" :key="sl.n" class="sd" :class="sl.cls" />
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.sl-no { font-size: min(38cqh, 38cqw); }
+.sl-prev { left: 8px; top: calc(50% - 22px); }
+.sl-next { right: 8px; top: calc(50% - 22px); }
+.sl-full { right: 8px; bottom: 8px; }
+.sl-dots { left: 0; right: 0; bottom: 12px; }
+</style>

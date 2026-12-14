@@ -12,13 +12,22 @@ useWidget(props.id);
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: center; gap: 18px">
-      <div role="img" aria-label="仕事45% 学習30% 休憩25%" style="height: min(78cqh, 42cqw); aspect-ratio: 1; flex: none; border-radius: 50%; background: conic-gradient(var(--c1) 0 45%, var(--c2) 45% 75%, var(--fill2) 75% 100%); box-shadow: inset 0 0 0 1px var(--line)" />
-      <div class="num" style="display: grid; grid-template-columns: auto auto auto; gap: 6px 8px; align-items: center; font-size: var(--fs-s)">
-        <span class="pt" style="background: var(--c1)" /><span>仕事</span><span class="mut">45</span>
-        <span class="pt" style="background: var(--c2)" /><span>学習</span><span class="mut">30</span>
-        <span class="pt" style="background: var(--fill2)" /><span>休憩</span><span class="mut">25</span>
+    <div class="in u-ac u-jc">
+      <div role="img" aria-label="仕事45% 学習30% 休憩25%" class="u-sq u-fn pie-disc" />
+      <div class="num u-grid u-ac u-fs-s pie-legend">
+        <span class="pt pie-pt1" /><span>仕事</span><span class="mut">45</span>
+        <span class="pt pie-pt2" /><span>学習</span><span class="mut">30</span>
+        <span class="pt pie-pt3" /><span>休憩</span><span class="mut">25</span>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { gap: 18px; }
+.pie-disc { height: min(78cqh, 42cqw); border-radius: 50%; background: conic-gradient(var(--c1) 0 45%, var(--c2) 45% 75%, var(--fill2) 75% 100%); box-shadow: inset 0 0 0 1px var(--line); }
+.pie-legend { grid-template-columns: auto auto auto; gap: 6px 8px; }
+.pie-pt1 { background: var(--c1); }
+.pie-pt2 { background: var(--c2); }
+.pie-pt3 { background: var(--fill2); }
+</style>

@@ -101,16 +101,16 @@ function pickFile(e: Event): void {
 <template>
   <aside class="sheet" :class="[dock, d.ui.panel === 'global' ? 'open' : '']" aria-label="全体の設定">
     <div class="sh"><span class="st">設定</span><button class="nb" aria-label="閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
-    <button class="chip" style="width: 100%; justify-content: space-between; margin-top: 4px" @click="d.openPanel('devices', { devFrom: 'global' })"><span style="display: flex; align-items: center; gap: 8px"><Icon :d="SI.devices" :size="18" />端末をつなぐ</span><span class="cap" style="display: flex; align-items: center; gap: 4px">{{ devCountLabel }}<Icon :d="SI.right" :size="18" style="color: var(--mut)" /></span></button>
-    <button class="chip" style="width: 100%; justify-content: space-between; margin-top: 6px" @click="d.openPanel('help', { sel: null, edit: false })"><span style="display: flex; align-items: center; gap: 8px"><Icon :d="SI.help" :size="18" />操作ヒント</span><Icon :d="SI.right" :size="18" style="color: var(--mut)" /></button>
-    <button v-if="canInstall" class="chip pri" style="width: 100%; margin-top: 6px" @click="install(d)">アプリとして入れる</button>
+    <button class="chip u-w100 u-jb u-mt4" @click="d.openPanel('devices', { devFrom: 'global' })"><span class="u-flex u-ac u-g8"><Icon :d="SI.devices" :size="18" />端末をつなぐ</span><span class="cap u-flex u-ac u-g4">{{ devCountLabel }}<Icon :d="SI.right" :size="18" class="u-mut" /></span></button>
+    <button class="chip u-w100 u-jb u-mt6" @click="d.openPanel('help', { sel: null, edit: false })"><span class="u-flex u-ac u-g8"><Icon :d="SI.help" :size="18" />操作ヒント</span><Icon :d="SI.right" :size="18" class="u-mut" /></button>
+    <button v-if="canInstall" class="chip pri u-w100 u-mt6" @click="install(d)">アプリとして入れる</button>
 
     <CollapseSection title="外観" :open="sectionOpen(d, 'look')" @toggle="toggleSection(d, 'look')">
-      <SegChoice :options="THEMES" :model-value="theme" label="テーマ" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))" @update:model-value="setTheme" />
-      <div role="group" aria-label="アクセントカラー" style="display: flex; justify-content: space-between; margin-top: 12px">
+      <SegChoice :options="THEMES" :model-value="theme" label="テーマ" class="u-grid u-cols3" @update:model-value="setTheme" />
+      <div role="group" aria-label="アクセントカラー" class="u-flex u-jb u-mt12">
         <button v-for="(a, i) in ACCENTS" :key="a[2]" class="ac" :class="d.g.gs.acc === i ? 'on' : ''" :aria-label="a[2]" :aria-pressed="d.g.gs.acc === i ? 'true' : 'false'" :style="{ background: 'light-dark(' + a[0] + ', ' + a[1] + ')' }" @click="d.setG('acc', i)" />
       </div>
-      <FieldRow label="ガラスの透明感" style="margin-top: 6px"><RangeInput :model-value="d.g.gs.glass" :min="0" :max="100" label="ガラスの透明感" @update:model-value="v => d.setG('glass', v)" /></FieldRow>
+      <FieldRow label="ガラスの透明感" class="u-mt6"><RangeInput :model-value="d.g.gs.glass" :min="0" :max="100" label="ガラスの透明感" @update:model-value="v => d.setG('glass', v)" /></FieldRow>
       <FieldRow label="角の丸み"><RangeInput :model-value="d.g.gs.rad" :min="8" :max="36" label="角の丸み" @update:model-value="v => d.setG('rad', v)" /></FieldRow>
     </CollapseSection>
 
@@ -124,26 +124,26 @@ function pickFile(e: Event): void {
     <CollapseSection title="操作" :open="sectionOpen(d, 'ops')" @toggle="toggleSection(d, 'ops')">
       <FieldRow label="1文字のキー操作（/ , e 1〜9）"><SwitchToggle :model-value="d.g.gs.keys1" label="1文字のキー操作" @update:model-value="v => d.setG('keys1', v)" /></FieldRow>
       <FieldRow label="中身を隠す"><SwitchToggle :model-value="d.g.gs.veil" label="中身を隠す" @update:model-value="v => setVeil(d, v)" /></FieldRow>
-      <p class="cap" style="margin: 0 0 4px">画面共有のときなどに、「人前では隠す」にしたウィジェットの中身を隠します。</p>
+      <p class="cap u-m-b4">画面共有のときなどに、「人前では隠す」にしたウィジェットの中身を隠します。</p>
     </CollapseSection>
 
     <CollapseSection title="ローカルAI" :open="sectionOpen(d, 'ai')" @toggle="toggleSection(d, 'ai')">
-      <FieldRow label="状態"><span class="cap" style="text-align: right">{{ ai.status }}</span></FieldRow>
+      <FieldRow label="状態"><span class="cap u-tr">{{ ai.status }}</span></FieldRow>
       <FieldRow label="モデル"><SegChoice :options="MODELS" :model-value="d.g.gs.aiModel" label="モデル" @update:model-value="v => aiSetModel(d, v)" /></FieldRow>
-      <p class="cap" style="margin: 0 0 4px">{{ ai.modelNote }}</p>
+      <p class="cap u-m-b4">{{ ai.modelNote }}</p>
       <FieldRow label="動かし方"><SegChoice :options="ENGINES" :model-value="d.g.gs.aiEngine" label="動かし方" @update:model-value="v => aiSetEngine(d, v)" /></FieldRow>
-      <p class="cap" style="margin: 0 0 8px">{{ ai.engineNote }}</p>
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+      <p class="cap u-m-b8">{{ ai.engineNote }}</p>
+      <div class="u-grid u-cols2 u-g6">
         <button class="chip" :disabled="ai.noMain" @click="aiMain(d)">{{ ai.main }}</button>
         <button class="chip" :disabled="ai.noDel" @click="aiDeleteAsk(d)">モデルを削除</button>
       </div>
-      <p class="cap" style="margin: 8px 0 0">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけモデルをダウンロードします。</p>
+      <p class="cap u-m-t8">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけモデルをダウンロードします。</p>
     </CollapseSection>
 
     <CollapseSection v-if="DEV" title="表示テスト" :open="sectionOpen(d, 'test')" @toggle="toggleSection(d, 'test')">
-      <SegChoice :options="DEMOS" :model-value="st.demo" label="外部情報ウィジェットの状態" btn-style="padding: 0 4px; font-size: var(--fs-m)" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))" @update:model-value="setDemo" />
-      <p class="cap" style="margin: 8px 0">天気・GitHub PR・RSS の3つに、選んだ状態を当てはめます。</p>
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+      <SegChoice :options="DEMOS" :model-value="st.demo" label="外部情報ウィジェットの状態" class="gs-demo u-grid u-cols5" @update:model-value="setDemo" />
+      <p class="cap u-m-y8">天気・GitHub PR・RSS の3つに、選んだ状態を当てはめます。</p>
+      <div class="u-grid u-cols2 u-g6">
         <button class="chip" @click="testPage">ページ読み込み</button>
         <button class="chip" @click="testBusy">通信中トースト</button>
         <button class="chip" @click="testAlert">お知らせ</button>
@@ -163,7 +163,7 @@ function pickFile(e: Event): void {
     </CollapseSection>
 
     <CollapseSection title="データ" :open="sectionOpen(d, 'data')" @toggle="toggleSection(d, 'data')">
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+      <div class="u-grid u-cols2 u-g6">
         <button class="chip" @click="exportCopy(d)">書き出し（コピー）</button>
         <button class="chip" @click="d.exportFile()">ファイルに保存</button>
         <button class="chip" @click="importFromClipboard(d)">読み込み（貼り付け）</button>
@@ -173,10 +173,14 @@ function pickFile(e: Event): void {
         <button class="chip" @click="resetAll(d)">初期状態に戻す</button>
         <button v-if="d.ui.backupAt !== null" class="chip" @click="restoreBeforeImport(d)">読み込む前に戻す</button>
       </div>
-      <p class="cap" style="margin: 10px 0 0">{{ lastExportText(d) }}</p>
-      <p class="cap" style="margin: 6px 0 0">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。{{ EXPORT_SCOPE_NOTE }}</p>
+      <p class="cap u-m-t10">{{ lastExportText(d) }}</p>
+      <p class="cap u-m-t6">設定と記録はこのブラウザ内に保存し、外部には送信しません。読み込むと今の設定と記録を置き換えるので、先に確認を出します。{{ EXPORT_SCOPE_NOTE }}</p>
       <input ref="fileIn" type="file" accept="application/json,.json" hidden aria-hidden="true" tabindex="-1" @change="pickFile">
     </CollapseSection>
-    <a v-if="DEV" href="/design/claude-design/Spec.dc.html" class="chip" style="width: 100%; margin-top: 12px; text-decoration: none; color: inherit">仕様書を開く</a>
+    <a v-if="DEV" href="/design/claude-design/Spec.dc.html" class="chip u-w100 u-mt12 u-nound u-cinh">仕様書を開く</a>
   </aside>
 </template>
+
+<style scoped>
+.gs-demo :deep(.sg) { padding: 0 4px; font-size: var(--fs-m); }
+</style>

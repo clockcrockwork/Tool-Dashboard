@@ -2,6 +2,22 @@ import { builtinModules } from 'node:module';
 import pluginVue from 'eslint-plugin-vue';
 import { withVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 
+/**
+ * S10（docs/lgd/rules.md）のコード側: 決まった見た目をコードで書かない。決まった見た目はクラスへ
+ * （src/app/styles/parts.css の u-* か、部品の <style scoped>）。変わる値はテンプレートの :style か、
+ * CSS の変数（style.setProperty('--…', …)）で渡す。テンプレート側は scripts/check-rules.mjs が見る。
+ * no-restricted-syntax は設定のあとのものが前のものを置き換えるので、ほかの no-restricted-syntax にもこれを足す。
+ */
+const S10_FIX = 'S10: put a fixed look in a class (src/app/styles/parts.css u-*, or <style scoped>); pass a changing value through :style or a CSS variable.';
+const S10_SYNTAX = [
+  { selector: "Property:matches([key.name='style'], [key.value='style']):matches([value.type='Literal'], [value.type='TemplateLiteral'])", message: S10_FIX },
+  { selector: "Property:matches([key.name='style'], [key.value='style']) > ObjectExpression > Property:matches([value.type='Literal'], [value.type='TemplateLiteral'][value.expressions.length=0])", message: S10_FIX },
+  { selector: "AssignmentExpression > MemberExpression.left:matches([property.name='style'], [property.name='cssText'], [object.property.name='style'])", message: S10_FIX },
+  { selector: "CallExpression[callee.property.name='setProperty'][callee.object.property.name='style']:not([arguments.0.value=/^--/])", message: S10_FIX },
+  { selector: "CallExpression[callee.property.name='setAttribute'][arguments.0.value='style']", message: S10_FIX },
+  { selector: "CallExpression[callee.object.name='Object'][callee.property.name='assign'][arguments.0.property.name='style']", message: S10_FIX },
+];
+
 export default withVueTs(
   { rootDir: import.meta.dirname },
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx', 'design/**', 'vrt/**', 'storybook-static/**'] },
@@ -20,12 +36,19 @@ export default withVueTs(
     },
   },
   {
+    // S10: no fixed look written in code (the template side is in scripts/check-rules.mjs).
+    // Kept before the blocks below that set their own no-restricted-syntax (they repeat S10_SYNTAX), since a later block replaces it.
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...S10_SYNTAX] },
+  },
+  {
     files: ['src/core/**/*.ts', 'src/tools/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
       'no-restricted-globals': ['error', ...['window', 'document', 'localStorage', 'sessionStorage', 'indexedDB', 'navigator', 'globalThis', 'self'].map(name => ({ name, message: 'Inject a narrow host-independent port instead.' }))],
-      'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Core dependencies must be statically reviewable.' }],
+      'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Core dependencies must be statically reviewable.' }, ...S10_SYNTAX],
       'no-restricted-imports': ['error', { paths: builtinModules, patterns: [
         { group: ['vue', 'vue/**', '@vue/**', 'vite', 'hono', 'hono/**', '@cloudflare/*', 'cloudflare:*', 'node:*', '**/*.vue', '**/web/**', '**/board/**'], message: 'Core must be platform independent.' },
       ] }],
@@ -88,7 +111,7 @@ export default withVueTs(
       'no-restricted-syntax': ['error', {
         selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
         message: 'Read the time through useShownNow / useShownBy(d, id, BY_MINUTE | BY_HOUR | BY_DAY) in src/widgets/shared/time.ts (docs/lgd/idle.md).',
-      }],
+      }, ...S10_SYNTAX],
     },
   },
   {

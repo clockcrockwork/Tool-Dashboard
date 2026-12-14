@@ -15,5 +15,11 @@ const place = computed(() => '「' + targetBoard(d).n + '」に追加');
 </script>
 
 <template>
-  <div class="tmpbar" :class="{ open }" style="padding-left: 4px"><button class="bk" style="margin-left: 0; padding: 0 10px 0 6px" @click="collapse(d)"><Icon :d="IC.back" />戻る</button><span class="tx">{{ name }}</span><button class="chip" style="min-height: 40px; background: var(--a1); color: var(--on-a); font-weight: 600; font-size: var(--fs-m)" @click="placeTemp(d)">{{ place }}</button></div>
+  <div class="tmpbar" :class="{ open }"><button class="bk" @click="collapse(d)"><Icon :d="IC.back" />戻る</button><span class="tx">{{ name }}</span><button class="chip u-mh40 u-fw6 u-fs-m tmp-place" @click="placeTemp(d)">{{ place }}</button></div>
 </template>
+
+<style scoped>
+.tmpbar { padding-left: 4px; }
+.bk { margin-left: 0; padding: 0 10px 0 6px; }
+.tmp-place { background: var(--a1); color: var(--on-a); }
+</style>

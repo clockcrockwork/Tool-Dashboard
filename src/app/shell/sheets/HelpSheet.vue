@@ -24,15 +24,21 @@ const guide = computed(() => setupGuide(d));
     <div class="hrow"><Icon :d="IC.plus" /><span>「ウィジェットを追加」では、▶ で置かずに使う、＋ で追加、↓ でほかのボードから移動。チェックの付いた名前を押すと、置いてある場所へ移動します。</span></div>
     <div class="hrow"><Icon :d="IC.pen" /><span>編集（<kbd>E</kbd> キー）にしてウィジェットをタップすると、大きさ・設定・置くボード・並び順を変えられます。終わったら下の「完了」を押します。</span></div>
     <div class="hrow"><Icon :d="SI.info" /><span>アイコンだけのボタンは、マウスを乗せるか長押しすると名前が出ます。</span></div>
-    <div class="hrow"><Icon :d="SI.dots" style="stroke-width: 3" /><span>ウィジェットを右クリックするか長押しすると、設定・大きく表示・固定・ボードから外すが出ます。キーボードでは <kbd>Shift</kbd>+<kbd>F10</kbd>。</span></div>
+    <div class="hrow"><Icon :d="SI.dots" class="help-thick" /><span>ウィジェットを右クリックするか長押しすると、設定・大きく表示・固定・ボードから外すが出ます。キーボードでは <kbd>Shift</kbd>+<kbd>F10</kbd>。</span></div>
     <div class="hrow"><Icon :d="IC.expand" /><span>メモとスケッチは、帯の右端のボタンで大きく開けます。スマホではメモに触れると自動で開きます。</span></div>
     <div class="hrow"><Icon :d="SI.calendar" /><span>メモに日時や <code>- [ ]</code> を書くと、予定やTODOへの追加を提案します。追加しなくてもメモは残ります。</span></div>
-    <div class="hrow"><span class="cdot" aria-hidden="true" style="position: static; flex: none; margin: 7px 6px 0" /><span>右上に小さな輪があるウィジェットは未接続で、見本のデータを表示しています。塗りつぶしの点はオフラインで、前回の内容です。</span></div>
+    <div class="hrow"><span class="cdot u-static u-fn" aria-hidden="true" /><span>右上に小さな輪があるウィジェットは未接続で、見本のデータを表示しています。塗りつぶしの点はオフラインで、前回の内容です。</span></div>
     <div class="sl">{{ guide.title }}</div>
-    <p class="cap" style="margin: 0 0 6px; font-size: var(--fs-b); color: var(--text)">{{ guide.text }}</p>
-    <p v-if="guide.sub" class="cap" style="margin: 0 0 6px">{{ guide.sub }}</p>
-    <button v-if="guide.act" class="chip pri" style="width: 100%; margin: 4px 0 8px" @click="guide.act()">{{ guide.actLabel }}</button>
-    <p class="cap" style="margin: 0">{{ STORE_NOTE }}</p>
-    <button class="chip" style="width: 100%; margin-top: 12px" @click="tourStart(d)">最初の案内をもう一度見る</button>
+    <p class="cap u-m-b6 u-fs-b u-text">{{ guide.text }}</p>
+    <p v-if="guide.sub" class="cap u-m-b6">{{ guide.sub }}</p>
+    <button v-if="guide.act" class="chip pri u-w100 help-act" @click="guide.act()">{{ guide.actLabel }}</button>
+    <p class="cap u-m0">{{ STORE_NOTE }}</p>
+    <button class="chip u-w100 u-mt12" @click="tourStart(d)">最初の案内をもう一度見る</button>
   </aside>
 </template>
+
+<style scoped>
+.help-thick { stroke-width: 3; }
+.cdot { margin: 7px 6px 0; }
+.help-act { margin: 4px 0 8px; }
+</style>

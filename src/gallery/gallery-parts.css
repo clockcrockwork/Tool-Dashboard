@@ -1,0 +1,20 @@
+/* ギャラリーの見本の寸法（g-*）。見本を決まった幅で並べるためのもの。本体には使わない。層の外（src/app/styles/parts.css と同じ強さ）。 */
+.g-w120 { width: 120px; }
+.g-w150 { width: 150px; }
+.g-w190 { width: 190px; }
+.g-w200 { width: 200px; }
+.g-w220 { width: 220px; }
+.g-w230 { width: 230px; }
+.g-w260 { width: 260px; }
+.g-w300 { width: 300px; }
+.g-w320 { width: 320px; }
+.g-w360 { width: 360px; }
+/* ウィジェットの見本の枠（1×1 と 2×1） */
+.g-snap1 { width: 170px; height: 150px; }
+.g-snap2 { width: 344px; height: 150px; }
+/* 無効の見本 */
+.g-off { opacity: .4; }
+
+/* 動きの見本の速さ（gallery.css の calc(… * var(--sf,1))）。「ゆっくり」で 4 倍 */
+.ds { --sf: 1; }
+.ds.g-slow { --sf: 4; }

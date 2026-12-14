@@ -16,7 +16,7 @@ description: リキッドグラス・ダッシュボードにウィジェット�
    - 値: スクリプトの `renderVals()` と `xVals()` で、テンプレートの `{{...}}` に使われている名前を grep する。初期データは `D()`、ウィジェット固有の操作はメソッド（`calc` `trRun` など）。
    - 仕様: 仕様書 3章「登録済みウィジェット」の行と、そのウィジェットの章。部品シート 9章・12章に見本があればそれも。実装ガイド 6章で、そのウィジェットの記録が保存対象か・除外か。
 2. **ファイルを作る**（`src/widgets/<kind>/`）
-   - `<Name>Widget.vue`: `WidgetFrame` で包み、`.in` 以下はプロトタイプのマークアップをクラス名・aria-label・style を変えずに移す。`{{x}}` は computed に。
+   - `<Name>Widget.vue`: `WidgetFrame` で包み、`.in` 以下はプロトタイプのマークアップをクラス名・aria-label を変えずに移す。プロトタイプの `style="…"` は直書きせず、`src/app/styles/parts.css` の `u-*` と `<style scoped>`（`<種類の略>-<役割>` の名前）に直す（`npm run rules` の S10。docs/lgd/development-flow.md「見た目の正本としての CSS」）。`{{x}}` は computed に。
    - `<kind>.ts`: 純粋な計算。`<kind>.test.ts`: その単体テスト（境界値・空・失敗）。
    - `data.ts`: 記録があれば `WidgetDataDef`（version / initial（プロトタイプの初期値）/ sanitize / toSaved / 形を変えたら migrate）。
    - `sample.ts` / `adapter.ts`: 外部の情報を使うなら見本データと差し替えの境界。

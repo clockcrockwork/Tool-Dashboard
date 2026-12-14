@@ -28,7 +28,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 
 **例外（ブラウザの API に直接触る唯一の場所）**: `src/widgets/clip/device.ts`（クリップボードを読む）、`src/widgets/mixer/device.ts`（ノイズの音）、`src/widgets/meter/device.ts`（電池・保存領域・メモリ）、`src/widgets/**/adapter.ts`（P4 の通信）。新しい例外は `eslint.config.mjs` の最後のブロックに足し、その種類の `device.ts`/`adapter.ts` に閉じ込める。
 
-## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S9）
+## 2. 構造チェック（`scripts/check-rules.mjs`、S1〜S10。S10 のコード側は eslint）
 
 | ID | 決まり | 落ちたときにやること |
 | --- | --- | --- |
@@ -36,10 +36,11 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | S2 | 実装した種類（`src/widgets/index.ts` の `WIDGETS`）は、登録（`registry.ts`）にあり、Storybook（`src/gallery/stories/<Kind>Widget.stories.ts`）と再現度テストのシナリオ（`vrt/scenarios.ts` に名前が出る）を持つ | ストーリーとシナリオ（基準画像はプロトタイプから）を足す（スキル `lgd-add-widget`・`lgd-vrt`）。ホーム画面に最初から置かれる P1 の5種は、ホームのシナリオで写るので例外 |
 | S3 | `src/widgets/` のフォルダは登録の種類か、共有のフォルダ（`shared`・`localai`）だけ | 共有のコードは `src/widgets/shared/` へ |
 | S4 | `<種類>/runner.ts` は `WIDGET_RUNNERS` に、`<種類>/data.ts` は `WIDGET_DATA` に登録されている | `src/widgets/index.ts` に足す。`data.ts` は `src/widgets/saved.test.ts` の `SHAPE` にも足す（保存しないものが入らないことの単体テスト） |
-| S5 | ウィジェットの `.vue` にグローバルな `<style>` を書かない | `<style scoped>` か `overrides.css` |
+| S5 | `src` の `.vue` にグローバルな `<style>` を書かない（P3f で、ウィジェットだけからすべての部品に広げた） | `<style scoped>` か、共通の部品クラス `src/app/styles/parts.css` |
 | S6 | Markdown の表は、どの行もヘッダーと同じ列の数 | 列を足す・`\|` をエスケープする（過去に R15a で崩れた） |
 | S7 | Markdown の相対リンクの先が存在する | パスを直す |
 | S8 | 追跡しているファイルに個人のメールアドレスとモデルの識別子を書かない | 消す（コミットの文・PR の本文も同じ決まり） |
+| S10 | 見た目を直書きしない（P3f）。テンプレートに静的な `style="…"`（`btn-style="…"` のような style の文字列の props も）を書かない。`:style`（`v-bind="{ style }"` も）には変わる値だけを渡し、宣言の文字列（`'a: b'`）や、性質に決まった値（`{ height: '28%' }`・`{ zIndex: 1 }`）、決まった値 2 つの切り替え（`{ c: on ? '1' : '0' }`、`:class` で切り替える）、それらを入れた script の `const` を書かない。テンプレートは Vue のパーサー（`vue/compiler-sfc`）で読むので、引用符やバッククォートの違いで通らない。コード（`.ts` と `.vue` の `<script>`）は eslint の `no-restricted-syntax`（`eslint.config.mjs` の `S10_SYNTAX`）が見る: `style` に文字列や決まった値のオブジェクトを渡す（`h()` も）、`el.style.x =`・`.cssText =`・`style.setProperty('color', …)`・`setAttribute('style', …)`・`Object.assign(el.style, …)`。CSS の変数（`style.setProperty('--tw', …)`）は変わる値の渡し方として許す | 決まった見た目はクラスへ。どの部品でも同じ意味のもの（並べ方・間・文字の大きさのトークン・アイコンの大きさ）は `src/app/styles/parts.css` の `u-*`、その部品だけのものは `<style scoped>` に役割の名前（`sun-head` のように種類の略＋役割）で。変わる値（位置・幅・色の計算結果）は `:style` に残す。詳しくは [development-flow](./development-flow.md)「見た目の正本としての CSS」 |
 | S9 | 部品が作る大きな記録のキー（`id + ':<末尾>'`）は、すべて `WIDGET_RECORDS`（`src/widgets/records.ts`）にその種類で載っている（載っていないと書き出し・読み込みから黙って漏れる。P3d、レビュー 2026-12-10 #36 のあと） | `WIDGET_RECORDS` に末尾・種類・`clean` を足す |
 
 ## 3. テストが守っている決まり（すでにあるもの）

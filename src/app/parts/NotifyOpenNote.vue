@@ -8,5 +8,5 @@ import { OPEN_ONLY_NOTE } from '../runtime/notify';
 </script>
 
 <template>
-  <p class="cap" style="margin: 6px 0 0; text-align: center">{{ OPEN_ONLY_NOTE }}</p>
+  <p class="cap u-m-t6 u-tc">{{ OPEN_ONLY_NOTE }}</p>
 </template>

@@ -25,14 +25,21 @@ const cells = computed(() => monthCells(new Date(day.value), sun.value));
 
 <template>
   <WidgetFrame heading="月間カレンダー">
-    <div class="in" style="flex-direction: column; gap: 4px">
-      <div class="num" style="font-size: var(--fs-m); font-weight: 500; padding-left: 6px; display: flex; gap: 8px; align-items: baseline; min-width: 0"><span>{{ label }}</span><span class="cap" style="font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ hol }}</span></div>
-      <div class="mut" aria-hidden="true" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; font-size: var(--fs-xs)">
+    <div class="in u-col u-g4">
+      <div class="num u-fs-m u-fw5 u-flex u-g8 u-ab u-minw0 mo-title"><span>{{ label }}</span><span class="cap u-ell mo-hol">{{ hol }}</span></div>
+      <div class="mut u-grid u-cols7 u-fs-xs mo-dow" aria-hidden="true">
         <span v-for="(dw, i) in dows" :key="i">{{ dw }}</span>
       </div>
-      <div class="num" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); flex: 1; min-height: 0; justify-items: center; align-items: center">
+      <div class="num u-grid u-cols7 u-f1 u-minh0 mo-days">
         <span v-for="(c, i) in cells" :key="i" class="td" :class="c.cls">{{ c.d }}<span v-if="c.hol" class="vh">{{ c.hn }}</span></span>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.mo-title { padding-left: 6px; }
+.mo-hol { font-weight: 400; }
+.mo-dow { justify-items: center; }
+.mo-days { grid-auto-rows: minmax(0, 1fr); justify-items: center; align-items: center; }
+</style>

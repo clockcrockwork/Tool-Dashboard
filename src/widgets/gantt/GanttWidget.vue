@@ -21,12 +21,17 @@ const nowOp = computed(() => (w.cfg('now') ? 1 : 0));
 
 <template>
   <WidgetFrame heading="今日のタイムスケジュール">
-    <div class="in" style="flex-direction: column; gap: 6px">
-      <div style="position: relative; flex: 1; min-height: 0">
-        <div v-for="b in bars" :key="b.n" :style="{ position: 'absolute', left: b.l, width: b.w, top: b.t, height: '28%', background: b.c, borderRadius: 'var(--r1)', padding: '0 8px', display: 'flex', alignItems: 'center', fontSize: 'var(--fs-s)', whiteSpace: 'nowrap', overflow: 'hidden' }">{{ b.n }}</div>
-        <div aria-hidden="true" :style="{ position: 'absolute', top: '-4px', bottom: '-4px', left: nowLeft, width: '2px', borderRadius: '2px', background: 'var(--text)', opacity: nowOp }" />
+    <div class="in u-col u-g6">
+      <div class="u-rel u-f1 u-minh0">
+        <div v-for="b in bars" :key="b.n" class="gt-bar" :style="{ left: b.l, width: b.w, top: b.t, background: b.c }">{{ b.n }}</div>
+        <div aria-hidden="true" class="gt-now" :style="{ left: nowLeft, opacity: nowOp }" />
       </div>
-      <div class="mut num" aria-hidden="true" style="display: flex; justify-content: space-between; font-size: var(--fs-xs)"><span>8</span><span>12</span><span>16</span><span>20</span></div>
+      <div class="mut num u-flex u-jb u-fs-xs" aria-hidden="true"><span>8</span><span>12</span><span>16</span><span>20</span></div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.gt-bar { position: absolute; height: 28%; border-radius: var(--r1); padding: 0 8px; display: flex; align-items: center; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; }
+.gt-now { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 2px; background: var(--text); }
+</style>

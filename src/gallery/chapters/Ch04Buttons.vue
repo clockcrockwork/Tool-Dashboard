@@ -45,11 +45,11 @@ import ThemeStages from '../parts/ThemeStages.vue';
     <PatternSection id="b-btn" title="丸いアイコンボタン" code=".btn" kind="markup">
       <template #use>ウィジェットの中の主な操作（再生、録音、TODOの追加）。塗りのある丸。</template>
       <ThemeStages>
-        <figure class="smp"><div class="box"><button class="btn" aria-label="再生"><Icon :d="IC.play" style="fill:currentColor;stroke:none" /></button></div><figcaption>通常</figcaption></figure>
-        <figure class="smp"><div class="box"><button class="btn is-hover"><Icon :d="IC.play" style="fill:currentColor;stroke:none" /></button></div><figcaption>ホバー</figcaption></figure>
-        <figure class="smp"><div class="box"><button class="btn is-press"><Icon :d="IC.play" style="fill:currentColor;stroke:none" /></button></div><figcaption>押下</figcaption></figure>
+        <figure class="smp"><div class="box"><button class="btn" aria-label="再生"><Icon :d="IC.play" class="u-solid" /></button></div><figcaption>通常</figcaption></figure>
+        <figure class="smp"><div class="box"><button class="btn is-hover"><Icon :d="IC.play" class="u-solid" /></button></div><figcaption>ホバー</figcaption></figure>
+        <figure class="smp"><div class="box"><button class="btn is-press"><Icon :d="IC.play" class="u-solid" /></button></div><figcaption>押下</figcaption></figure>
         <figure class="smp"><div class="box"><button class="btn on"><Icon :d="GIC.mic" /></button></div><figcaption>オン</figcaption></figure>
-        <figure class="smp"><div class="box"><button class="btn" disabled><Icon :d="IC.play" style="fill:currentColor;stroke:none" /></button></div><figcaption>無効</figcaption></figure>
+        <figure class="smp"><div class="box"><button class="btn" disabled><Icon :d="IC.play" class="u-solid" /></button></div><figcaption>無効</figcaption></figure>
       </ThemeStages>
       <dl class="beh"><div><dt>読み上げ</dt><dd>名前は動詞で（「再生」「録音を始める」）。オンとオフがあるものは <code>aria-pressed</code>。</dd></div><div><dt>大きさ</dt><dd>44×44px。</dd></div></dl>
     </PatternSection>
@@ -61,7 +61,7 @@ import ThemeStages from '../parts/ThemeStages.vue';
         <figure class="smp"><div class="box"><button class="nb is-press"><Icon :d="IC.sliders" /></button></div><figcaption>押下</figcaption></figure>
         <figure class="smp"><div class="box"><button class="nb is-focus"><Icon :d="IC.sliders" /></button></div><figcaption>フォーカス</figcaption></figure>
         <figure class="smp"><div class="box"><button class="nb on"><Icon :d="IC.pen" /></button></div><figcaption>オン</figcaption></figure>
-        <figure class="smp"><div class="box"><div class="crow" style="border: 0; min-height: 0"><button class="nb ad"><Icon :d="IC.plus" /></button></div></div><figcaption>追加（塗り）</figcaption></figure>
+        <figure class="smp"><div class="box"><div class="crow u-minh0 crow-flat"><button class="nb ad"><Icon :d="IC.plus" /></button></div></div><figcaption>追加（塗り）</figcaption></figure>
         <figure class="smp"><div class="box"><button class="nb hl"><Icon :d="IC.grid" /></button></div><figcaption>案内で強調</figcaption></figure>
         <figure class="smp"><div class="box"><button class="nb" disabled><Icon :d="GIC.trash" /></button></div><figcaption>無効</figcaption></figure>
       </ThemeStages>
@@ -70,7 +70,7 @@ import ThemeStages from '../parts/ThemeStages.vue';
     <PatternSection id="b-abb" title="帯のボタン" code=".abb" kind="markup">
       <template #use>ウィジェットの下の帯（<code>.ab</code>）に並ぶ操作。アイコンか短い文字。</template>
       <ThemeStages>
-        <figure class="smp wd"><div class="box"><div class="ab show" style="margin: 0"><button class="abb"><Icon :d="IC.play" style="fill:currentColor;stroke:none" /></button><button class="abb is-hover"><Icon :d="IC.reload" /></button><button class="abb on"><Icon :d="IC.pen" /></button><span class="abs" /><button class="abb"><Icon :d="GIC.copy" /></button><button class="abb" disabled><Icon :d="GIC.trash" /></button></div></div><figcaption>並び</figcaption></figure>
+        <figure class="smp wd"><div class="box"><div class="ab show u-m0"><button class="abb"><Icon :d="IC.play" class="u-solid" /></button><button class="abb is-hover"><Icon :d="IC.reload" /></button><button class="abb on"><Icon :d="IC.pen" /></button><span class="abs" /><button class="abb"><Icon :d="GIC.copy" /></button><button class="abb" disabled><Icon :d="GIC.trash" /></button></div></div><figcaption>並び</figcaption></figure>
       </ThemeStages>
       <dl class="beh"><div><dt>並べ方</dt><dd>左に主な操作と状態、右に補助の操作、右端に「大きく表示」。あふれたら「その他メニュー」（8章）にまとめる。</dd></div><div><dt>大きさ</dt><dd>幅44px以上、高さ44px、丸。</dd></div><div><dt>オン</dt><dd>ほかのアイコンボタンと同じく青（オンの機能）。</dd></div></dl>
     </PatternSection>
@@ -85,3 +85,7 @@ import ThemeStages from '../parts/ThemeStages.vue';
     </PatternSection>
   </section>
 </template>
+
+<style scoped>
+.crow-flat { border: 0; }
+</style>

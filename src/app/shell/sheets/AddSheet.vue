@@ -73,15 +73,15 @@ function onKey(e: KeyboardEvent): void {
 <template>
   <aside ref="box" class="sheet" :class="[dock, d.ui.panel === 'add' ? 'open' : '']" aria-label="ウィジェットを追加">
     <div class="sh"><button v-if="d.ui.addFrom === 'index'" class="bk" @click="d.back()"><Icon :d="IC.back" />一覧</button><span class="st">ウィジェットを追加</span><button class="nb" aria-label="閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
-    <div class="fld" style="min-height: 44px"><span class="cap">追加先</span>
-      <div style="display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end">
+    <div class="fld u-mh44"><span class="cap">追加先</span>
+      <div class="u-flex u-wrap u-g6 u-je">
         <template v-if="d.g.groups.length <= 4"><button v-for="gr in d.g.groups" :key="gr.id" class="chip sm" :class="gr.id === tgt.id ? 'on' : ''" :aria-pressed="gr.id === tgt.id ? 'true' : 'false'" @click="d.ui.tgt = gr.id">{{ gr.n }}</button></template>
         <SelectButton v-else label="追加先" :value="tgt.n" :expanded="selectExpanded(d, 'tgt')" @open="e => openSel(d, 'tgt', '追加先', e)" />
       </div>
     </div>
     <div class="catq"><input class="inp" type="search" aria-label="ウィジェットを探す" placeholder="名前や用途で探す" enterkeyhint="search" :value="d.ui.catQ" @input="d.ui.catQ = ($event.target as HTMLInputElement).value" @keydown="onKey"></div>
     <div v-if="!searching && d.g.catHist.length" class="cath" role="group" aria-label="最近の検索"><button v-for="q in d.g.catHist" :key="q" class="chip sm" @click="d.ui.catQ = q">{{ q }}</button><button class="nb" aria-label="最近の検索を消す" @click="d.g.catHist = []"><Icon :d="IC.close" /></button></div>
-    <p v-if="searching && !groups.length" class="cap" role="status" style="margin: 12px 4px">見つかりません。ほかの言葉で探してください。</p>
+    <p v-if="searching && !groups.length" class="cap add-nohit" role="status">見つかりません。ほかの言葉で探してください。</p>
     <template v-for="cg in rows" :key="cg.n">
       <div class="sl">{{ cg.n }}</div>
       <div>
@@ -97,3 +97,7 @@ function onKey(e: KeyboardEvent): void {
     </template>
   </aside>
 </template>
+
+<style scoped>
+.add-nohit { margin: 12px 4px; }
+</style>
