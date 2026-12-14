@@ -120,3 +120,51 @@ test('ツールチップ: ボタンに付いて最前面に出る。使えない
   await expect(page.locator('.tip.open')).toHaveCount(0);
   await expect(nav).not.toHaveAttribute('data-anc-tip', '');
 });
+
+test('開いたボタンが外れても左上に飛ばない: メニューは開いた場所に残り、ツールチップは隠れる（レビュー 2026-12-14 #43）', async ({ page, isMobile }) => {
+  await open(page);
+  await openSelect(page);
+  const anc = page.locator('[data-anc-mn]');
+  test.skip(!(await anc.count()), 'the menu is not placed at the button here (docked at the bottom on a phone)');
+  const before = await box(page, '.mnu');
+  await anc.evaluate(e => { e.remove(); });
+  // Placed by the JS geometry from then on (as where anchor positioning does not work), at the same place.
+  await expect(page.locator('.mnu')).not.toHaveClass(/\banc\b/);
+  expect(await popped(page, '.mnu')).toBe(true);
+  expect(await box(page, '.mnu')).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.mnuw.open')).toHaveCount(0);
+
+  if (isMobile) return; // the tooltip shows on hover
+  await page.locator('.sscrim.open').click({ position: { x: 4, y: 4 } });
+  await expect(page.locator('.sheet.open')).toHaveCount(0);
+  const nav = page.locator('.nav button[aria-label="全体の設定"]');
+  await nav.hover();
+  await expect(page.locator('.tip.open')).toBeVisible();
+  // Not drawn any more (inside display:none) is the same as gone.
+  await nav.evaluate((e: HTMLElement) => { e.style.display = 'none'; });
+  await expect(page.locator('.tip.open')).toHaveCount(0);
+});
+
+test('高さの小さいメモ: フォーカスが外れて帯が隠れたら、帯のボタンの説明も消える', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the tooltip follows the mouse');
+  await page.clock.setFixedTime(T0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded')) { localStorage.setItem('lgd.v1:global', JSON.stringify({ tourDone: true, sizes: { memo: [2, 1] } })); sessionStorage.setItem('seeded', '1'); }
+  });
+  await page.goto('/');
+  const memo = page.locator('.w[data-w="memo"]');
+  await expect(memo).toBeVisible();
+  const ab = memo.locator('.ab');
+  // A short memo shows its strip only while focused (dashboard.css, @container max-height:190px).
+  await expect(ab).toBeHidden();
+  await memo.locator('textarea, [contenteditable]').first().focus();
+  await expect(ab).toBeVisible();
+  await ab.locator('.abb').first().hover();
+  await expect(page.locator('.tip.open')).toBeVisible();
+  // Only focus changes (no DOM change for watchAnchor to see); the browser treats the hidden button as left by the mouse.
+  await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); });
+  await expect(ab).toBeHidden();
+  await expect(page.locator('.tip.open')).toHaveCount(0);
+});

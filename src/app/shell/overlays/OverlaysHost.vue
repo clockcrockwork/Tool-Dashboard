@@ -12,7 +12,7 @@ import {
   DIALOG_SAMPLES, installPrompt, pageLoading, sampleNotice, showNotice, tempSize, type Tip,
 } from '../../store/overlays';
 import { attachPointer } from './pointer';
-import { markAnchor, showTop, topMode, type TopMode } from './popover';
+import { anchored, markAnchor, showTop, topMode, watchAnchor, type TopMode } from './popover';
 import { watchNotices } from './notices';
 import MenuLayer from './MenuLayer.vue';
 import DialogLayer from './DialogLayer.vue';
@@ -35,7 +35,14 @@ const tipMode = ref<TopMode>('');
 const tipTop = computed(() => (tip.value ? tipMode.value : ''));
 const tipStyle = computed(() => (tipTop.value === 'anc' ? {} : { left: String(tip.value?.x ?? 0) + 'px', top: String(tip.value?.y ?? 0) + 'px' }));
 watch(() => !!tip.value, (on) => { if (!on) markAnchor('tip', null); });
-watch(tip, (t) => { showTop(tipEl.value, !!t && !!tipTop.value); }, { flush: 'post' });
+let stopTipAnc: (() => void) | null = null;
+watch(tip, (t) => {
+  showTop(tipEl.value, !!t && !!tipTop.value);
+  // Placed at the button: if the button goes away while shown (`v-if` swaps it), hide it (it would fall to the corner).
+  stopTipAnc?.();
+  const el = t && tipTop.value === 'anc' ? anchored('tip') : null;
+  stopTipAnc = el ? watchAnchor(el, () => { tip.value = null; }) : null;
+}, { flush: 'post' });
 const cleanups: (() => void)[] = [];
 let root: HTMLElement | null = null;
 
@@ -85,7 +92,7 @@ onMounted(() => {
     cleanups.push(() => { delete w.__lgdOverlays; });
   }
 });
-onBeforeUnmount(() => { clearTimeout(ft); cleanups.forEach((f) => { f(); }); });
+onBeforeUnmount(() => { clearTimeout(ft); stopTipAnc?.(); markAnchor('tip', null); cleanups.forEach((f) => { f(); }); });
 </script>
 
 <template>

@@ -101,20 +101,39 @@ const fixedValue = (v) => v && (v.type === 'StringLiteral' || v.type === 'Numeri
   || (v.type === 'UnaryExpression' && v.argument.type === 'NumericLiteral'));
 /** 値がない（undefined / null）。片方だけが決まった値の切り替え（`k ? '1px' : undefined`）を見るため */
 const noValue = (v) => v && ((v.type === 'Identifier' && v.name === 'undefined') || v.type === 'NullLiteral');
+/** AST の中で代入し直される名前（`x = …`・`x += …`・`x++`） */
+function reassigned(node, out = new Set()) {
+  if (!node || typeof node.type !== 'string') return out;
+  if (node.type === 'AssignmentExpression' && node.left.type === 'Identifier') out.add(node.left.name);
+  if (node.type === 'UpdateExpression' && node.argument.type === 'Identifier') out.add(node.argument.name);
+  for (const [k, v] of Object.entries(node)) {
+    if (k === 'loc' || k === 'start' || k === 'end' || !v || typeof v !== 'object') continue;
+    if (Array.isArray(v)) { for (const x of v) reassigned(x, out); } else reassigned(v, out);
+  }
+  return out;
+}
 /**
- * script の一番外の `const X = …` / `let X = …`（決まった値の見た目を :style="X" や { padding: X } で渡していないか見るため）。
+ * script の一番外の `const X = …` と、代入し直さない `let X = …`（決まった値の見た目を :style="X" や { padding: X } で渡して
+ * いないか見るため）。`let` は script でもテンプレート（`@click="x = …"`）でも代入し直さないときだけ（代入し直すなら変わる値）。
  * computed や関数の戻り値、別名を通したものまではたどらない（docs/lgd/rules.md の S10 の限界、レビューで見る）
  */
 function topConsts(desc) {
   const out = new Map();
+  const tpl = desc.template?.content ?? '';
   for (const block of [desc.script, desc.scriptSetup]) {
     if (!block) continue;
     let ast;
     try { ast = babelParse(block.content, { sourceType: 'module', plugins: ['typescript'] }); } catch { continue; }
+    const again = reassigned(ast.program);
     for (const st of ast.program.body) {
       const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
       if (decl?.type !== 'VariableDeclaration' || (decl.kind !== 'const' && decl.kind !== 'let')) continue;
-      for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.init) out.set(d.id.name, d.init);
+      for (const d of decl.declarations) {
+        if (d.id.type !== 'Identifier' || !d.init) continue;
+        const name = d.id.name;
+        if (decl.kind === 'let' && (again.has(name) || new RegExp(`(^|[^.\\w$])${name}\\s*(=(?!=)|\\+\\+|--|[-+*/]=)`).test(tpl))) continue;
+        out.set(name, d.init);
+      }
     }
   }
   return out;
@@ -142,7 +161,7 @@ function fixedStyle(node, consts, seen = new Set()) {
     case 'Identifier': {
       if (seen.has(node.name) || !consts.has(node.name)) return [];
       seen.add(node.name);
-      return fixedStyle(consts.get(node.name), consts, seen).map(m => `${m} (const ${node.name})`);
+      return fixedStyle(consts.get(node.name), consts, seen).map(m => `${m} (script variable ${node.name})`);
     }
     default: return [];
   }

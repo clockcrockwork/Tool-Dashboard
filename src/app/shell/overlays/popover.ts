@@ -53,3 +53,26 @@ export function showTop(el: HTMLElement | null, on: boolean): void {
     else if (!on && open) el.hidePopover();
   } catch { /* 文書から外れた・属性が外れたあと: 出さない */ }
 }
+
+/** 名前 `name` の anchor にしている要素（無ければ null）。 */
+export function anchored(name: keyof typeof ANC): Element | null {
+  return marked[name];
+}
+
+/**
+ * `el` に付けて出している間、`el` が文書から外れるか描かれなくなったら（`v-if` で入れ替わる、`display:none` の中に入る）
+ * `lost` を 1 回呼ぶ（レビュー 2026-12-14 #43: `anchor()` が無効になり、最前面の箱が画面の左上に飛んで出たままになった）。
+ * 見回りはしない: DOM が変わったときだけ確かめる（何も起きなければ何もしない、idle.md）。
+ * `:focus-within` だけで隠れる帯（短いメモ）は DOM が変わらないので見えないが、そこにはメニューを開くボタンが無く、
+ * ツールチップはマウスが離れた扱い（pointerout）で消える（e2e/overlays.spec.ts で確認）。
+ * 戻り値で見るのをやめる。
+ */
+export function watchAnchor(el: Element, lost: () => void): () => void {
+  if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return () => undefined;
+  const gone = (): boolean => !el.isConnected || el.getClientRects().length === 0;
+  const check = (): void => { if (gone()) { stop(); lost(); } };
+  const mo = new MutationObserver(check);
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+  function stop(): void { mo.disconnect(); }
+  return stop;
+}

@@ -6,14 +6,14 @@
  * the button it opened from (`popover.ts`, P3f-2); elsewhere, and for a menu opened at a point, the JS geometry places it.
  * `.mnuw` stays the catcher for a click outside (it only closes).
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useDash } from '../../context';
 import { defOf } from '../../registry/instances';
 import {
   MI, closeMenu, hasFilter, menuGeometry, menuHeight, menuKeyTarget, menuRuntime, selectMenuItems, selectOptions, widgetMenuItems, type MenuItem,
 } from '../../store/overlays';
 import Icon from '../../parts/LineIcon.vue';
-import { markAnchor, showTop, topMode, type TopMode } from './popover';
+import { markAnchor, showTop, topMode, watchAnchor, type TopMode } from './popover';
 
 const d = useDash();
 const box = ref<HTMLElement | null>(null);
@@ -39,6 +39,7 @@ const geo = computed(() => {
 });
 /** '' (in `.dash`, JS geometry), 'top' (top layer, JS geometry) or 'anc' (top layer, placed by CSS at the button). */
 const mode = ref<TopMode>('');
+let stopAnc: (() => void) | null = null;
 const boxStyle = computed(() => {
   const g = geo.value;
   if (mode.value === 'anc') return { transformOrigin: g.origin };
@@ -55,7 +56,12 @@ watch(() => d.ui.mn, (mn) => {
   if (m !== mode.value) showTop(box.value, false);
   mode.value = m;
   markAnchor('mn', m === 'anc' ? rt.anc : null);
+  // Placed at the button: if the button goes away while open (it would fall to the top-left corner), stay where it opened,
+  // placed by the JS geometry as where anchor positioning does not work (closing would lose a filter being typed).
+  stopAnc?.();
+  stopAnc = m === 'anc' && rt.anc ? watchAnchor(rt.anc, () => { stopAnc = null; mode.value = 'top'; markAnchor('mn', null); }) : null;
 }, { flush: 'pre' });
+onBeforeUnmount(() => { stopAnc?.(); markAnchor('mn', null); });
 /** After that render (`.mnuw` shown, `popover` set): put it in the top layer. */
 watch([() => d.ui.mn, mode], ([mn, m]) => { showTop(box.value, !!mn && !!m); }, { flush: 'post' });
 
