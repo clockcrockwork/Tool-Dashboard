@@ -17,12 +17,12 @@
 .fsw.veil>.veilc{display:grid}
 
 /* 実行中の表示（利用者の決定 2026-12-04 U5）: above the bottom bar, only while something runs */
-.runbar,.runmeas{position:absolute;left:50%;bottom:calc(72px + var(--sab,0px));translate:-50% 0;z-index:7;display:none;align-items:center;gap:4px;max-width:calc(100% - 16px);padding:0 4px 0 12px;
+.runbar,.runmeas{position:absolute;left:50%;bottom:calc(72px + var(--sab,0px));translate:-50% 0;z-index:var(--z-bar);display:none;align-items:center;gap:4px;max-width:calc(100% - 16px);padding:0 4px 0 12px;
   min-height:var(--bh-r);border-radius:var(--rr);background:var(--sheet);-webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:var(--rim),var(--el2);overflow:hidden}
 .runbar.open{display:flex}
 /* U9: the hidden one-line copy that is measured (RunningBar.vue; its own class, so `.runbar` is only the bar), and the list that 「実行中 N件」 opens. */
 .runmeas{display:flex;visibility:hidden;pointer-events:none;left:0;translate:none;width:max-content;max-width:none}
-.runlist{position:absolute;left:50%;bottom:calc(80px + var(--bh-r) + var(--sab,0px));translate:-50% 0;z-index:7;display:grid;gap:2px;min-width:min(240px,calc(100% - 16px));
+.runlist{position:absolute;left:50%;bottom:calc(80px + var(--bh-r) + var(--sab,0px));translate:-50% 0;display:grid;gap:2px;min-width:min(240px,calc(100% - 16px));
   max-width:calc(100% - 16px);max-height:50vh;overflow-y:auto;padding:6px 6px 6px 12px;border-radius:var(--r3);background:var(--sheet);
   -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);box-shadow:var(--rim),var(--el2)}
 .runlist .run{display:flex;align-items:center;gap:6px}
@@ -30,7 +30,7 @@
 /* review 2026-12-06 #23: notices shown at the bottom (設定「トースト」の表示位置「下」) sit above the running bar while it is shown,
    and the list it opens is in front of them (notices that stay until 止める covered 「実行中 N件」 and the list's 止める). */
 .dash:has(.runbar.open) .toasts.btm{bottom:calc(80px + var(--bh-r) + var(--sab,0px))}
-.runlist{z-index:41}
+.runlist{z-index:var(--z-runlist)}
 .runbar .run,.runmeas .run{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .runbar .run+.run,.runmeas .run+.run{margin-left:6px;padding-left:10px;border-left:1px solid var(--line)}
 .runbar .rdot,.runlist .rdot,.runmeas .rdot{width:8px;height:8px;border-radius:50%;background:var(--a2);flex:none}
@@ -52,3 +52,42 @@
    backdrop stays .dscrim, so ::backdrop is clear. `.dash .dlg` (forced colors) still wins over this. */
 dialog.dlg{right:auto;bottom:auto;margin:0;border:0;max-width:none;max-height:none;height:auto;overflow:visible;color:inherit}
 dialog.dlg::backdrop{background:transparent}
+
+/*
+ * 重なりの順を層のトークンにする（実装ガイド 3章「重なりの順」・5章「部品の直し」）。値はプロトタイプと同じで、名前で参照する。
+ * プロトタイプの規則（dashboard.css）は変えず、同じ詳細度の規則を後ろで書き直す。部品の中だけの重なり（表の固定セル 1〜3、
+ * 状態の覆い・置き換えの知らせ 1〜5 など）は層ではないので数字のまま（docs/lgd/rules.md S11）。
+ */
+:root{
+  --z-sel:2;          /* 選択中の枠 */
+  --z-tour-veil:6;    /* 最初の案内の暗幕 */
+  --z-bar:7;          /* 下部バー、受け取り・新しい版の帯、編集中の帯、実行中の表示 */
+  --z-sheet-veil:8;   /* シートの暗幕 */
+  --z-tour:8;         /* 最初の案内のカード */
+  --z-sheet:9;        /* シート */
+  --z-front-veil:20;  /* 前面表示の暗幕 */
+  --z-front:21;       /* 前面表示のウィジェット */
+  --z-temp:22;        /* 一時利用の帯 */
+  --z-toast:40;       /* トースト */
+  --z-runlist:41;     /* 実行中の一覧（下に出たトーストより前。review 2026-12-06 #23） */
+  --z-load:45;        /* ページ読み込みの帯 */
+  --z-tip:50;         /* ツールチップ */
+  --z-menu:55;        /* メニュー（外側の受け皿ごと） */
+  --z-dlg-veil:59;    /* ダイアログの暗幕 */
+  --z-dlg:60;         /* ダイアログ */
+}
+.selring{z-index:var(--z-sel)}
+.tscrim{z-index:var(--z-tour-veil)}
+.nav,.rcv,.epill{z-index:var(--z-bar)}
+.sscrim{z-index:var(--z-sheet-veil)}
+.tcard{z-index:var(--z-tour)}
+.sheet{z-index:var(--z-sheet)}
+.scrim{z-index:var(--z-front-veil)}
+.w.big{z-index:var(--z-front)}
+.tmpbar{z-index:var(--z-temp)}
+.toasts{z-index:var(--z-toast)}
+.pgb{z-index:var(--z-load)}
+.tip{z-index:var(--z-tip)}
+.mnuw{z-index:var(--z-menu)}
+.dscrim{z-index:var(--z-dlg-veil)}
+.dlg{z-index:var(--z-dlg)}

@@ -18,6 +18,9 @@
  *     string of declarations, no property set to a fixed literal or switched between two, no script const of either).
  *     Code (.ts and .vue <script>) is checked by eslint (S10_SYNTAX in eslint.config.mjs). Fixed looks go to a class:
  *     a shared one in src/app/styles/parts.css (u-*) or one in the component's <style scoped>.
+ * S11 stacking uses the layer tokens (P3f-2): outside dashboard.css, a CSS file or a .vue <style> in src / .storybook
+ *     sets z-index only to a layer token defined in overrides.css (`var(--z-sheet)`), `auto`, or a small local number
+ *     (-1..5, stacking inside one part such as a table's fixed cells).
  */
 import { createHash } from 'node:crypto';
 import { parse as parseSfc, babelParse } from 'vue/compiler-sfc';
@@ -96,7 +99,12 @@ const isStyleName = (n) => n === 'style' || /-style$/i.test(n) || /[a-z]Style$/.
 const DECL = /[a-z-]\s*:\s*\S/;
 const fixedValue = (v) => v && (v.type === 'StringLiteral' || v.type === 'NumericLiteral' || (v.type === 'TemplateLiteral' && v.expressions.length === 0)
   || (v.type === 'UnaryExpression' && v.argument.type === 'NumericLiteral'));
-/** script の一番外の `const X = …`（決まった値の見た目を :style="X" で渡していないか見るため） */
+/** 値がない（undefined / null）。片方だけが決まった値の切り替え（`k ? '1px' : undefined`）を見るため */
+const noValue = (v) => v && ((v.type === 'Identifier' && v.name === 'undefined') || v.type === 'NullLiteral');
+/**
+ * script の一番外の `const X = …` / `let X = …`（決まった値の見た目を :style="X" や { padding: X } で渡していないか見るため）。
+ * computed や関数の戻り値、別名を通したものまではたどらない（docs/lgd/rules.md の S10 の限界、レビューで見る）
+ */
 function topConsts(desc) {
   const out = new Map();
   for (const block of [desc.script, desc.scriptSetup]) {
@@ -105,7 +113,7 @@ function topConsts(desc) {
     try { ast = babelParse(block.content, { sourceType: 'module', plugins: ['typescript'] }); } catch { continue; }
     for (const st of ast.program.body) {
       const decl = st.type === 'ExportNamedDeclaration' ? st.declaration : st;
-      if (decl?.type !== 'VariableDeclaration' || decl.kind !== 'const') continue;
+      if (decl?.type !== 'VariableDeclaration' || (decl.kind !== 'const' && decl.kind !== 'let')) continue;
       for (const d of decl.declarations) if (d.id.type === 'Identifier' && d.init) out.set(d.id.name, d.init);
     }
   }
@@ -125,9 +133,10 @@ function fixedStyle(node, consts, seen = new Set()) {
     case 'ObjectExpression': return node.properties.flatMap((p) => {
       if (p.type === 'SpreadElement') return fixedStyle(p.argument, consts, seen);
       const key = p.key?.name ?? p.key?.value;
-      const v = p.value;
+      // 値が識別子なら、script の一番外の const / let の決まった値までたどる（{ padding: pad }、const pad = '8px'）
+      const v = p.value?.type === 'Identifier' && consts.has(p.value.name) ? consts.get(p.value.name) : p.value;
       if (fixedValue(v)) return [`${key} set to a fixed value`];
-      if (v?.type === 'ConditionalExpression' && fixedValue(v.consequent) && fixedValue(v.alternate)) return [`${key} switched between fixed values (switch classes with :class instead)`];
+      if (v?.type === 'ConditionalExpression' && [v.consequent, v.alternate].every(x => fixedValue(x) || noValue(x))) return [`${key} switched between fixed values (switch classes with :class instead)`];
       return [];
     });
     case 'Identifier': {
@@ -173,6 +182,22 @@ for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f) && existsSync(join(
       for (const [name, node] of targets) for (const m of fixedStyle(node, consts)) fail('S10', where, `:${name} has ${m}; ${S10_FIX}`);
     }
   });
+}
+
+// ---- S11 ----
+// 重なりの層は overrides.css の :root にある --z-* だけ。部品の中だけの重なりは小さな数（-1〜5）で書いてよい。
+const OVR = 'src/app/styles/overrides.css';
+const zTokens = new Set([...read(OVR).matchAll(/^\s*(--z-[a-z-]+)\s*:/gm)].map(m => m[1]));
+if (zTokens.size < 10) fail('S11', OVR, `could not read the layer tokens (found ${zTokens.size}); update the parser in scripts/check-rules.mjs`);
+for (const f of tracked.filter(f => /^(src|\.storybook)\/.*\.(css|vue)$/.test(f) && f !== CSS && existsSync(join(ROOT, f)))) {
+  const text = read(f);
+  const css = f.endsWith('.vue') ? [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n') : text;
+  for (const m of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/z-index\s*:\s*([^;}]+)/g)) {
+    const v = m[1].replace(/!important/, '').trim();
+    const tok = /^var\((--z-[a-z-]+)\)$/.exec(v);
+    if (tok ? zTokens.has(tok[1]) : (v === 'auto' || (/^-?\d+$/.test(v) && +v >= -1 && +v <= 5))) continue;
+    fail('S11', f, `z-index: ${v}; use a layer token from ${OVR} (var(--z-…)), or a local number -1..5 for stacking inside one part`);
+  }
 }
 
 // ---- S6 / S7 ----
