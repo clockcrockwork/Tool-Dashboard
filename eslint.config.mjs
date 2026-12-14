@@ -36,6 +36,13 @@ export default withVueTs(
     },
   },
   {
+    // S10: no fixed look written in code (the template side is in scripts/check-rules.mjs).
+    // Kept before the blocks below that set their own no-restricted-syntax (they repeat S10_SYNTAX), since a later block replaces it.
+    files: ['src/**/*.ts', 'src/**/*.vue'],
+    ignores: ['**/*.test.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...S10_SYNTAX] },
+  },
+  {
     files: ['src/core/**/*.ts', 'src/tools/**/*.ts'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
@@ -54,12 +61,6 @@ export default withVueTs(
     },
   },
   // ---- Dashboard guardrails (docs/lgd/rules.md). Each rule names the one place that owns the API. ----
-  {
-    // S10: no fixed look written in code (the template side is in scripts/check-rules.mjs).
-    files: ['src/**/*.ts', 'src/**/*.vue'],
-    ignores: ['**/*.test.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...S10_SYNTAX] },
-  },
   {
     // Never run code from strings anywhere (script widget: R17, #16).
     files: ['src/**/*.ts', 'src/**/*.vue'],

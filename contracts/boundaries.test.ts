@@ -43,5 +43,29 @@ it('rejects dynamic imports in core', async () => {
   expect(result?.messages.some(m => m.ruleId === 'no-restricted-syntax')).toBe(true);
 }, LINT_TIMEOUT_MS);
 
+// S10 (no fixed look in code) applies everywhere in src, and each block with its own no-restricted-syntax keeps both
+// its rule and S10 (a later flat-config block replaces the whole list).
+it('rejects fixed looks written in code, together with the other syntax rules', async () => {
+  const S10 = /^S10:/;
+  for (const [filePath, code] of [
+    ['src/app/shell/cover.ts', 'declare const el: HTMLElement; el.style.color = "red";'],
+    ['src/app/shell/cover.ts', 'export const p = { style: `color: red` };'],
+    ['src/app/shell/cover.ts', 'declare const el: HTMLElement; el.setAttribute("style", "color: red");'],
+    ['src/app/shell/cover.ts', 'declare const el: HTMLElement; el.style.setProperty("color", "red");'],
+    ['src/core/operations.ts', 'declare const el: { style: { color: string } }; el.style.color = "red";'],
+    ['src/widgets/today/today.ts', 'export const p = { style: { color: "red" } };'],
+    ['src/App.vue', '<script setup lang="ts">\nimport { h } from "vue";\nexport const n = h("div", { style: "color: red" });\n</script>\n<template><main>Probe</main></template>'],
+  ] as const) {
+    const [result] = await eslint.lintText(code, { filePath });
+    expect(result?.messages.some(m => m.ruleId === 'no-restricted-syntax' && S10.test(m.message)), `${filePath}: ${code}`).toBe(true);
+  }
+  // CSS variables are how a changing value reaches CSS: allowed
+  const [ok] = await eslint.lintText('declare const el: HTMLElement; el.style.setProperty("--tw", "3");', { filePath: 'src/app/shell/cover.ts' });
+  expect(ok?.messages.filter(m => m.ruleId === 'no-restricted-syntax')).toEqual([]);
+  // the widgets' own syntax rule (G5) is still there next to S10
+  const [g5] = await eslint.lintText('declare const d: { ui: { t: number } }; export const t = d.ui.t;', { filePath: 'src/widgets/today/today.ts' });
+  expect(g5?.messages.some(m => m.ruleId === 'no-restricted-syntax' && /useShownNow/.test(m.message))).toBe(true);
+}, LINT_TIMEOUT_MS);
+
 // The v0 Dexie repository and its 'records' lint guard were removed with the Stage 1b board
 // (widget-schema-v0 §0 R8): persistence is now sectioned through src/app/store/persist.ts.
