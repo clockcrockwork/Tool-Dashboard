@@ -74,16 +74,20 @@ function remove(x: CounterItem): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 2px; padding: 10px 12px 8px">
-      <div class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+    <div class="in u-col u-g2">
+      <div class="scr u-f1 u-minh0 u-flex u-col">
         <p v-if="!items.length" class="empt">{{ COUNTER_EMPTY }}</p>
         <div v-for="cn in items" :key="cn.id" class="cnr"><input class="cnn" aria-label="項目名" placeholder="項目名" :value="cn.n" @input="onName($event, cn)" @keydown.stop><button v-if="del" class="nb" :aria-label="deleteLabel(cn)" @click="remove(cn)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button><div v-if="!del" class="stp" role="group" :aria-label="countLabel(cn)"><button class="sg" aria-label="減らす" :disabled="cn.v <= 0" @click="tap(cn.id, -step)" @pointerdown="hold($event, cn.id, -step)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg></button><input class="stv num" type="number" inputmode="numeric" min="0" :aria-label="countLabel(cn)" :value="cn.v" @change="onSet($event, cn)" @keydown="onValKey($event, cn)"><button class="sg" aria-label="増やす" @click="tap(cn.id, step)" @pointerdown="hold($event, cn.id, step)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg></button></div></div>
       </div>
       <div class="ab show">
-        <button class="abb" @click="add"><span style="display: flex; align-items: center; gap: 6px"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12M12 6v12" /></svg>項目</span></button>
+        <button class="abb" @click="add"><span class="u-flex u-ac u-g6"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg>項目</span></button>
         <span class="abs" />
-        <button class="abb" :class="del ? 'on' : ''" aria-label="項目を削除するモード" :aria-pressed="del" @click="del = !del"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" /></svg></button>
+        <button class="abb" :class="del ? 'on' : ''" aria-label="項目を削除するモード" :aria-pressed="del" @click="del = !del"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 10px 12px 8px; }
+</style>

@@ -6,14 +6,14 @@ export type PrState = 'Open' | 'Review' | 'Draft' | 'Merged';
 export type Pr = Readonly<{ n: number; t: string; st: PrState }>;
 
 /** The line icon of a state: circles (cx, cy), the path, its colour and whether the line is dashed (下書き). */
-export type PrIcon = Readonly<{ circles: readonly (readonly [number, number])[]; d: string; style: string }>;
+export type PrIcon = Readonly<{ circles: readonly (readonly [number, number])[]; d: string; cls: string }>;
 
 const BRANCH: readonly (readonly [number, number])[] = [[7, 6], [7, 18], [17, 18]];
 export const PR_ICON: Readonly<Record<PrState, PrIcon>> = {
-  Open: { circles: BRANCH, d: 'M7 8v8M17 16v-6a3 3 0 0 0-3-3h-2', style: 'color: var(--a1)' },
-  Review: { circles: [], d: 'M12 4l9 16H3zM12 10v4.5M12 17.4v.2', style: 'color: var(--a2)' },
-  Draft: { circles: BRANCH, d: 'M7 8v8M17 16v-6a3 3 0 0 0-3-3h-2', style: 'color: var(--mut); stroke-dasharray: 2.5 2.5' },
-  Merged: { circles: [[7, 6], [7, 18], [17, 12]], d: 'M7 8v8M7 8c0 3 3 4 8 4', style: 'color: var(--mut)' },
+  Open: { circles: BRANCH, d: 'M7 8v8M17 16v-6a3 3 0 0 0-3-3h-2', cls: 'u-a1' },
+  Review: { circles: [], d: 'M12 4l9 16H3zM12 10v4.5M12 17.4v.2', cls: 'u-a2' },
+  Draft: { circles: BRANCH, d: 'M7 8v8M17 16v-6a3 3 0 0 0-3-3h-2', cls: 'u-mut gh-draft' },
+  Merged: { circles: [[7, 6], [7, 18], [17, 12]], d: 'M7 8v8M7 8c0 3 3 4 8 4', cls: 'u-mut' },
 };
 
 export type PrRow = { key: number; num: string; t: string; st: PrState; icon: PrIcon };

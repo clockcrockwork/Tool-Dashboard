@@ -22,12 +22,18 @@ const v = computed(() => todayView(place.key, place.val));
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; gap: 14px; padding-inline: 18px">
-      <div class="num" style="flex: none; font-size: min(58cqh, 22cqw); font-weight: 200; line-height: 1; letter-spacing: -0.03em">{{ v.day }}</div>
-      <div style="min-width: 0">
+    <div class="in u-ac u-g14">
+      <div class="num u-fn u-fw2 u-lh1 td-day">{{ v.day }}</div>
+      <div class="u-minw0">
         <div class="cap num">{{ v.month }}</div>
-        <div style="font-size: min(21cqh, 22px); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ v.name }}</div>
+        <div class="u-ell u-fw5 td-name">{{ v.name }}</div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.td-day { font-size: min(58cqh, 22cqw); letter-spacing: -0.03em; }
+.td-name { font-size: min(21cqh, 22px); }
+</style>

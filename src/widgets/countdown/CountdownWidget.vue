@@ -20,9 +20,13 @@ const label = computed(() => String(w.cfg('label') ?? ''));
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: center; gap: 12px">
-      <span class="num" style="font-size: min(54cqh, 24cqw); font-weight: 200; line-height: 1">{{ days }}</span>
-      <div><div class="cap">日</div><div style="font-size: var(--fs-b); white-space: nowrap">{{ label }}</div></div>
+    <div class="in u-ac u-jc u-g12">
+      <span class="num u-fw2 u-lh1 cd-days">{{ days }}</span>
+      <div><div class="cap">日</div><div class="u-fs-b u-nowrap">{{ label }}</div></div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.cd-days { font-size: min(54cqh, 24cqw); }
+</style>

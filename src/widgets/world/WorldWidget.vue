@@ -16,8 +16,13 @@ const rows = computed(() => worldRows(new Date(now.value)));
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; padding-inline: 18px">
-      <div v-for="wc in rows" :key="wc.n" style="display: flex; align-items: baseline; justify-content: space-between; min-height: 34px"><span style="font-size: var(--fs-m)">{{ wc.n }}</span><span class="num" style="font-size: var(--fs-xl); font-weight: 300">{{ wc.t }}</span></div>
+    <div class="in u-col u-jc">
+      <div v-for="wc in rows" :key="wc.n" class="u-flex u-ab u-jb wd-city"><span class="u-fs-m">{{ wc.n }}</span><span class="num u-fs-xl u-fw3">{{ wc.t }}</span></div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.wd-city { min-height: 34px; }
+</style>

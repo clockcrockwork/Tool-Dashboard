@@ -20,14 +20,20 @@ const total = barTotal();
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 10px; padding: 16px 18px">
-      <div style="display: flex; align-items: baseline; justify-content: space-between"><span class="cap">集中時間</span><span class="num" style="font-size: var(--fs-xl); font-weight: 300">{{ total }}<span class="mut" style="font-size: var(--fs-s); margin-left: 2px">h</span></span></div>
-      <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px">
-        <div v-for="b in cols" :key="b.l" style="display: flex; flex-direction: column; gap: 6px; min-height: 0">
-          <div style="flex: 1; min-height: 0; display: flex; align-items: flex-end"><div class="bar" :class="{ on: b.on }" :title="b.tip" :style="{ height: b.h }" /></div>
-          <span class="mut" style="font-size: var(--fs-xs); text-align: center">{{ b.l }}</span>
+    <div class="in u-col u-g10">
+      <div class="u-flex u-ab u-jb"><span class="cap">集中時間</span><span class="num u-fs-xl u-fw3">{{ total }}<span class="mut u-fs-s bar-unit">h</span></span></div>
+      <div class="u-f1 u-minh0 u-grid u-cols7 u-g10">
+        <div v-for="b in cols" :key="b.l" class="u-flex u-col u-g6 u-minh0">
+          <div class="u-f1 u-minh0 u-flex bar-cols"><div class="bar" :class="{ on: b.on }" :title="b.tip" :style="{ height: b.h }" /></div>
+          <span class="mut u-fs-xs u-tc">{{ b.l }}</span>
         </div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 16px 18px; }
+.bar-unit { margin-left: 2px; }
+.bar-cols { align-items: flex-end; }
+</style>

@@ -6,11 +6,10 @@ defineProps<{
   modelValue: T;
   label: string;
   /** extra inline style on `.sg` (prototype markup) */
-  btnStyle?: string;
 }>();
 const emit = defineEmits<{ 'update:modelValue': [v: T] }>();
 </script>
 
 <template>
-  <div class="seg" role="group" :aria-label="label"><button v-for="o in options" :key="String(o[0])" class="sg" :class="o[0] === modelValue ? 'on' : ''" :aria-pressed="o[0] === modelValue ? 'true' : 'false'" :style="btnStyle" @click="emit('update:modelValue', o[0])">{{ o[1] }}</button></div>
+  <div class="seg" role="group" :aria-label="label"><button v-for="o in options" :key="String(o[0])" class="sg" :class="o[0] === modelValue ? 'on' : ''" :aria-pressed="o[0] === modelValue ? 'true' : 'false'" @click="emit('update:modelValue', o[0])">{{ o[1] }}</button></div>
 </template>

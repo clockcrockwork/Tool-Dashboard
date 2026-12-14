@@ -139,7 +139,7 @@ const SECS: readonly Sec[] = [
         <figure v-for="c in CURVES" :key="c[0]" class="cv"><svg viewBox="0 0 100 100" aria-hidden="true"><path class="ax" d="M8 8V92H92" /><path class="cu" :d="c[2]" /></svg><figcaption><b>{{ c[0] }}</b><span>{{ c[1] }}</span></figcaption></figure>
       </div>
       <div class="dch">
-        <div class="drs"><div class="bands" aria-hidden="true"><i style="left: 15.4%; width: 7.7%" /><i style="left: 23.1%; width: 15.4%" /><i style="left: 38.5%; width: 7.7%" /></div><div v-for="r in DURS" :key="r[0]" class="dr"><span>{{ r[0] }}</span><i :style="{ width: r[1] }" /><b class="num">{{ r[2] }}</b></div></div>
+        <div class="drs"><div class="bands" aria-hidden="true"><i class="ex-seg1" /><i class="ex-seg2" /><i class="ex-seg3" /></div><div v-for="r in DURS" :key="r[0]" class="dr"><span>{{ r[0] }}</span><i :style="{ width: r[1] }" /><b class="num">{{ r[2] }}</b></div></div>
         <p class="cap">時間はトークン4つだけ：<code>--dur-1</code> 100ms 押した反応／<code>--dur-2</code> 150ms ホバーと色／<code>--dur-3</code> 200ms 小さな出入り／<code>--dur-4</code> 250ms 大きな面と量の変化。受け取った行の光（600ms）だけは目を引くための例外。読み込みの繰り返しと背景の模様は別枠。</p>
       </div>
     </div>
@@ -152,24 +152,37 @@ const SECS: readonly Sec[] = [
             <button v-if="sec[0] === 'press'" class="chip mt">書き出し</button>
             <button v-else-if="sec[0] === 'hover'" class="nb mt hv" aria-label="設定"><Icon :d="IC.sliders" /></button>
             <SwitchToggle v-else-if="sec[0] === 'sw'" v-model="swOn" class="mt" label="スイッチの見本" />
-            <div v-else-if="sec[0] === 'toast'" class="toast mt"><Icon d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8 12.3l2.8 2.8L16 9.6" style="color: var(--ok, #2b7650)" /><span>ファイルに保存しました</span></div>
+            <div v-else-if="sec[0] === 'toast'" class="toast mt"><Icon d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM8 12.3l2.8 2.8L16 9.6" class="ex-ok" /><span>ファイルに保存しました</span></div>
             <div v-else-if="sec[0] === 'sheet'" class="sheet mt shm"><div class="sth"><b>設定</b></div><div class="fld"><span>テーマ</span><span class="cap">自動</span></div><div class="fld"><span>ホーム</span><span class="cap">ボード 1</span></div></div>
             <div v-else-if="sec[0] === 'menu'" class="mnu mt stx"><div class="mi">東京</div><div class="mi on"><Icon :d="IC.check" />大阪</div><div class="mi">札幌</div></div>
             <div v-else-if="sec[0] === 'dlg'" class="dlgx"><div class="scr" /><div class="dlg mt"><b>ボードを削除しますか？</b><p class="cap">置いてあるウィジェットは一覧に戻ります。</p><div class="pa"><button class="chip">キャンセル</button><button class="chip bad">削除する</button></div></div></div>
             <div v-else-if="sec[0] === 'dots'" class="dot mt"><span v-for="i in 4" :key="i" :class="{ on: dotOn === i - 1 }" /></div>
             <div v-else-if="sec[0] === 'page'" class="pgx"><div class="pgt mt"><i>1</i><i>2</i><i>3</i></div></div>
             <div v-else-if="sec[0] === 'load'" class="ldx"><span class="sp lp-spin" /><div class="skx"><span /><span /></div><div class="pgbx2"><div class="lp-slide" /></div></div>
-            <div v-else-if="sec[0] === 'prg'" class="prg mt2"><i class="mt" style="scale: .7 1" /></div>
-            <div v-else-if="sec[0] === 'bar'" class="barx mt"><i style="height: 40%" /><i style="height: 75%" /><i style="height: 55%" /><i style="height: 90%" /><i style="height: 30%" /></div>
+            <div v-else-if="sec[0] === 'prg'" class="prg mt2"><i class="mt ex-mt" /></div>
+            <div v-else-if="sec[0] === 'bar'" class="barx mt"><i class="ex-h40" /><i class="ex-h75" /><i class="ex-h55" /><i class="ex-h90" /><i class="ex-h30" /></div>
             <div v-else-if="sec[0] === 'flash'" class="srowx mt"><span class="cap">iPhone から</span><b>https://example.com/recipe</b></div>
           </div>
           <dl class="mvm"><div v-for="(k, i) in META_KEYS" :key="k"><dt>{{ k }}</dt><dd>{{ META[sec[0]]?.[i] }}</dd></div></dl>
         </div>
         <div class="mvb">
           <span v-if="sec[0] === 'load'" class="cap">繰り返し動いています</span>
-          <button v-else class="chip" @click="play($event, sec[0])"><Icon :d="IC.play" :size="16" style="fill: currentColor; stroke: none" />再生</button>
+          <button v-else class="chip" @click="play($event, sec[0])"><Icon :d="IC.play" :size="16" class="u-solid" />再生</button>
         </div>
       </section>
     </div>
   </section>
 </template>
+
+<style scoped>
+.ex-seg1 { left: 15.4%; width: 7.7%; }
+.ex-seg2 { left: 23.1%; width: 15.4%; }
+.ex-seg3 { left: 38.5%; width: 7.7%; }
+.ex-ok { color: var(--ok, #2b7650); }
+.ex-mt { scale: .7 1; }
+.ex-h40 { height: 40%; }
+.ex-h75 { height: 75%; }
+.ex-h55 { height: 55%; }
+.ex-h90 { height: 90%; }
+.ex-h30 { height: 30%; }
+</style>

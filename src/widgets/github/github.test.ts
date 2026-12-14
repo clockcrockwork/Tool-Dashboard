@@ -12,9 +12,9 @@ describe('prRows（プロトタイプのマークアップの4行）', () => {
       ['#128', 'ページング修正', 'Open'], ['#127', 'ダークモード対応', 'Review'], ['#126', 'トースト通知追加', 'Draft'], ['#124', '依存関係更新', 'Merged'],
     ]);
     expect(r[0]?.icon).toBe(PR_ICON.Open);
-    expect(PR_ICON.Open.style).toBe('color: var(--a1)');
-    expect(PR_ICON.Review).toMatchObject({ circles: [], style: 'color: var(--a2)' });
-    expect(PR_ICON.Draft.style).toContain('stroke-dasharray: 2.5 2.5');
+    expect(PR_ICON.Open.cls).toBe('u-a1');
+    expect(PR_ICON.Review).toMatchObject({ circles: [], cls: 'u-a2' });
+    expect(PR_ICON.Draft.cls).toContain('gh-draft');
     expect(PR_ICON.Merged.circles).toEqual([[7, 6], [7, 18], [17, 12]]);
   });
   it('空', () => { expect(prRows([])).toEqual([]); });

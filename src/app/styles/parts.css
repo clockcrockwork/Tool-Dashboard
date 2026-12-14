@@ -1,0 +1,114 @@
+/*
+ * 部品のクラス（u-*）。行の中に直書きしていた style="…" の置き換え先のうち、どの部品でも同じ意味のもの（P3f）。
+ * 層の外に置くので、proto 層（dashboard.css・overrides.css）のどの規則にも詳細度に関係なく勝つ（直書きと同じ強さ）。
+ * 1つのクラスは1つの性質（または必ず一緒に使う組）だけを決める。部品だけの見た目は、その部品の <style scoped> に役割の名前で書く。
+ * 使い方と決まりは docs/lgd/development-flow.md「見た目の正本としての CSS」。新しく足すのは、3か所以上で同じ意味に使うときだけ。
+ */
+
+/* 並べ方 */
+.u-flex { display: flex; }
+.u-iflex { display: inline-flex; }
+.u-grid { display: grid; }
+.u-block { display: block; }
+.u-col { flex-direction: column; }
+.u-wrap { flex-wrap: wrap; }
+.u-ac { align-items: center; }
+.u-ab { align-items: baseline; }
+.u-as { align-items: flex-start; }
+.u-acc { align-content: center; }
+.u-jc { justify-content: center; }
+.u-jb { justify-content: space-between; }
+.u-je { justify-content: flex-end; }
+.u-js { justify-content: flex-start; }
+.u-jev { justify-content: space-evenly; }
+.u-cols2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.u-cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.u-cols5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.u-cols7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+
+/* 間（px の段: 2 3 4 6 8 10 12 14 16） */
+.u-g2 { gap: 2px; }
+.u-g3 { gap: 3px; }
+.u-g4 { gap: 4px; }
+.u-g6 { gap: 6px; }
+.u-g8 { gap: 8px; }
+.u-g10 { gap: 10px; }
+.u-g12 { gap: 12px; }
+.u-g14 { gap: 14px; }
+.u-g16 { gap: 16px; }
+
+/* 伸び縮みと大きさ */
+.u-f1 { flex: 1; }
+.u-fn { flex: none; }
+.u-minw0 { min-width: 0; }
+.u-minh0 { min-height: 0; }
+.u-w100 { width: 100%; }
+.u-h100 { height: 100%; }
+.u-sq { aspect-ratio: 1; }
+/* 押せる高さ（主な操作 44px、行の中 40px。実装ガイド 2章） */
+.u-mh44 { min-height: 44px; }
+.u-mh40 { min-height: 40px; }
+/* アイコンの大きさ（幅と高さ） */
+.u-i12 { width: 12px; height: 12px; }
+.u-i14 { width: 14px; height: 14px; }
+.u-i16 { width: 16px; height: 16px; }
+.u-i18 { width: 18px; height: 18px; }
+.u-i22 { width: 22px; height: 22px; }
+.u-i24 { width: 24px; height: 24px; }
+.u-i28 { width: 28px; height: 28px; }
+.u-i32 { width: 32px; height: 32px; }
+/* 線のアイコンを塗りで描く */
+.u-solid { fill: currentColor; stroke: none; }
+
+/* 置き方 */
+.u-rel { position: relative; }
+.u-abs { position: absolute; }
+.u-static { position: static; }
+.u-inset0 { inset: 0; }
+
+/* 余白（u-mtN は上だけ。u-m-tN・u-m-bN・u-m-y8 はほかの辺を 0 にする略記） */
+.u-m0 { margin: 0; }
+.u-p0 { padding: 0; }
+.u-mla { margin-left: auto; }
+.u-mt4 { margin-top: 4px; }
+.u-mt6 { margin-top: 6px; }
+.u-mt8 { margin-top: 8px; }
+.u-mt12 { margin-top: 12px; }
+.u-m-t6 { margin: 6px 0 0; }
+.u-m-t8 { margin: 8px 0 0; }
+.u-m-t10 { margin: 10px 0 0; }
+.u-m-b4 { margin: 0 0 4px; }
+.u-m-b6 { margin: 0 0 6px; }
+.u-m-b8 { margin: 0 0 8px; }
+.u-m-y8 { margin: 8px 0; }
+
+/* 文字（大きさと色はトークン） */
+.u-fs-xs { font-size: var(--fs-xs); }
+.u-fs-s { font-size: var(--fs-s); }
+.u-fs-b { font-size: var(--fs-b); }
+.u-fs-m { font-size: var(--fs-m); }
+.u-fs-l { font-size: var(--fs-l); }
+.u-fs-xl { font-size: var(--fs-xl); }
+.u-fs-2xl { font-size: var(--fs-2xl); }
+.u-fw2 { font-weight: 200; }
+.u-fw3 { font-weight: 300; }
+.u-fw5 { font-weight: 500; }
+.u-fw6 { font-weight: 600; }
+.u-lh1 { line-height: 1; }
+.u-tc { text-align: center; }
+.u-tr { text-align: right; }
+.u-text { color: var(--text); }
+.u-mut { color: var(--mut); }
+.u-a1 { color: var(--a1); }
+.u-a2 { color: var(--a2); }
+.u-cinh { color: inherit; }
+.u-nound { text-decoration: none; }
+.u-nowrap { white-space: nowrap; }
+.u-clip { overflow: hidden; }
+/* 1行に収めて、はみ出しは … */
+.u-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* そのほか */
+.u-bgnone { background: none; }
+.u-ptr { cursor: pointer; }
+.u-nopt { pointer-events: none; }

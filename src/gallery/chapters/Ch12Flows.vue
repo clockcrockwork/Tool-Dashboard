@@ -120,7 +120,7 @@ onMounted(() => {
             <div v-else class="snapf" role="img" :aria-label="f.title + '：' + g.b" :style="{ width: g.w + 'px', height: g.h + 'px' }"><div class="snapi" inert v-html="flowSnap(f.n, i)" /></div>
             <p v-if="g.p">{{ g.p }}</p>
           </figure>
-          <div v-if="g.arrow" class="arr" aria-hidden="true"><span>{{ g.arrow }}</span><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 12h13M13 7l5 5-5 5" /></svg></div>
+          <div v-if="g.arrow" class="arr" aria-hidden="true"><span>{{ g.arrow }}</span><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5" /></svg></div>
         </template>
       </div>
     </div>

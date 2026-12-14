@@ -68,31 +68,37 @@ function onFile(e: Event): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 8px; padding: 12px 14px 8px">
+    <div class="in u-col u-g8">
       <div class="tgts" role="group" aria-label="送り先">
         <button v-for="tg in targets" :key="tg.id" class="chip" :class="tg.on ? 'on' : ''" :aria-pressed="tg.on" @click="setTo(d, w.id, tg.id)"><span v-if="tg.dot" class="pdot" :class="tg.dcls" aria-hidden="true" />{{ tg.n }}</button>
       </div>
       <div class="cin">
         <textarea class="inp" rows="1" aria-label="送る文やURL" placeholder="送る文やURL" :value="input" :style="{ height: inputHeight(input) + 'px' }" @input="draft.set(d, w.id, ($event.target as HTMLTextAreaElement).value)" @keydown="onKey" />
-        <label class="btn" aria-label="画像を選んで送る" style="cursor: pointer"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9.5h.1" /></svg><input class="vh" type="file" accept="image/*" @change="onFile"></label>
+        <label class="btn u-ptr" aria-label="画像を選んで送る"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9.5h.1" /></svg><input class="vh" type="file" accept="image/*" @change="onFile"></label>
         <button class="btn on" aria-label="送る" :disabled="!input.trim()" @click="sendDraft(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button>
       </div>
-      <div class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding-left: 6px; margin-left: -6px">
+      <div class="scr u-f1 u-minh0 u-flex u-col u-g4">
         <div v-for="rq in reqs" :key="rq.x.id" class="sreq" role="group" aria-label="受け取りの確認"><span>{{ rq.text }}</span><div class="acts"><button class="chip" @click="decline(d, w.id, rq.x.id)">断る</button><button class="chip pri" @click="accept(d, w.id, rq.x.id)">受け取る</button></div></div>
         <div v-for="si in rows" :key="si.x.id" class="srow" :class="si.cls">
           <span class="sic" aria-hidden="true"><span v-if="si.isImg" class="sth" :style="{ background: si.thumb }" /><svg v-else class="i" viewBox="0 0 24 24"><path :d="si.d" /></svg></span>
           <div class="cn"><b><span>{{ si.title }}</span></b><span>{{ si.meta }}</span></div>
           <button class="nb" :aria-label="si.al" @click="itemAct(d, si.x)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="si.ad" /></svg></button>
-          <button class="nb" aria-label="一覧から消す" @click="removeItem(d, w.id, si.x.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+          <button class="nb" aria-label="一覧から消す" @click="removeItem(d, w.id, si.x.id)"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
         </div>
-        <p v-if="!slot.loading && !rows.length && !reqs.length" class="cap" style="margin: auto; text-align: center">送ったものと届いたものがここに並びます</p>
+        <p v-if="!slot.loading && !rows.length && !reqs.length" class="cap u-tc sh-empty">送ったものと届いたものがここに並びます</p>
       </div>
       <div class="ab show">
         <button class="abb" aria-label="クリップボードから貼り付け" @pointerdown.prevent @click="pasteInto(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 4h6v3H9zM7 5.5H5v15h14v-15h-2" /></svg></button>
         <span class="abs" />
-        <button class="abb" @click="d.openPanel('devices', { devFrom: 'none', sel: null })"><span style="display: flex; align-items: center; gap: 6px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M3 6h12v9H3zM1.5 18h15M17 8h5v11h-5zM19.5 16.5h.1" /></svg>{{ devCount }}</span></button>
+        <button class="abb" @click="d.openPanel('devices', { devFrom: 'none', sel: null })"><span class="u-flex u-ac u-g6 u-fs-m"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h12v9H3zM1.5 18h15M17 8h5v11h-5zM19.5 16.5h.1" /></svg>{{ devCount }}</span></button>
         <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 12px 14px 8px; }
+.scr { padding-left: 6px; margin-left: -6px; }
+.sh-empty { margin: auto; }
+</style>

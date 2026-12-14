@@ -15,9 +15,16 @@ const area = lineArea();
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 6px; padding: 14px 16px 0">
-      <div style="display: flex; align-items: baseline; gap: 8px"><span class="cap">訪問</span><span class="num" style="font-size: var(--fs-xl); font-weight: 300">1,284</span><span class="num" style="margin-left: auto; font-size: var(--fs-s)">+12%</span></div>
-      <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" style="flex: 1; min-height: 0; width: calc(100% + 32px); margin: 0 -16px; display: block"><path :d="area" style="fill: color-mix(in oklab, var(--c1) 22%, transparent)" /><path :d="path" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" style="stroke: var(--c1)" /></svg>
+    <div class="in u-col u-g6">
+      <div class="u-flex u-ab u-g8"><span class="cap">訪問</span><span class="num u-fs-xl u-fw3">1,284</span><span class="num u-mla u-fs-s">+12%</span></div>
+      <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" class="u-f1 u-minh0 u-block ln-plot"><path :d="area" class="ln-area" /><path :d="path" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" class="ln-stroke" /></svg>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 14px 16px 0; }
+.ln-plot { width: calc(100% + 32px); margin: 0 -16px; }
+.ln-area { fill: color-mix(in oklab, var(--c1) 22%, transparent); }
+.ln-stroke { stroke: var(--c1); }
+</style>

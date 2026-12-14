@@ -33,15 +33,22 @@ const takes = computed(() => takeRows(run.value));
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 8px; padding: 16px">
-      <div style="display: flex; align-items: center; gap: 14px">
-        <button class="btn rec" :aria-label="v.label" :aria-pressed="run.on" style="min-width: 56px; min-height: 56px" @click="recToggle(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 24px; height: 24px; fill: currentColor; stroke: none"><path :d="v.d" /></svg></button>
-        <div style="flex: 1; min-width: 0"><div class="num" aria-live="off" style="font-size: var(--fs-2xl); font-weight: 300; line-height: 1.2">{{ v.time }}</div><div class="lvl" aria-hidden="true"><div :style="{ scale: level + ' 1' }" /></div></div>
+    <div class="in u-col u-g8">
+      <div class="u-flex u-ac u-g14">
+        <button class="btn rec rec-btn" :aria-label="v.label" :aria-pressed="run.on" @click="recToggle(d, w.id)"><svg class="i u-solid u-i24" aria-hidden="true" viewBox="0 0 24 24"><path :d="v.d" /></svg></button>
+        <div class="u-f1 u-minw0"><div class="num u-fs-2xl u-fw3 rec-time" aria-live="off">{{ v.time }}</div><div class="lvl" aria-hidden="true"><div :style="{ scale: level + ' 1' }" /></div></div>
       </div>
-      <div class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
-        <div v-for="tk in takes" :key="tk.id" class="cnr"><button class="btn" :aria-label="tk.pl" style="background: none" @click="playTake(d, w.id, tk.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="tk.d" /></svg></button><span class="num" style="flex: 1; min-width: 0">{{ tk.t }}</span><span class="cap num">{{ tk.dur }}</span><button class="nb" aria-label="この録音を削除" @click="deleteTake(d, w.id, tk.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div>
-        <p v-if="!takes.length" class="cap" style="margin: auto; text-align: center">録音はまだありません</p>
+      <div class="scr u-f1 u-minh0 u-flex u-col">
+        <div v-for="tk in takes" :key="tk.id" class="cnr"><button class="btn u-bgnone" :aria-label="tk.pl" @click="playTake(d, w.id, tk.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="tk.d" /></svg></button><span class="num u-f1 u-minw0">{{ tk.t }}</span><span class="cap num">{{ tk.dur }}</span><button class="nb" aria-label="この録音を削除" @click="deleteTake(d, w.id, tk.id)"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button></div>
+        <p v-if="!takes.length" class="cap u-tc rec-empty">録音はまだありません</p>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 16px; }
+.rec-btn { min-width: 56px; min-height: 56px; }
+.rec-time { line-height: 1.2; }
+.rec-empty { margin: auto; }
+</style>

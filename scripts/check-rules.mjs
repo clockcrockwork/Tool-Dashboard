@@ -7,12 +7,16 @@
  *  S2 every implemented widget kind is in the registry, has a Storybook story and a VRT scenario.
  *  S3 every folder in src/widgets is a registry kind or a declared shared folder.
  *  S4 every <kind>/runner.ts is registered in WIDGET_RUNNERS; every <kind>/data.ts in WIDGET_DATA.
- *  S5 a widget .vue has no global <style> (only <style scoped>; shared CSS goes to overrides.css).
+ *  S5 a .vue in src has no global <style> (only <style scoped>; shared CSS goes to src/app/styles/parts.css or overrides.css).
  *  S6 markdown tables have the same number of cells in every row as in the header.
  *  S7 relative markdown links point to existing files.
  *  S8 no personal data or model identifiers in tracked text files.
  *  S9 every large-record key a widget makes (`id + ':<suffix>'`) is in WIDGET_RECORDS (src/widgets/records.ts), with the
  *     kind of its folder, so its records go into the export and the reading (P3d).
+ * S10 no inline appearance (P3f): a template in src has no static `style="…"` (nor a `*-style="…"` prop), a bound `:style`
+ *     carries only values that change (no string of declarations, no property set to a fixed literal), and a .ts in src
+ *     writes no CSS text (`style: '…: …'`, `.style.cssText`, `setAttribute('style', …)`). Fixed looks go to a class:
+ *     a shared one in src/app/styles/parts.css (u-*) or one in the component's <style scoped>.
  */
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -78,8 +82,32 @@ for (const dir of readdirSync(join(ROOT, 'src/widgets'), { withFileTypes: true }
 const tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
 
 // ---- S5 ----
-for (const f of tracked.filter(f => /^src\/widgets\/.*\.vue$/.test(f))) {
-  for (const m of read(f).matchAll(/<style\b([^>]*)>/g)) if (!/\bscoped\b/.test(m[1])) fail('S5', f, 'global <style> in a widget; use <style scoped> or src/app/styles/overrides.css');
+for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f))) {
+  for (const m of read(f).matchAll(/<style\b([^>]*)>/g)) if (!/\bscoped\b/.test(m[1])) fail('S5', f, 'global <style> in a component; use <style scoped>, or src/app/styles/parts.css for a shared class');
+}
+
+// ---- S10 ----
+const lineOf = (src, i) => src.slice(0, i).split('\n').length;
+const S10_FIX = 'put the fixed look in a class (src/app/styles/parts.css u-*, or the component\'s <style scoped>); keep only changing values in :style';
+for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f) && existsSync(join(ROOT, f)))) {
+  const src = read(f);
+  const tpl = src.slice(src.indexOf('<template>'), src.lastIndexOf('</template>'));
+  const at = src.indexOf('<template>');
+  for (const m of tpl.matchAll(/\s((?:[\w-]+-)?style)="([^"]*)"/g)) {
+    if (src[at + m.index - 1] === ':' ) continue;
+    fail('S10', `${f}:${lineOf(src, at + m.index)}`, `inline ${m[1]}="${m[2].slice(0, 40)}"; ${S10_FIX}`);
+  }
+  for (const m of tpl.matchAll(/(?::|v-bind:)style="([^"]*)"/g)) {
+    const v = m[1];
+    const where = `${f}:${lineOf(src, at + m.index)}`;
+    // 宣言の文字列（'a: b'）、または性質に決まった値（{ height: '28%' } / { zIndex: 1 }）
+    if ([...v.matchAll(/'([^']*)'/g)].some(q => /[a-z-]\s*:\s*\S/.test(q[1]))) fail('S10', where, `:style has a string of declarations; ${S10_FIX}`);
+    for (const e of v.matchAll(/[{,]\s*([A-Za-z]+|'[^']+')\s*:\s*('[^']*'|-?\d+(?:\.\d+)?)\s*(?=[,}])/g)) fail('S10', where, `:style sets ${e[1]} to the fixed ${e[2]}; ${S10_FIX}`);
+  }
+}
+for (const f of tracked.filter(f => /^src\/.*\.ts$/.test(f) && !/\.(test|stories)\.ts$/.test(f) && existsSync(join(ROOT, f)))) {
+  const src = read(f);
+  for (const m of src.matchAll(/\bstyle\s*:\s*'[^']*[a-z-]\s*:[^']*'|\.style\.cssText\s*=|setAttribute\(\s*'style'/g)) fail('S10', `${f}:${lineOf(src, m.index)}`, `CSS text in code; ${S10_FIX}`);
 }
 
 // ---- S6 / S7 ----

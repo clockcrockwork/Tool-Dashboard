@@ -11,5 +11,9 @@ const d = useDash();
 </script>
 
 <template>
-  <button class="chip sm" style="align-self: center; min-height: 36px" @click="imgSample(d, props.id)">見本で試す</button>
+  <button class="chip sm ic-sample" @click="imgSample(d, props.id)">見本で試す</button>
 </template>
+
+<style scoped>
+.ic-sample { align-self: center; min-height: 36px; }
+</style>

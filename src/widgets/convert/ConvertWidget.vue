@@ -28,16 +28,22 @@ const swap = (): void => { cvUpdate(d, w.id, cvSwap); };
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; gap: 8px">
+    <div class="in u-col u-jc u-g8">
       <select class="inp" aria-label="種類" :value="s.cat" @change="onCat">
         <option value="len">長さ</option>
         <option value="wt">重さ</option>
         <option value="temp">温度</option>
         <option value="data">データ</option>
       </select>
-      <div class="cvr"><input class="inp num" type="number" inputmode="decimal" aria-label="入力値" :value="s.input" @input="onInput" @keydown.stop><span class="cap" style="width: 34px; flex: none">{{ view.from }}</span></div>
-      <div class="cvr"><button class="btn" aria-label="単位を入れ替え" @click="swap"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M8 19l-3.5-3.5M8 19l3.5-3.5M16 19V5M16 5l-3.5 3.5M16 5l3.5 3.5" /></svg></button><div aria-hidden="true" style="flex: 1; height: 1px; background: var(--fill2)" /></div>
-      <div class="cvr"><output class="num" style="flex: 1; min-width: 0; padding-left: 14px; font-size: var(--fs-2xl); font-weight: 300; white-space: nowrap; overflow: hidden">{{ view.out }}</output><span class="cap" style="width: 34px; flex: none">{{ view.to }}</span></div>
+      <div class="cvr"><input class="inp num" type="number" inputmode="decimal" aria-label="入力値" :value="s.input" @input="onInput" @keydown.stop><span class="cap u-fn cv-unit">{{ view.from }}</span></div>
+      <div class="cvr"><button class="btn" aria-label="単位を入れ替え" @click="swap"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M8 19l-3.5-3.5M8 19l3.5-3.5M16 19V5M16 5l-3.5 3.5M16 5l3.5 3.5" /></svg></button><div aria-hidden="true" class="u-f1 cv-rule" /></div>
+      <div class="cvr"><output class="num u-f1 u-minw0 u-fs-2xl u-fw3 u-nowrap u-clip cv-out">{{ view.out }}</output><span class="cap u-fn cv-unit">{{ view.to }}</span></div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.cv-unit { width: 34px; }
+.cv-rule { height: 1px; background: var(--fill2); }
+.cv-out { padding-left: 14px; }
+</style>

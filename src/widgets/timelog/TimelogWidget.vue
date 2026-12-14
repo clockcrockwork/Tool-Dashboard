@@ -40,20 +40,30 @@ function onKey(e: KeyboardEvent): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 10px">
+    <div class="in u-col u-g10">
       <input class="inp" placeholder="いま何してる？" aria-label="タイムログに記録" @keydown="onKey">
-      <div class="ab" :class="bar" style="margin: -6px -6px -6px">
+      <div class="ab" :class="bar">
         <button v-for="t in LOG_PHRASES" :key="t" class="abb" @pointerdown.prevent @click="add(t)">{{ t }}</button>
       </div>
-      <div role="img" aria-label="今日の記録位置" style="position: relative; height: 10px; flex: none; border-radius: 99px; background: var(--fill)">
-        <span v-for="(l, i) in marks" :key="i" :style="{ position: 'absolute', top: 0, bottom: 0, width: '3px', borderRadius: '2px', left: l, background: 'var(--c1)' }" />
-        <span :style="{ position: 'absolute', top: '-3px', bottom: '-3px', width: '2px', borderRadius: '2px', left: dayNow, background: 'var(--text)' }" />
+      <div role="img" aria-label="今日の記録位置" class="u-rel u-fn tl-day">
+        <span v-for="(l, i) in marks" :key="i" class="tl-mark" :style="{ left: l }" />
+        <span class="tl-now" :style="{ left: dayNow }" />
       </div>
-      <div class="mut num" aria-hidden="true" style="display: flex; justify-content: space-between; font-size: var(--fs-xs); margin-top: -6px"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
-      <ol class="scr rev" style="list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column-reverse">
-        <li v-if="!rows.length" class="empt" style="list-style: none">欄に書いて Enter か、下の定型ボタンで記録します</li>
+      <div class="mut num u-flex u-jb u-fs-xs tl-ticks" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      <ol class="scr rev u-m0 u-p0 u-f1 u-minh0 u-flex tl-log">
+        <li v-if="!rows.length" class="empt">欄に書いて Enter か、下の定型ボタンで記録します</li>
         <li v-for="lg in rows" :key="lg.id" class="tl"><span class="cap num tlt">{{ lg.t }}</span><span class="tld" aria-hidden="true" /><span class="tx">{{ lg.x }}</span></li>
       </ol>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.tl-mark { position: absolute; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--c1); }
+.tl-now { position: absolute; top: -3px; bottom: -3px; width: 2px; border-radius: 2px; background: var(--text); }
+.ab { margin: -6px -6px -6px; }
+.tl-day { height: 10px; border-radius: 99px; background: var(--fill); }
+.tl-ticks { margin-top: -6px; }
+.tl-log { list-style: none; flex-direction: column-reverse; }
+.empt { list-style: none; }
+</style>

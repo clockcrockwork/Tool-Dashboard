@@ -29,17 +29,17 @@ function run(t: Toast): void {
     class="toasts" :class="{ btm: bottom }" role="status" aria-live="polite"
     @pointerenter="d.holdToasts(true)" @pointerleave="d.holdToasts(false)" @focusin="d.holdToasts(true)" @focusout="d.holdToasts(false)"
   >
-    <div class="offp" :class="{ open: !d.ui.online }"><Icon :d="IC.offline" :size="18" style="color: var(--a2)" /><span>オフライン。前回の内容を表示しています</span></div>
+    <div class="offp" :class="{ open: !d.ui.online }"><Icon :d="IC.offline" :size="18" class="u-a2" /><span>オフライン。前回の内容を表示しています</span></div>
     <!-- Save problems stay shown until they are gone (利用者の決定 2026-12-08); the toasts that first told stay as they were. -->
     <div class="offp savep" :class="{ open: d.ui.saveFailing && !d.ui.saveBandHidden }" data-save="failing">
-      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
+      <svg class="i u-a2" aria-hidden="true" viewBox="0 0 24 24"><path :d="IC.toastWarn" /></svg>
       <span>容量不足で、一部の変更をまだ保存できていません</span>
       <button class="chip" @click="void retry()">もう一度保存</button>
       <button class="chip" @click="exportNow">ファイルに保存</button>
       <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
     </div>
     <div class="offp savep" :class="{ open: d.ui.saveLocked > 0 && !d.ui.saveFailing && !d.ui.saveBandHidden }" data-save="locked">
-      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="color: var(--a2)"><path :d="IC.toastWarn" /></svg>
+      <svg class="i u-a2" aria-hidden="true" viewBox="0 0 24 24"><path :d="IC.toastWarn" /></svg>
       <span>この版で読めない保存データがあります。その部分は上書きも保存もしません</span>
       <button class="chip" @click="exportNow">ファイルに保存</button>
       <button class="chip" aria-label="しまう（下のバーに印が残ります）" @click="d.showSaveBand(false)">しまう</button>
@@ -52,7 +52,11 @@ function run(t: Toast): void {
       <span v-if="t.spin" class="sp" aria-hidden="true" />
       <svg v-else class="i" aria-hidden="true" viewBox="0 0 24 24" :style="{ color: COLOR[t.kind] }"><path :d="ICON[t.kind]" /></svg>
       <span>{{ d.toastText(t) }}</span>
-      <button v-if="t.act" class="chip" style="margin: -8px -12px -8px 4px; font-weight: 600; background: none" @click="run(t)">{{ t.act.label }}</button>
+      <button v-if="t.act" class="chip u-fw6 u-bgnone toast-act" @click="run(t)">{{ t.act.label }}</button>
     </div>
   </div>
 </template>
+
+<style scoped>
+.toast-act { margin: -8px -12px -8px 4px; }
+</style>

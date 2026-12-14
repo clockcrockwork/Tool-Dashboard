@@ -1,8 +1,7 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import './app/styles/fonts';
-import './app/styles/dashboard.css';
-import './app/styles/overrides.css';
+import './app/styles/index.css';
 import { Dashboard, type SaveResult } from './app/store/store';
 import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';

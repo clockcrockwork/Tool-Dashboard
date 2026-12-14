@@ -32,15 +32,23 @@ const reset = (): void => { pomoReset(d, w.id); };
 
 <template>
   <WidgetFrame heading="ポモドーロタイマー">
-    <div class="in" style="align-items: center; justify-content: center; gap: 16px">
-      <div style="position: relative; height: min(84cqh, 46cqw); aspect-ratio: 1; flex: none">
-        <svg aria-hidden="true" viewBox="0 0 100 100" style="width: 100%; height: 100%; transform: rotate(-90deg)"><circle cx="50" cy="50" r="42" fill="none" stroke-width="6" style="stroke: var(--fill2)" /><circle cx="50" cy="50" r="42" fill="none" stroke-width="6" stroke-linecap="round" :stroke-dasharray="v.dash" style="stroke: var(--a2); transition: stroke-dasharray 1s linear" /></svg>
-        <div class="num" style="position: absolute; inset: 0; display: grid; place-items: center; font-size: min(22cqh, 12cqw); font-weight: 400">{{ v.time }}</div>
+    <div class="in u-ac u-jc u-g16">
+      <div class="u-rel u-sq u-fn pm-ring">
+        <svg aria-hidden="true" viewBox="0 0 100 100" class="u-w100 u-h100 pm-turn"><circle cx="50" cy="50" r="42" fill="none" stroke-width="6" class="pm-track" /><circle cx="50" cy="50" r="42" fill="none" stroke-width="6" stroke-linecap="round" :stroke-dasharray="v.dash" class="pm-arc" /></svg>
+        <div class="num u-abs u-inset0 u-grid pm-center">{{ v.time }}</div>
       </div>
-      <div style="display: flex; flex-direction: column; gap: 8px">
+      <div class="u-flex u-col u-g8">
         <button class="btn on" aria-label="スタート・一時停止" :aria-pressed="run.on" @click="toggle"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="v.d" /></svg></button>
         <button class="btn" aria-label="リセット" @click="reset"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.pm-ring { height: min(84cqh, 46cqw); }
+.pm-turn { transform: rotate(-90deg); }
+.pm-track { stroke: var(--fill2); }
+.pm-arc { stroke: var(--a2); transition: stroke-dasharray 1s linear; }
+.pm-center { place-items: center; font-size: min(22cqh, 12cqw); font-weight: 400; }
+</style>

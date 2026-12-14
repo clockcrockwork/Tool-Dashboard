@@ -27,9 +27,14 @@ function openItems(): void {
 
 <template>
   <WidgetFrame heading="ハビットトラッカー">
-    <div class="in" style="align-items: center; align-content: center; justify-content: space-evenly; flex-wrap: wrap; gap: 8px">
+    <div class="in u-ac u-wrap u-g8">
       <div v-if="!items.length" class="empt"><span>{{ HABIT_EMPTY }}</span><button class="chip sm" @click="openItems">項目を追加</button></div>
-      <button v-for="h in items" :key="h.id" class="btn" :class="h.on ? 'on' : ''" :aria-label="h.label" :aria-pressed="h.on" style="width: min(60cqh, 20cqw); height: min(60cqh, 20cqw)" @click="tap(h.id)"><svg v-if="!h.img" class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 24px; height: 24px"><path :d="h.d" /></svg><img v-else class="hbi" alt="" :src="h.img"></button>
+      <button v-for="h in items" :key="h.id" class="btn hb-btn" :class="h.on ? 'on' : ''" :aria-label="h.label" :aria-pressed="h.on" @click="tap(h.id)"><svg v-if="!h.img" class="i u-i24" aria-hidden="true" viewBox="0 0 24 24"><path :d="h.d" /></svg><img v-else class="hbi" alt="" :src="h.img"></button>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { align-content: center; justify-content: space-evenly; }
+.hb-btn { width: min(60cqh, 20cqw); height: min(60cqh, 20cqw); }
+</style>

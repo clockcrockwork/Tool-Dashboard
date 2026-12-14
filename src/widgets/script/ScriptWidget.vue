@@ -178,24 +178,24 @@ onUnmounted(() => {
 
 <template>
   <WidgetFrame>
-    <div class="in jsw" :class="tool ? 'tool' : mid ? 'mid' : 'small'" style="flex-direction: column; gap: 8px; padding: 12px 12px 6px">
-      <div v-if="tool || sz.h >= 2" style="display: flex; align-items: center; gap: 4px; flex: none; min-width: 0">
-        <div class="tgts" role="group" aria-label="スクリプトを選ぶ" style="flex: 1; min-width: 0">
+    <div class="in jsw u-col u-g8" :class="tool ? 'tool' : mid ? 'mid' : 'small'">
+      <div v-if="tool || sz.h >= 2" class="u-flex u-ac u-g4 u-fn u-minw0">
+        <div class="tgts u-f1 u-minw0" role="group" aria-label="スクリプトを選ぶ">
           <button v-for="jq in rec.items" :key="jq.id" class="chip" :class="cur && jq.id === cur.id ? 'on' : ''" :aria-pressed="!!cur && jq.id === cur.id" @click="pick(jq.id)">{{ jq.n }}</button>
-          <button class="chip sm" aria-label="スクリプトを追加" style="min-width: 36px; padding: 0 8px" @click="add"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6 12h12M12 6v12" /></svg></button>
+          <button class="chip sm js-adj" aria-label="スクリプトを追加" @click="add"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg></button>
         </div>
-        <button class="nb" :class="edOpen.get(d, w.id) ? 'on' : ''" aria-label="名前とショートカット" :aria-expanded="ed" @click="edOpen.set(d, w.id, !edOpen.get(d, w.id))"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg></button>
+        <button class="nb" :class="edOpen.get(d, w.id) ? 'on' : ''" aria-label="名前とショートカット" :aria-expanded="ed" @click="edOpen.set(d, w.id, !edOpen.get(d, w.id))"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" /></svg></button>
       </div>
-      <div v-if="ed && cur" style="display: flex; gap: 6px; align-items: center; flex: none">
-        <input class="inp" aria-label="スクリプトの名前" :value="cur.n" style="min-height: 40px; flex: 1" @input="editScript(d, w.id, cur.id, { n: ($event.target as HTMLInputElement).value.slice(0, 24) })" @keydown.stop>
-        <button class="chip" :aria-label="'ショートカット ' + (cur.key ?? 'なし') + '。押すと切り替え'" style="min-height: 40px; flex: none; font-size: var(--fs-m)" @click="cycleKey(d, w.id, cur.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M3 7h18v10H3zM6.5 10.5h.1M10 10.5h.1M13.5 10.5h.1M17 10.5h.1M8 14h8" /></svg>{{ cur.key ?? 'なし' }}</button>
-        <button class="nb" aria-label="このスクリプトを削除" @click="deleteScript(d, w.id, cur.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 18px; height: 18px"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13" /></svg></button>
+      <div v-if="ed && cur" class="u-flex u-g6 u-ac u-fn">
+        <input class="inp u-mh40 u-f1" aria-label="スクリプトの名前" :value="cur.n" @input="editScript(d, w.id, cur.id, { n: ($event.target as HTMLInputElement).value.slice(0, 24) })" @keydown.stop>
+        <button class="chip u-mh40 u-fn u-fs-m" :aria-label="'ショートカット ' + (cur.key ?? 'なし') + '。押すと切り替え'" @click="cycleKey(d, w.id, cur.id)"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h18v10H3zM6.5 10.5h.1M10 10.5h.1M13.5 10.5h.1M17 10.5h.1M8 14h8" /></svg>{{ cur.key ?? 'なし' }}</button>
+        <button class="nb" aria-label="このスクリプトを削除" @click="deleteScript(d, w.id, cur.id)"><svg class="i u-i18" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13" /></svg></button>
       </div>
       <div class="jsb">
         <div v-if="showEd" class="jse">
           <div class="jsg" aria-hidden="true"><div :style="{ translate: '0 ' + String(-sy) + 'px' }"><div v-for="jl in lines" :key="jl.n" :class="jl.g">{{ jl.n }}</div></div></div>
           <div class="jsc">
-            <div class="jshl" aria-hidden="true"><div :style="{ translate: String(-sx) + 'px ' + String(-sy) + 'px', width: 'max-content', minWidth: '100%' }"><div v-for="jl in lines" :key="jl.n" class="jl" :class="jl.g"><span v-for="(jt, k) in jl.t" :key="k" :class="jt.c">{{ jt.t }}</span></div></div></div>
+            <div class="jshl" aria-hidden="true"><div class="js-lines" :style="{ translate: String(-sx) + 'px ' + String(-sy) + 'px' }"><div v-for="jl in lines" :key="jl.n" class="jl" :class="jl.g"><span v-for="(jt, k) in jl.t" :key="k" :class="jt.c">{{ jt.t }}</span></div></div></div>
             <textarea ref="ta" class="jsta" spellcheck="false" autocapitalize="off" autocomplete="off" :aria-label="(cur ? cur.n : 'スクリプト') + 'のコード（Ctrl+Enterで実行、Escで抜ける）'" :aria-describedby="stId" :placeholder="cur ? '' : '＋ からスクリプトを追加'" :value="cur ? cur.code : ''" @input="onCode" @keydown="onCodeKey" @scroll="onScroll" @focus="frontOnFocus(d, w.id)" />
           </div>
         </div>
@@ -211,20 +211,29 @@ onUnmounted(() => {
               <div v-if="errOn && run.err" class="jlg err"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" /></svg><span class="vh">エラー</span><span class="x">{{ (run.err.ln ? String(run.err.ln) + '行目　' : '') + run.err.x }}</span><button v-if="errLn" class="jlb" @click="toErr">{{ errLn }}行目へ</button></div>
               <div v-if="res" class="jlg res"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 5v6a3 3 0 0 1-3 3H6M10 10l-4 4 4 4" /></svg><span class="vh">結果</span><span class="x">{{ res.x === '' ? '（値なし）' : res.x.slice(0, 4000) }}</span><span class="m">{{ resultMeta(res.ty, res.raw) }}</span></div>
               <div v-if="inBad && cur" class="jlg err" role="alert"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.4v.2" /></svg><span class="vh">入力のエラー</span><span class="x">{{ run.inErr }}</span><button v-if="src !== 'man'" class="jlb" @click="setSource(d, w.id, cur.id, 'man')">手入力にする</button></div>
-              <p v-if="conEmpty" class="cap" style="margin: auto; padding: 8px 12px; text-align: center">{{ emptyText }}</p>
+              <p v-if="conEmpty" class="cap u-tc js-empty">{{ emptyText }}</p>
             </div>
           </div>
         </div>
       </div>
       <div class="ab show">
-        <button class="abb" :aria-label="running ? '強制停止' : '実行'" @click="scriptRun(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="fill: currentColor; stroke: none"><path :d="running ? 'M7 7h10v10H7z' : 'M8 5.5v13l11-6.5z'" /></svg></button>
+        <button class="abb" :aria-label="running ? '強制停止' : '実行'" @click="scriptRun(d, w.id)"><svg class="i u-solid" aria-hidden="true" viewBox="0 0 24 24"><path :d="running ? 'M7 7h10v10H7z' : 'M8 5.5v13l11-6.5z'" /></svg></button>
         <button v-if="canRe" class="abb" aria-label="同じ入力で再実行" @click="scriptRerun(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg></button>
-        <span :id="stId" class="cap num" role="status" style="flex: 0 1 auto; min-width: 0; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ st }}</span>
+        <span :id="stId" class="cap num u-ell u-minw0 js-st" role="status">{{ st }}</span>
         <span class="abs" />
         <button v-if="res && res.raw !== null" class="abb" aria-label="結果をコピー" @click="copyResult(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
         <button v-if="showEd" class="abb lo" aria-label="出力を消す" @click="scriptClear(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l5-6h11v12H9zM12 9.5l5 5M17 9.5l-5 5" /></svg></button>
-        <button class="abb" :aria-label="bigAl" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="bigD" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="stroke-width: 3"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
+        <button class="abb" :aria-label="bigAl" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="bigD" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i js-thick" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.js-lines { width: max-content; min-width: 100%; }
+.in { padding: 12px 12px 6px; }
+.js-adj { min-width: 36px; padding: 0 8px; }
+.js-empty { margin: auto; padding: 8px 12px; }
+.js-st { flex: 0 1 auto; padding: 0 6px; }
+.js-thick { stroke-width: 3; }
+</style>

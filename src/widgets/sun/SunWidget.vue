@@ -35,22 +35,22 @@ useSunGeo(d, w.id, () => w.cfg('loc'));
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; gap: 10px; padding: 12px 16px">
-      <div style="display: flex; align-items: center; gap: 12px; flex: none">
-        <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: min(44cqh, 52px); height: min(44cqh, 52px); stroke-width: 1.3"><path :d="sun.icon" /></svg>
-        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
-          <div style="font-size: min(17cqh, 19px); font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ sun.head }}</div>
-          <div class="cap num" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ sun.sub }}</div>
-          <div class="sunb" role="img" :aria-label="sun.label" :style="{ background: sun.band }"><span class="tk" style="left: 25%" /><span class="tk" style="left: 50%" /><span class="tk" style="left: 75%" /><span class="nw" :style="{ left: sun.nowL }" /></div>
+    <div class="in u-col u-jc u-g10">
+      <div class="u-flex u-ac u-g12 u-fn">
+        <svg class="i sun-icon" aria-hidden="true" viewBox="0 0 24 24"><path :d="sun.icon" /></svg>
+        <div class="u-f1 u-minw0 u-flex u-col u-g3">
+          <div class="u-ell u-fw5 sun-head">{{ sun.head }}</div>
+          <div class="cap num u-ell">{{ sun.sub }}</div>
+          <div class="sunb" role="img" :aria-label="sun.label" :style="{ background: sun.band }"><span class="tk sun-q1" /><span class="tk sun-q2" /><span class="tk sun-q3" /><span class="nw" :style="{ left: sun.nowL }" /></div>
         </div>
       </div>
-      <div v-if="sun.t2" style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 10px; box-shadow: inset 0 1px 0 var(--fill2)">
-        <span class="cap" style="flex: none">{{ sun.place }}</span>
+      <div v-if="sun.t2" class="u-f1 u-minh0 u-flex u-col u-g8 sun-more">
+        <span class="cap u-fn">{{ sun.place }}</span>
         <svg class="sunarc" viewBox="0 0 240 84" role="img" :aria-label="sun.arcLabel">
-          <line x1="0" x2="240" :y1="sun.aHy" :y2="sun.aHy" style="stroke: var(--fill2); stroke-width: 1.5" />
-          <path :d="sun.aAll" style="fill: none; stroke: var(--mut); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .55" />
-          <path :d="sun.aUp" style="fill: none; stroke: var(--sun-d); stroke-width: 2.5; stroke-linecap: round" />
-          <circle :cx="sun.aCx" :cy="sun.aCy" r="6" :style="'fill: ' + sun.aDot + '; stroke: var(--sun-d); stroke-width: 2'" />
+          <line x1="0" x2="240" :y1="sun.aHy" :y2="sun.aHy" class="sun-hz" />
+          <path :d="sun.aAll" class="sun-path" />
+          <path :d="sun.aUp" class="sun-up" />
+          <circle :cx="sun.aCx" :cy="sun.aCy" r="6" class="sun-dot" :style="{ fill: sun.aDot }" />
           <text :x="sun.aRx" :y="sun.aTy">{{ sun.aRt }}</text><text :x="sun.aSx" :y="sun.aTy">{{ sun.aSt }}</text>
         </svg>
         <div class="sung">
@@ -63,3 +63,17 @@ useSunGeo(d, w.id, () => w.cfg('loc'));
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.sun-dot { stroke: var(--sun-d); stroke-width: 2; }
+.in { padding: 12px 16px; }
+.sun-icon { width: min(44cqh, 52px); height: min(44cqh, 52px); stroke-width: 1.3; }
+.sun-head { font-size: min(17cqh, 19px); line-height: 1.25; }
+.sun-q1 { left: 25%; }
+.sun-q2 { left: 50%; }
+.sun-q3 { left: 75%; }
+.sun-more { padding-top: 10px; box-shadow: inset 0 1px 0 var(--fill2); }
+.sun-hz { stroke: var(--fill2); stroke-width: 1.5; }
+.sun-path { fill: none; stroke: var(--mut); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: .55; }
+.sun-up { fill: none; stroke: var(--sun-d); stroke-width: 2.5; stroke-linecap: round; }
+</style>

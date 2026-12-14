@@ -19,9 +19,15 @@ const v = computed(() => clockParts(new Date(t.value), !!w.cfg('h12'), !!w.cfg('
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; gap: 4px; padding-inline: 20px">
-      <div class="num" style="font-size: min(48cqh, 23cqw); font-weight: 300; line-height: 1; letter-spacing: -0.03em; white-space: nowrap">{{ v.hm }}<span class="mut" style="font-size: 0.36em; margin-left: 0.35em; letter-spacing: 0">{{ v.ss }}</span></div>
-      <div class="mut" style="font-size: var(--fs-m)">{{ v.dateLine }}</div>
+    <div class="in u-col u-jc u-g4">
+      <div class="num u-fw3 u-lh1 u-nowrap clk-time">{{ v.hm }}<span class="mut clk-sec">{{ v.ss }}</span></div>
+      <div class="mut u-fs-m">{{ v.dateLine }}</div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 20px; }
+.clk-time { font-size: min(48cqh, 23cqw); letter-spacing: -0.03em; }
+.clk-sec { font-size: 0.36em; margin-left: 0.35em; letter-spacing: 0; }
+</style>

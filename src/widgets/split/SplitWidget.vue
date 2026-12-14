@@ -61,19 +61,25 @@ const copy = (): void => { void splitCopy(d, w.id); };
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 6px; padding: 14px 16px 8px">
-      <div class="cvr"><input class="inp num" type="number" inputmode="numeric" min="0" aria-label="合計金額" placeholder="合計金額" :value="sp.total" style="font-size: var(--fs-xl)" @input="onTotal" @keydown.stop><span class="cap" style="flex: none">円</span></div>
-      <div class="fld" style="min-height: 44px"><span>人数</span><div class="stp" role="group" aria-label="人数"><button class="sg" aria-label="人数を減らす" :disabled="sp.n <= SPLIT_N_MIN" @click="tap(-1)" @pointerdown="hold($event, -1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg></button><input class="stv num" type="number" inputmode="numeric" min="1" max="99" aria-label="人数" :value="String(sp.n)" @input="onN" @keydown="onNKey"><span class="stu" aria-hidden="true">人</span><button class="sg" aria-label="人数を増やす" :disabled="sp.n >= SPLIT_N_MAX" @click="tap(1)" @pointerdown="hold($event, 1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg></button></div></div>
-      <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center">
+    <div class="in u-col u-g6">
+      <div class="cvr"><input class="inp num u-fs-xl" type="number" inputmode="numeric" min="0" aria-label="合計金額" placeholder="合計金額" :value="sp.total" @input="onTotal" @keydown.stop><span class="cap u-fn">円</span></div>
+      <div class="fld u-mh44"><span>人数</span><div class="stp" role="group" aria-label="人数"><button class="sg" aria-label="人数を減らす" :disabled="sp.n <= SPLIT_N_MIN" @click="tap(-1)" @pointerdown="hold($event, -1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg></button><input class="stv num" type="number" inputmode="numeric" min="1" max="99" aria-label="人数" :value="String(sp.n)" @input="onN" @keydown="onNKey"><span class="stu" aria-hidden="true">人</span><button class="sg" aria-label="人数を増やす" :disabled="sp.n >= SPLIT_N_MAX" @click="tap(1)" @pointerdown="hold($event, 1)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg></button></div></div>
+      <div class="u-f1 u-minh0 u-flex u-col u-jc u-ac u-tc">
         <div class="cap">1人あたり</div>
-        <div class="num" aria-live="polite" style="font-size: min(22cqh, 40px); font-weight: 300; line-height: 1.15">{{ view.each }}<span class="cap" style="margin-left: 4px">円</span></div>
+        <div class="num u-fw3 sp-each" aria-live="polite">{{ view.each }}<span class="cap sp-yen">円</span></div>
         <div class="cap num">{{ view.note }}</div>
       </div>
       <div class="ab show">
-        <button v-for="su in units" :key="su.u" class="abb" :class="su.on ? 'on' : ''" :aria-pressed="su.on" style="font-size: var(--fs-m)" @click="setUnit(su.u)">{{ su.l }}</button>
+        <button v-for="su in units" :key="su.u" class="abb u-fs-m" :class="su.on ? 'on' : ''" :aria-pressed="su.on" @click="setUnit(su.u)">{{ su.l }}</button>
         <span class="abs" />
         <button class="abb" aria-label="結果をコピー" @click="copy"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 14px 16px 8px; }
+.sp-each { font-size: min(22cqh, 40px); line-height: 1.15; }
+.sp-yen { margin-left: 4px; }
+</style>

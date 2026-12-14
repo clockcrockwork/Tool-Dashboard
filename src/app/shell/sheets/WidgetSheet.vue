@@ -145,24 +145,24 @@ function onFile(e: Event, itemId: number): void {
 <template>
   <aside class="sheet" :class="[dock, open ? 'open' : '']" aria-label="ウィジェットの設定">
     <div class="sh"><span class="st">{{ sel && def ? d.nameOf(sel) : '' }}</span><button class="nb" aria-label="設定を閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
-    <div class="fld" style="align-items: flex-start; margin-top: 8px"><span style="padding-top: 10px">サイズ <span class="num mut">{{ sizeText }}</span></span>
+    <div class="fld u-as u-mt8"><span class="ws-size">サイズ <span class="num mut">{{ sizeText }}</span></span>
       <SizeGrid :size="size" :min="def?.min ?? [1, 1]" :max="def?.max ?? [4, 3]" :cols="L.cols" :rows="L.rows" :locked="locked" :can-full="!!def?.pg" :full="full" @pick="(w, h) => sel && setWidgetSize(d, sel, w, h)" @full="sel && setFullScreenOn(d, sel)" />
     </div>
     <FieldRow label="大きさを固定"><SwitchToggle :model-value="locked" label="大きさを固定" @update:model-value="sel && toggleSizeLock(d, sel)" /></FieldRow>
     <FieldRow label="位置を固定"><SwitchToggle :model-value="!!pin" label="位置を固定" :disabled="full" @update:model-value="sel && togglePin(d, sel)" /></FieldRow>
     <template v-if="pin">
-      <FieldRow><template #label>位置 <span class="num mut">{{ pinPos }}</span></template><div role="group" aria-label="位置を動かす" style="display: flex; gap: 4px">
+      <FieldRow><template #label>位置 <span class="num mut">{{ pinPos }}</span></template><div role="group" aria-label="位置を動かす" class="u-flex u-g4">
         <button v-for="m in MOVES" :key="m[0]" class="btn" :aria-label="'1マス' + m[0] + '動かす'" :disabled="!sel || !canNudge(d, sel, m[1], m[2])" @click="sel && nudgePin(d, sel, m[1], m[2])"><Icon :d="m[3]" /></button>
       </div></FieldRow>
-      <p v-if="pinMiss" class="cap" style="margin: 0 0 6px">この画面の大きさでは固定した位置に置けないため、空いている場所に並べています。</p>
+      <p v-if="pinMiss" class="cap u-m-b6">この画面の大きさでは固定した位置に置けないため、空いている場所に並べています。</p>
     </template>
     <FieldRow label="人前では隠す"><SwitchToggle :model-value="veilOn" label="人前では隠す" @update:model-value="sel && toggleWidgetVeil(d, sel)" /></FieldRow>
     <template v-if="many && sel">
       <div class="fld2"><label for="wname">ウィジェットの名前</label><input id="wname" class="inp" type="text" :maxlength="NAME_MAX" :placeholder="autoName" :value="ownName" aria-describedby="wname-h" @input="writeField(sel, NAME_KEY, val($event))" @keydown.stop><span id="wname-h" class="cap">同じ種類のウィジェットを見分ける名前です。空にすると「{{ autoName }}」になります。</span></div>
       <FieldRow v-if="recChoices.length" label="記録"><SelectButton label="記録" :value="selectLabel(d, 'src')" :expanded="selectExpanded(d, 'src')" @open="e => openSel(d, 'src', '記録', e)" /></FieldRow>
-      <p v-if="usesOther" class="cap" style="margin: 0 0 6px">ほかのウィジェットと同じ記録を見ています。このウィジェットの記録は消えずに残り、「このウィジェットの記録」に戻すと元に戻ります。<template v-if="ownerVeils">記録の持ち主の「{{ ownerVeils }}」が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</template></p>
-      <p v-else-if="srcIdle" class="cap" style="margin: 0 0 6px">「{{ srcIdle }}」はほかの記録を使っているので、このウィジェットは自分の記録を使っています。</p>
-      <p v-else-if="users.length" class="cap" style="margin: 0 0 6px">{{ users.map(n => '「' + n + '」').join('・') }}がこの記録を使っています。</p>
+      <p v-if="usesOther" class="cap u-m-b6">ほかのウィジェットと同じ記録を見ています。このウィジェットの記録は消えずに残り、「このウィジェットの記録」に戻すと元に戻ります。<template v-if="ownerVeils">記録の持ち主の「{{ ownerVeils }}」が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</template></p>
+      <p v-else-if="srcIdle" class="cap u-m-b6">「{{ srcIdle }}」はほかの記録を使っているので、このウィジェットは自分の記録を使っています。</p>
+      <p v-else-if="users.length" class="cap u-m-b6">{{ users.map(n => '「' + n + '」').join('・') }}がこの記録を使っています。</p>
     </template>
 
     <template v-for="fv in fields" :key="fv.f.k">
@@ -172,7 +172,7 @@ function onFile(e: Event, itemId: number): void {
         <NumStepper v-else-if="fv.kind === 'st'" :model-value="Number(fv.v)" :min="fv.f.min ?? 0" :max="fv.f.max ?? 100" :step="fv.f.step ?? 1" :unit="fv.f.u ?? ''" :label="fv.f.l" @update:model-value="v => setField(fv.f.k, v)" />
         <SwitchToggle v-else-if="fv.kind === 'tg'" :model-value="!!fv.v" :label="fv.f.l" @update:model-value="v => setField(fv.f.k, v)" />
         <SegChoice v-else-if="fv.kind === 'seg'" :options="segOpts(fv.f)" :model-value="String(fv.v)" :label="fv.f.l" @update:model-value="v => setField(fv.f.k, v)" />
-        <div v-else-if="fv.kind === 'rg'" class="cvr"><input class="rg" type="range" :min="fv.f.min" :max="fv.f.max" :aria-label="fv.f.l" :value="Number(fv.v)" @input="setField(fv.f.k, Number(val($event)))"><span class="cap num" style="width: 20px; text-align: right">{{ fv.v }}</span></div>
+        <div v-else-if="fv.kind === 'rg'" class="cvr"><input class="rg" type="range" :min="fv.f.min" :max="fv.f.max" :aria-label="fv.f.l" :value="Number(fv.v)" @input="setField(fv.f.k, Number(val($event)))"><span class="cap num u-tr ws-fval">{{ fv.v }}</span></div>
       </FieldRow>
     </template>
 
@@ -180,29 +180,36 @@ function onFile(e: Event, itemId: number): void {
       <div class="sl">項目</div>
       <template v-for="ir in items" :key="ir.it.id">
         <div class="itr"><button class="btn" :class="ir.open ? 'on' : ''" aria-label="アイコンを選ぶ" :aria-expanded="ir.open ? 'true' : 'false'" @click="st.pick = ir.open ? null : ir.it.id"><Icon v-if="!ir.it.img" :d="ir.d" /><img v-else class="hbi" alt="" :src="ir.it.img"></button><input class="inp" aria-label="名前" placeholder="名前" :value="ir.it.label" @input="patchItem(d, sel, ir.it.id, { label: val($event) })" @keydown.stop><button class="nb" aria-label="この項目を削除" @click="removeItem(d, sel, ir.it.id)"><Icon :d="IC.close" :size="16" /></button></div>
-        <template v-if="isLinks"><div class="itr" style="margin-top: 4px"><input class="inp" :class="ir.ubad ? 'err' : ''" type="url" inputmode="url" aria-label="リンク先のURL" :aria-invalid="ir.ubad ? 'true' : 'false'" :aria-describedby="ir.ubad ? 'lu-' + ir.i : undefined" placeholder="https://" :value="ir.it.url ?? ''" @input="patchItem(d, sel, ir.it.id, { url: val($event) })" @blur="touch('link.' + ir.it.id)" @keydown.stop></div><span v-if="ir.ubad" :id="'lu-' + ir.i" class="ferr" style="margin-top: 4px"><Icon :d="SI.err" />{{ ir.uerr }}</span></template>
+        <template v-if="isLinks"><div class="itr u-mt4"><input class="inp" :class="ir.ubad ? 'err' : ''" type="url" inputmode="url" aria-label="リンク先のURL" :aria-invalid="ir.ubad ? 'true' : 'false'" :aria-describedby="ir.ubad ? 'lu-' + ir.i : undefined" placeholder="https://" :value="ir.it.url ?? ''" @input="patchItem(d, sel, ir.it.id, { url: val($event) })" @blur="touch('link.' + ir.it.id)" @keydown.stop></div><span v-if="ir.ubad" :id="'lu-' + ir.i" class="ferr u-mt4"><Icon :d="SI.err" />{{ ir.uerr }}</span></template>
         <div v-if="ir.open" class="ipg" role="group" aria-label="アイコン">
           <button v-for="ic in ITEM_ICONS" :key="ic[0]" class="nb" :class="!ir.it.img && ir.it.ic === ic[0] ? 'on' : ''" :aria-label="ic[1]" :aria-pressed="!ir.it.img && ir.it.ic === ic[0] ? 'true' : 'false'" @click="patchItem(d, sel, ir.it.id, { ic: ic[0], img: null }); st.pick = null"><Icon :d="ic[2]" /></button>
-          <label class="nb" aria-label="画像を読み込む" style="cursor: pointer"><Icon :d="SI.image" /><input class="vh" type="file" accept="image/*" @change="onFile($event, ir.it.id)"></label>
+          <label class="nb u-ptr" aria-label="画像を読み込む"><Icon :d="SI.image" /><input class="vh" type="file" accept="image/*" @change="onFile($event, ir.it.id)"></label>
         </div>
       </template>
       <template v-if="isLinks">
         <div class="sl">まとめて追加</div>
-        <textarea class="inp" aria-label="URLをまとめて貼り付け" aria-describedby="bulkn" placeholder="https://example.com 例のサイト" :value="st.bulkTx" style="min-height: 76px; padding: 8px 12px; resize: vertical" @input="st.bulkTx = val($event)" @keydown.stop />
-        <p id="bulkn" class="cap" style="margin: 4px 0 0">1行に1つ。URLと名前は空白で区切ります。ブラウザのブックマークを書き出したファイル（HTML）の中身も貼れます。</p>
-        <button class="chip" :disabled="bulkNo" style="width: 100%; margin-top: 6px" @click="sel && bulkAddLinks(d, sel)">貼り付けたリンクを追加</button>
+        <textarea class="inp ws-bulk" aria-label="URLをまとめて貼り付け" aria-describedby="bulkn" placeholder="https://example.com 例のサイト" :value="st.bulkTx" @input="st.bulkTx = val($event)" @keydown.stop />
+        <p id="bulkn" class="cap ws-bulk-note">1行に1つ。URLと名前は空白で区切ります。ブラウザのブックマークを書き出したファイル（HTML）の中身も貼れます。</p>
+        <button class="chip u-w100 u-mt6" :disabled="bulkNo" @click="sel && bulkAddLinks(d, sel)">貼り付けたリンクを追加</button>
       </template>
-      <button class="chip" style="width: 100%; margin-top: 8px" @click="addItem(d, sel)"><Icon :d="IC.plus" :size="18" />項目を追加</button>
+      <button class="chip u-w100 u-mt8" @click="addItem(d, sel)"><Icon :d="IC.plus" :size="18" />項目を追加</button>
     </template>
 
     <div class="sl">置くボード</div>
-    <div style="display: flex; flex-wrap: wrap; gap: 6px">
+    <div class="u-flex u-wrap u-g6">
       <template v-if="d.g.groups.length <= 4"><button v-for="(gr, gi) in d.g.groups" :key="gr.id" class="chip sm" :class="curGi === gi ? 'on' : ''" :aria-pressed="curGi === gi ? 'true' : 'false'" @click="sel && moveToBoard(d, sel, gr.id)">{{ gr.n }}</button></template>
       <SelectButton v-else label="置くボード" :value="selectLabel(d, 'move')" :expanded="selectExpanded(d, 'move')" @open="e => openSel(d, 'move', '置くボード', e)" />
     </div>
-    <div class="fld" style="margin-top: 6px"><span>並び順</span><div style="display: flex; gap: 6px"><button class="btn" aria-label="前へ移動" @click="sel && shiftOrder(d, sel, -1)"><Icon :d="SI.left" /></button><button class="btn" aria-label="後ろへ移動" @click="sel && shiftOrder(d, sel, 1)"><Icon :d="SI.right" /></button></div></div>
-    <button class="chip" style="width: 100%; margin-top: 12px" @click="sel && hideSelected(d, sel)"><Icon :d="SI.hide" :size="18" />このボードから外す</button>
-    <p class="cap" style="margin: 8px 0 0; text-align: center">外したウィジェットは「ウィジェットを追加」からいつでも戻せます。</p>
+    <div class="fld u-mt6"><span>並び順</span><div class="u-flex u-g6"><button class="btn" aria-label="前へ移動" @click="sel && shiftOrder(d, sel, -1)"><Icon :d="SI.left" /></button><button class="btn" aria-label="後ろへ移動" @click="sel && shiftOrder(d, sel, 1)"><Icon :d="SI.right" /></button></div></div>
+    <button class="chip u-w100 u-mt12" @click="sel && hideSelected(d, sel)"><Icon :d="SI.hide" :size="18" />このボードから外す</button>
+    <p class="cap u-m-t8 u-tc">外したウィジェットは「ウィジェットを追加」からいつでも戻せます。</p>
     <NotifyOpenNote v-if="notifies" />
   </aside>
 </template>
+
+<style scoped>
+.ws-size { padding-top: 10px; }
+.ws-fval { width: 20px; }
+.ws-bulk { min-height: 76px; padding: 8px 12px; resize: vertical; }
+.ws-bulk-note { margin: 4px 0 0; }
+</style>

@@ -16,6 +16,6 @@ useWidget(props.id);
 
 <template>
   <WidgetFrame :cover="PENDING_COVER">
-    <div class="in" style="align-items: center; justify-content: center"><Icon :d="IC.soon" /></div>
+    <div class="in u-ac u-jc"><Icon :d="IC.soon" /></div>
   </WidgetFrame>
 </template>

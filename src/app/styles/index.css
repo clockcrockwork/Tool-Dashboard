@@ -1,0 +1,11 @@
+/*
+ * 見た目の CSS の入口。2つの層に分ける（docs/lgd/development-flow.md「見た目の正本としての CSS」）。
+ *  - proto 層: プロトタイプの CSS をそのまま写した dashboard.css（ハッシュで固定）と、その上書きの overrides.css。
+ *  - 層の外: 部品のクラス（parts.css の u-*）と各部品の <style scoped>。直書きの style="…" の置き換え先。
+ * 層の外の宣言は proto 層のどの規則にも詳細度に関係なく勝つ（直書きの style と同じ強さ）。
+ * proto 層の !important は、直書きのときと同じく層の外の宣言に勝つ。
+ */
+@layer proto;
+@import './dashboard.css' layer(proto);
+@import './overrides.css' layer(proto);
+@import './parts.css';

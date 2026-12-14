@@ -28,11 +28,16 @@ function toMemo(e: Event): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; justify-content: center; gap: 4px; padding-inline: 18px">
-      <div class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px">
+    <div class="in u-col u-jc u-g4">
+      <div class="scr u-f1 u-minh0 u-flex u-col u-g4">
         <div v-if="!rows.length" class="empt"><span>{{ AGENDA_EMPTY }}</span><button class="chip sm" @click="toMemo">メモを開く</button></div>
-        <div v-for="ev in rows" :key="ev.id" class="row"><span class="pt" :style="{ background: ev.c }" /><span class="mut num" style="width: 76px; flex: none; font-size: var(--fs-s)">{{ ev.w }}</span><span class="tt">{{ ev.n }}</span></div>
+        <div v-for="ev in rows" :key="ev.id" class="row"><span class="pt" :style="{ background: ev.c }" /><span class="mut num u-fn u-fs-s ag-when">{{ ev.w }}</span><span class="tt">{{ ev.n }}</span></div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding-inline: 18px; }
+.ag-when { width: 76px; }
+</style>

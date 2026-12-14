@@ -54,7 +54,7 @@ function toggleBig(): void {
 
 <template>
   <WidgetFrame>
-    <div class="in" style="flex-direction: column; gap: 8px; padding: 12px 14px 8px">
+    <div class="in u-col u-g8">
       <div class="ais" :class="band.cls" role="status">
         <span v-if="band.spin" class="sp" aria-hidden="true" />
         <span v-if="band.bar" class="aip" aria-hidden="true"><div :style="{ scale: band.pct + ' 1' }" /></span>
@@ -84,8 +84,13 @@ function toggleBig(): void {
         </template>
         <span class="abs" />
         <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button>
-        <button class="chip" :class="gen ? '' : 'pri'" :disabled="other" style="min-height: 40px; padding: 0 16px; font-size: var(--fs-m); flex: none" @click="trGo(d, w.id)">{{ gen ? '止める' : '翻訳' }}</button>
+        <button class="chip u-mh40 u-fs-m u-fn tr-gen" :class="gen ? '' : 'pri'" :disabled="other" @click="trGo(d, w.id)">{{ gen ? '止める' : '翻訳' }}</button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 12px 14px 8px; }
+.tr-gen { padding: 0 16px; }
+</style>

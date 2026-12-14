@@ -17,15 +17,23 @@ const wx = computed(() => rainView(rainSample(w.cfg('demo')), new Date(hour.valu
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; gap: 12px; padding-inline: 16px">
-      <svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: min(44cqh, 52px); height: min(44cqh, 52px); stroke-width: 1.3"><path :d="wx.icon" /></svg>
-      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px">
-        <div style="font-size: min(17cqh, 19px); font-weight: 500; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ wx.head }}</div>
-        <div class="cap" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ wx.sub }}</div>
-        <div role="img" :aria-label="wx.label" style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; align-items: end; height: min(17cqh, 22px); margin-top: 2px">
-          <span v-for="(rb, i) in wx.bars" :key="i" :style="{ height: rb.h, borderRadius: '3px', background: rb.c }" />
+    <div class="in u-ac u-g12">
+      <svg class="i rn-icon" aria-hidden="true" viewBox="0 0 24 24"><path :d="wx.icon" /></svg>
+      <div class="u-f1 u-minw0 u-flex u-col u-g3">
+        <div class="u-ell u-fw5 rn-head">{{ wx.head }}</div>
+        <div class="cap u-ell">{{ wx.sub }}</div>
+        <div role="img" :aria-label="wx.label" class="u-grid u-g2 rn-bars">
+          <span v-for="(rb, i) in wx.bars" :key="i" class="rn-bar" :style="{ height: rb.h, background: rb.c }" />
         </div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.rn-bar { border-radius: 3px; }
+.in { padding-inline: 16px; }
+.rn-icon { width: min(44cqh, 52px); height: min(44cqh, 52px); stroke-width: 1.3; }
+.rn-head { font-size: min(17cqh, 19px); line-height: 1.25; }
+.rn-bars { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; height: min(17cqh, 22px); margin-top: 2px; }
+</style>

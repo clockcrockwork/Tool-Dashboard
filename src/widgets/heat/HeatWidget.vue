@@ -14,7 +14,7 @@ const cells = heatLevels().map(v => HEAT_COLORS[v] ?? HEAT_COLORS[0]);
 
 <template>
   <WidgetFrame>
-    <div class="in" style="align-items: center; justify-content: flex-end; overflow: hidden">
+    <div class="in u-ac u-je u-clip">
       <div class="hm" role="img" aria-label="直近20週の活動量">
         <span v-for="(c, i) in cells" :key="i" :style="{ background: c }" />
       </div>

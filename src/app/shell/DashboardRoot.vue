@@ -247,11 +247,11 @@ watch(() => d.ui.page, showPage);
 <template>
   <div
     ref="root"
-    class="dash"
+    class="dash u-rel u-clip"
     :class="{ edit: d.ui.edit }"
     :data-theme="theme"
     tabindex="0"
-    :style="[{ position: 'relative', overflow: 'hidden' }, d.rootVars()]"
+    :style="d.rootVars()"
     @keydown="onKey"
   >
     <div class="amb" aria-hidden="true" />
@@ -271,7 +271,7 @@ watch(() => d.ui.page, showPage);
       <div v-for="mk in marks" :key="'m' + mk.id" class="wmk" aria-hidden="true" :style="{ gridArea: mk.area }">
         <Icon v-if="mk.p" :d="IC.pin" /><Icon v-if="mk.l" :d="IC.lock" /><Icon v-if="mk.v" :d="IC.eyeOff" />
       </div>
-      <div v-for="em in empties" :key="'e' + em.gi" :style="{ gridArea: em.area, display: 'grid', placeItems: 'center', zIndex: 1 }">
+      <div v-for="em in empties" :key="'e' + em.gi" class="db-empty" :style="{ gridArea: em.area }">
         <button class="chip" @click="openAddFor(em.gi)"><Icon :d="IC.plus" :size="18" />ウィジェットを追加</button>
       </div>
       <component :is="viewOf(id)" v-for="id in shown" :id="id" :key="id" />
@@ -290,3 +290,7 @@ watch(() => d.ui.page, showPage);
     <BottomNav />
   </div>
 </template>
+
+<style scoped>
+.db-empty { display: grid; place-items: center; z-index: 1; }
+</style>

@@ -35,15 +35,14 @@ const GAP = 14;
 
 const themes = computed(() => (props.theme === 'both' ? (['light', 'dark'] as const) : [props.theme]));
 const gridStyle = computed(() => ({
-  display: 'grid',
   gridTemplateColumns: 'repeat(' + String(props.grid[0]) + ', ' + String(CELL_W) + 'px)',
   gridTemplateRows: 'repeat(' + String(props.grid[1]) + ', ' + String(CELL_H) + 'px)',
   gap: String(GAP) + 'px',
 }));
 const boxStyle = computed(() => {
-  if (props.layout === 'bar') return { position: 'relative' as const, contain: 'layout', height: String(props.height) + 'px', ...(props.width ? { width: String(props.width) + 'px' } : {}) };
+  if (props.layout === 'bar') return { height: String(props.height) + 'px', ...(props.width ? { width: String(props.width) + 'px' } : {}) };
   if (props.layout === 'grid') return gridStyle.value;
-  return { display: 'flex', flexWrap: 'wrap' as const, alignItems: 'flex-start', gap: '18px 22px' };
+  return {};
 });
 </script>
 
@@ -68,4 +67,8 @@ const boxStyle = computed(() => {
 .sb-col { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; border-radius: 18px; padding: 24px; }
 .sb-col:has(.sb-grid) { flex: 0 0 auto; }
 .sb-box { position: relative; }
+/* 置き方ごとの固定の見た目（大きさは props から :style で渡す） */
+.sb-stage { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px 22px; }
+.sb-bar { contain: layout; }
+.sb-grid { display: grid; }
 </style>

@@ -33,30 +33,35 @@ const val = (e: Event): string => (e.target as HTMLInputElement).value;
     <div class="sh"><button v-if="d.ui.devFrom === 'global'" class="bk" @click="d.back()"><Icon :d="IC.back" />設定</button><span class="st">端末をつなぐ</span><button class="nb" aria-label="閉じる" @click="d.closePanel()"><Icon :d="IC.close" /></button></div>
     <FieldRow label="この端末の名前"><input class="inp" aria-label="この端末の名前" :value="st.myName" @input="st.myName = val($event)" @keydown.stop></FieldRow>
     <div class="sl">自分の端末を追加</div>
-    <SegChoice :options="PAIR_MODES" :model-value="st.pairMode" label="追加のしかた" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))" @update:model-value="v => setPairMode(d, v)" />
+    <SegChoice :options="PAIR_MODES" :model-value="st.pairMode" label="追加のしかた" class="u-grid u-cols2" @update:model-value="v => setPairMode(d, v)" />
     <template v-if="st.pairMode === 'show'">
-      <div class="qrb"><svg role="img" aria-label="ペアリング用のQRコード（見本）" viewBox="0 0 29 29" shape-rendering="crispEdges" style="width: 100%; height: 100%"><path :d="qr" fill="currentColor" /></svg></div>
+      <div class="qrb"><svg role="img" aria-label="ペアリング用のQRコード（見本）" viewBox="0 0 29 29" shape-rendering="crispEdges" class="u-w100 u-h100"><path :d="qr" fill="currentColor" /></svg></div>
       <div class="pcode num" :aria-label="'ペアリングコード ' + st.pairCode">{{ codeShow }}</div>
-      <p class="cap" style="text-align: center; margin: 0">相手の端末で読み取るか、コードを入力してください。残り {{ left }}</p>
+      <p class="cap u-tc u-m0">相手の端末で読み取るか、コードを入力してください。残り {{ left }}</p>
     </template>
     <template v-if="st.pairMode === 'enter'">
-      <input class="inp num" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6桁のコード" placeholder="6桁のコード" :value="st.pairIn" style="width: 100%; margin-top: 10px; font-size: var(--fs-2xl); letter-spacing: .3em; text-align: center" @input="setPairInput(d, val($event))" @keydown.stop>
-      <p class="cap" style="margin: 8px 0 0">もう一方の端末で「この端末に表示」を開き、出ているコードを入れてください。{{ st.pairMsg }}</p>
+      <input class="inp num u-w100 u-fs-2xl u-tc dev-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6桁のコード" placeholder="6桁のコード" :value="st.pairIn" @input="setPairInput(d, val($event))" @keydown.stop>
+      <p class="cap u-m-t8">もう一方の端末で「この端末に表示」を開き、出ているコードを入れてください。{{ st.pairMsg }}</p>
     </template>
     <div class="sl">自分の端末</div>
     <div>
-      <div v-for="dv in paired" :key="dv.id" class="drow"><Icon :d="dv.d" style="color: var(--mut)" /><div class="cn"><b>{{ dv.n }}</b><span class="ctag"><span class="pdot" :class="dv.on ? 'on' : ''" aria-hidden="true" />{{ dv.st }}</span></div><button class="chip" style="min-height: 38px; padding: 0 12px; font-size: var(--fs-m); background: none" @click="askUnpair(d, dv.id)">解除</button></div>
-      <p v-if="!paired.length" class="cap" style="margin: 8px 0">まだありません。上の方法で追加すると、別のネットワークにいても届きます。</p>
+      <div v-for="dv in paired" :key="dv.id" class="drow"><Icon :d="dv.d" class="u-mut" /><div class="cn"><b>{{ dv.n }}</b><span class="ctag"><span class="pdot" :class="dv.on ? 'on' : ''" aria-hidden="true" />{{ dv.st }}</span></div><button class="chip u-fs-m u-bgnone dev-unpair" @click="askUnpair(d, dv.id)">解除</button></div>
+      <p v-if="!paired.length" class="cap u-m-y8">まだありません。上の方法で追加すると、別のネットワークにいても届きます。</p>
     </div>
     <div class="sl">近くの端末</div>
     <div>
-      <div v-for="nv in near" :key="nv.id" class="drow"><Icon :d="nv.d" style="color: var(--mut)" /><div class="cn"><b>{{ nv.n }}<span class="dtag">{{ nv.tag }}</span></b><span class="ctag">同じネットワーク・受け取る前に毎回確認</span></div></div>
-      <p v-if="!near.length" class="cap" style="margin: 8px 0">同じネットワークに見つかった端末はありません。</p>
+      <div v-for="nv in near" :key="nv.id" class="drow"><Icon :d="nv.d" class="u-mut" /><div class="cn"><b>{{ nv.n }}<span class="dtag">{{ nv.tag }}</span></b><span class="ctag">同じネットワーク・受け取る前に毎回確認</span></div></div>
+      <p v-if="!near.length" class="cap u-m-y8">同じネットワークに見つかった端末はありません。</p>
     </div>
     <div class="sl">受け取り方</div>
     <FieldRow label="自分の端末から"><SegChoice :options="RECV" :model-value="st.recvAuto" label="自分の端末からの受け取り方" @update:model-value="v => st.recvAuto = v" /></FieldRow>
     <FieldRow label="LocalSend の端末も表示"><SwitchToggle :model-value="st.lsOn" label="LocalSend の端末も表示" @update:model-value="v => st.lsOn = v" /></FieldRow>
-    <FieldRow label="中継サーバー"><input class="inp" type="url" aria-label="中継サーバーのURL" :value="st.relay" style="width: 100%" @input="st.relay = val($event)" @keydown.stop></FieldRow>
-    <p class="cap" style="margin: 8px 0 0">送る内容は端末どうしで暗号化します。中継サーバーは中身を読めず、相手が閉じている間だけ最大24時間預かります。アカウントは不要です。</p>
+    <FieldRow label="中継サーバー"><input class="inp u-w100" type="url" aria-label="中継サーバーのURL" :value="st.relay" @input="st.relay = val($event)" @keydown.stop></FieldRow>
+    <p class="cap u-m-t8">送る内容は端末どうしで暗号化します。中継サーバーは中身を読めず、相手が閉じている間だけ最大24時間預かります。アカウントは不要です。</p>
   </aside>
 </template>
+
+<style scoped>
+.dev-code { margin-top: 10px; letter-spacing: .3em; }
+.dev-unpair { min-height: 38px; padding: 0 12px; }
+</style>

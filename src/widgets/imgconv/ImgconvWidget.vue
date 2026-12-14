@@ -73,12 +73,12 @@ onUnmounted(() => { over.value = false; });
 
 <template>
   <WidgetFrame>
-    <div ref="root" class="in icw" :class="over ? 'over' : ''" style="flex-direction: column; gap: 8px; padding: 12px 14px 6px" @dragover="onOver" @dragleave="onLeave" @drop="onDrop">
+    <div ref="root" class="in icw u-col u-g8" :class="over ? 'over' : ''" @dragover="onOver" @dragleave="onLeave" @drop="onDrop">
       <div class="icb">
         <div v-if="side" class="ics">
           <span class="cap">形式</span>
           <div class="seg" role="group" aria-label="書き出す形式"><button v-for="cf in IMG_FMTS" :key="cf" class="sg" :class="cf === fmt ? 'on' : ''" :aria-pressed="cf === fmt" @click="setFmt(cf)">{{ cf }}</button></div>
-          <span class="cap" style="margin-top: 8px">{{ fmt === 'PNG' ? '品質（PNGは指定なし）' : '品質 ' + String(q) }}</span>
+          <span class="cap u-mt8">{{ fmt === 'PNG' ? '品質（PNGは指定なし）' : '品質 ' + String(q) }}</span>
           <input class="rg" type="range" min="40" max="100" step="5" aria-label="品質" :aria-describedby="'icqn-' + w.id" :value="q" :disabled="fmt === 'PNG'" @input="w.setCfg('q', Number(($event.target as HTMLInputElement).value))">
           <span :id="'icqn-' + w.id" class="vh">{{ fmt === 'PNG' ? 'PNGは劣化しない形式のため品質を使いません' : '' }}</span>
           <span class="cap">長辺（px）</span>
@@ -88,27 +88,32 @@ onUnmounted(() => { over.value = false; });
           <label class="drop" :class="!has && list ? 'full' : ''"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="has ? 'M6 12h12M12 6v12' : 'M4 5h16v14H4zM4 15l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9.5h.1'" /></svg><span class="hv">{{ over ? 'ここに放す' : has ? '画像を追加' : '画像をドロップ' }}</span><span class="tc">{{ has ? '画像を追加' : '画像を選ぶ' }}</span><input class="vh" type="file" accept="image/*" multiple @change="onPick"></label>
           <component :is="SampleButton" v-if="SampleButton && !has && list" :id="w.id" />
           <template v-if="has">
-            <div class="icsum" aria-live="polite"><b>{{ sum.main }}</b><span class="cap">{{ sum.pct }}</span><span class="cap" style="margin-left: auto">{{ sum.count }}</span></div>
+            <div class="icsum" aria-live="polite"><b>{{ sum.main }}</b><span class="cap">{{ sum.pct }}</span><span class="cap u-mla">{{ sum.count }}</span></div>
             <span v-if="sum.busy" class="prg" role="progressbar" aria-label="全体の進み具合" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="String(Math.round(sum.p * 100))"><i :style="{ scale: sum.p.toFixed(3) + ' 1' }" /></span>
           </template>
-          <div v-if="list && has" class="scr" style="flex: 1; min-height: 0; display: flex; flex-direction: column">
+          <div v-if="list && has" class="scr u-f1 u-minh0 u-flex u-col">
             <div v-for="fr in rows" :key="fr.x.id" class="frow" :class="fr.cls">
               <span v-if="side" class="fth" aria-hidden="true" :style="{ background: fr.x.bg }" />
               <div class="cn"><b><span>{{ fr.n }}</span></b><span>{{ fr.meta }}</span><button v-if="fr.fix" class="jlb frx" @click="fixTap(fr.x.id, fr.fix)">{{ fr.fix.l }}</button><span v-if="fr.bar" class="prg" role="progressbar" :aria-label="fr.pl" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="fr.pv"><i :style="{ scale: fr.p + ' 1' }" /></span></div>
               <button v-if="fr.canDl" class="nb" :aria-label="(fr.x.on ?? fr.x.n) + 'を保存'" @click="saveItem(d, w.id, fr.x.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg></button>
-              <button class="nb" :aria-label="fr.x.n + 'を一覧から外す'" @click="removeItem(d, w.id, fr.x.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
+              <button class="nb" :aria-label="fr.x.n + 'を一覧から外す'" @click="removeItem(d, w.id, fr.x.id)"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></svg></button>
             </div>
           </div>
         </div>
       </div>
       <div class="ab show">
-        <button v-if="!side" class="abb lo" :aria-label="'書き出す形式 ' + fmt + '。押すと切り替え'" style="font-size: var(--fs-m)" @click="cycFmt">{{ fmt }}</button>
-        <button v-if="canRerun(d, w.id)" class="abb" @click="rerunChanged(d, w.id)"><span style="display: flex; align-items: center; gap: 4px; font-size: var(--fs-m)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg>この設定でもう一度</span></button>
+        <button v-if="!side" class="abb lo u-fs-m" :aria-label="'書き出す形式 ' + fmt + '。押すと切り替え'" @click="cycFmt">{{ fmt }}</button>
+        <button v-if="canRerun(d, w.id)" class="abb" @click="rerunChanged(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg>この設定でもう一度</span></button>
         <span class="abs" />
         <button v-if="sum.done > 0" class="abb" :aria-label="String(sum.done) + '件をすべて保存'" @click="saveAll(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14" /></svg></button>
         <button v-if="has" class="abb lo" aria-label="一覧を空にする" @click="clearItems(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M7 7l1 13h8l1-13" /></svg></button>
-        <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="stroke-width: 3"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
+        <button class="abb" :aria-label="big ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="big ? SMALL_D : BIG_D" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i ic-thick" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.in { padding: 12px 14px 6px; }
+.ic-thick { stroke-width: 3; }
+</style>

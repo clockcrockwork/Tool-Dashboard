@@ -24,21 +24,29 @@ const copy = (): void => { void colorCopy(d, w.id); };
 
 <template>
   <WidgetFrame>
-    <div class="in" style="gap: 16px; padding: 16px">
-      <div style="flex: 0 0 34%; min-width: 0; display: flex; flex-direction: column; gap: 8px">
-        <div aria-hidden="true" :style="{ flex: '1', minHeight: '0', borderRadius: 'var(--r3)', background: view.hex, border: '1px solid var(--line)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.4)' }" />
-        <button class="chip num" aria-label="カラーコードをコピー" style="padding: 0 10px; font-size: var(--fs-m)" @click="copy">{{ view.hex }}<svg class="i" aria-hidden="true" viewBox="0 0 24 24" style="width: 16px; height: 16px"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
+    <div class="in u-g16">
+      <div class="u-minw0 u-flex u-col u-g8 col-side">
+        <div aria-hidden="true" class="col-swatch" :style="{ background: view.hex }" />
+        <button class="chip num u-fs-m col-hex" aria-label="カラーコードをコピー" @click="copy">{{ view.hex }}<svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
       </div>
-      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between">
+      <div class="u-f1 u-minw0 u-flex u-col u-jb">
         <div>
-          <input class="rg" type="range" min="0" max="360" aria-label="色相" :value="c.hue" style="background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" @input="set('hue', $event)">
+          <input class="rg col-hue" type="range" min="0" max="360" aria-label="色相" :value="c.hue" @input="set('hue', $event)">
           <input class="rg" type="range" min="0" max="100" aria-label="彩度" :value="c.sat" :style="{ background: 'linear-gradient(90deg, ' + view.satA + ', ' + view.satB + ')' }" @input="set('sat', $event)">
           <input class="rg" type="range" min="0" max="100" aria-label="明度" :value="c.lit" :style="{ background: 'linear-gradient(90deg, #000, ' + view.litM + ', #fff)' }" @input="set('lit', $event)">
         </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <div class="u-flex u-g8 u-wrap">
           <button v-for="p in swatches" :key="p.h" class="sq" :aria-label="p.label" :style="{ background: p.bg }" @click="pick(p.h)" />
         </div>
       </div>
     </div>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.col-swatch { flex: 1; min-height: 0; border-radius: var(--r3); border: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+.in { padding: 16px; }
+.col-side { flex: 0 0 34%; }
+.col-hex { padding: 0 10px; }
+.col-hue { background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+</style>

@@ -21,8 +21,13 @@ function dis(x: number, y: number): boolean {
 </script>
 
 <template>
-  <div role="group" aria-label="サイズ" style="display: grid; grid-template-columns: repeat(4, 44px); gap: 4px">
+  <div role="group" aria-label="サイズ" class="u-grid u-g4 sz-cells">
     <button v-for="c in cells" :key="c.x + '-' + c.y" class="sz" :class="!full && c.x < size[0] && c.y < size[1] ? 'on' : ''" :aria-label="'横' + (c.x + 1) + '、縦' + (c.y + 1)" :disabled="dis(c.x, c.y)" @click="emit('pick', c.x + 1, c.y + 1)" />
-    <button v-if="canFull" class="chip sm" :class="full ? 'on' : ''" :aria-pressed="full ? 'true' : 'false'" :disabled="locked" style="grid-column: 1 / -1" @click="emit('full')">全画面</button>
+    <button v-if="canFull" class="chip sm sz-full" :class="full ? 'on' : ''" :aria-pressed="full ? 'true' : 'false'" :disabled="locked" @click="emit('full')">全画面</button>
   </div>
 </template>
+
+<style scoped>
+.sz-cells { grid-template-columns: repeat(4, 44px); }
+.sz-full { grid-column: 1 / -1; }
+</style>

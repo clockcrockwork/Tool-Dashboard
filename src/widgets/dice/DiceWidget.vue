@@ -18,6 +18,11 @@ const v = computed(() => diceView(diceOf(d, w.id), sidesOf(w.cfg('sides'))));
 
 <template>
   <WidgetFrame>
-    <button aria-label="サイコロを振る" style="position: absolute; inset: 0; width: 100%; appearance: none; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px" @click="rollDice(d, w.id)"><span class="num" aria-live="polite" style="font-size: min(50cqh, 50cqw); font-weight: 200; line-height: 1">{{ v.n }}</span><span class="cap num">{{ v.label }}</span></button>
+    <button aria-label="サイコロを振る" class="u-abs u-inset0 u-w100 u-bgnone u-ptr u-flex u-col u-ac u-jc u-g2 dice-face" @click="rollDice(d, w.id)"><span class="num u-fw2 u-lh1 dice-val" aria-live="polite">{{ v.n }}</span><span class="cap num">{{ v.label }}</span></button>
   </WidgetFrame>
 </template>
+
+<style scoped>
+.dice-face { appearance: none; border: 0; }
+.dice-val { font-size: min(50cqh, 50cqw); }
+</style>
