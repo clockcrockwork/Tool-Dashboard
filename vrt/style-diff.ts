@@ -115,18 +115,31 @@ async function open(browser: Browser, url: string, shot: { steps?: PlannedShot['
   return { s: await snap(page, extra.pseudo), close: () => context.close() };
 }
 
+/** 片方にだけある CSS 変数（`--*`）。足した・消した変数そのものは見た目を変えないので、知らせるだけにする */
+function varsOnlyIn(a: Snap, b: Snap): { added: string[]; removed: string[] } {
+  const isVar = (p: string): boolean => p.startsWith('--');
+  const as = new Set(a.props), bs = new Set(b.props);
+  return { added: b.props.filter((p) => isVar(p) && !as.has(p)), removed: a.props.filter((p) => isVar(p) && !bs.has(p)) };
+}
+
+/** 両方にある性質の値を比べる（CSS 変数を足し引きしたときは、両方にあるものだけ） */
 function compare(a: Snap, b: Snap): string[] {
   const out: string[] = [];
-  if (a.props.join() !== b.props.join()) return ['プロパティの並びが違います（ブラウザが違う？）'];
+  const std = (ps: string[]): string => ps.filter((p) => !p.startsWith('--')).join();
+  if (std(a.props) !== std(b.props)) return ['プロパティの並びが違います（ブラウザが違う？）'];
   if (a.paths.length !== b.paths.length || a.paths.some((p, i) => bare(p) !== bare(b.paths[i]!))) {
     const i = a.paths.findIndex((p, j) => bare(p) !== bare(b.paths[j] ?? ''));
     return [`DOM の形が違います（要素 ${a.paths.length} / ${b.paths.length}、最初の違い ${a.paths[i] ?? '-'} ⇔ ${b.paths[i] ?? '-'}）`];
   }
+  const same = a.props.join() === b.props.join();
+  const bi = new Map(b.props.map((p, j) => [p, j] as const));
+  const common = a.props.flatMap((p, j) => (bi.has(p) ? [[p, j, bi.get(p)!] as const] : []));
   for (let i = 0; i < a.styles.length; i++) {
-    if (a.styles[i] === b.styles[i]) continue;
+    if (same && a.styles[i] === b.styles[i]) continue;
     const av = a.styles[i]!.split('\u0001');
     const bv = b.styles[i]!.split('\u0001');
-    const diffs = a.props.flatMap((p, j) => (av[j] === bv[j] ? [] : [`${p}: ${av[j]} → ${bv[j]}`]));
+    const diffs = common.flatMap(([p, ja, jb]) => (av[ja] === bv[jb] ? [] : [`${p}: ${av[ja]} → ${bv[jb]}`]));
+    if (!diffs.length) continue;
     out.push(`${b.paths[i]}${a.inline[i] ? `  [style="${a.inline[i]}"]` : ''}\n      ${diffs.slice(0, 8).join('\n      ')}${diffs.length > 8 ? `\n      …ほか ${diffs.length - 8}` : ''}`);
   }
   return out;
@@ -187,10 +200,12 @@ async function main(): Promise<number> {
         b = await open(browser, new URL(it.url, it.head).href, it.shot, it.viewport, it.theme, it.ready, extra);
         for (const v of a.s.inline) if (v) seen.add(v);
         const d = compare(a.s, b.s);
+        const vars = varsOnlyIn(a.s, b.s);
+        const note = (vars.added.length ? `  （足した変数 ${vars.added.join(' ')}）` : '') + (vars.removed.length ? `  （消した変数 ${vars.removed.join(' ')}）` : '');
         if (d.length) {
           bad++;
           console.log(`✗ ${it.id}（${d.length} 要素）\n  ${d.slice(0, 12).join('\n  ')}${d.length > 12 ? `\n  …ほか ${d.length - 12} 要素` : ''}`);
-        } else console.log(`✓ ${it.id}（${a.s.paths.length} 要素）`);
+        } else console.log(`✓ ${it.id}（${a.s.paths.length} 要素）${note}`);
       } catch (e) {
         bad++;
         console.log(`! ${it.id}: ${(e as Error).message.split('\n')[0]}`);
