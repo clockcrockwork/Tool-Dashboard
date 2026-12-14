@@ -3,7 +3,8 @@
  *
  *   parameters: { lgd: { layout: 'grid', grid: [2, 1], setup: (d, args) => { solo(d, 'clock', [2, 1]); } } }
  *
- * - Dashboard はストーリーごとにメモリ上に作る（`makeDash`）。時刻は 2026-11-19 10:24:36 JST に固定。
+ * - Dashboard はストーリーごとにメモリ上に作る（`makeDash`）。時刻は 2026-11-19 10:24:36 JST に固定。別の日の見本は `now`
+ *   で時刻を変える（args から決めるときは関数で。今は何の日の見本の日など。取り直しで別の日の内容に変わらないように）。
  * - `setup` は args が変わるたびに呼び直す（Controls で変えた値がそのまま映る）。何度呼んでも同じ結果になるように書く。
  * - ツールバーの「テーマ」（globals.theme）: 両方並べる / ライト / ダーク。
  * - `bare: true` は入れ物（StoryShell）で包まず、Dashboard を渡すだけ（DashboardRoot 全体のように自分で `.dash` を描くもの）。
@@ -29,6 +30,8 @@ export type LgdParams = Readonly<{
   setup?: (d: Dashboard, args: StoryArgs) => void;
   /** トーストが消えるなど、本物のタイマーで動かす */
   timers?: boolean;
+  /** 固定する時刻（ミリ秒）。args から決めるときは関数で。既定は `FIXED_NOW` */
+  now?: number | ((args: StoryArgs) => number);
   /** 入れ物で包まない（DashboardRoot 全体など）。Storybook の `layout: 'fullscreen'` と組で使う */
   bare?: boolean;
 }>;
@@ -42,7 +45,9 @@ export const withDashboard: Decorator = (storyFn, ctx) => {
   return defineComponent({
     name: 'LgdStoryShell',
     setup() {
-      const dash = makeDash(undefined, { timers: !!p.timers });
+      const at = p.now;
+      const now = at === undefined ? undefined : typeof at === 'number' ? () => at : () => at({ ...ctx.args });
+      const dash = makeDash(undefined, { timers: !!p.timers, ...(now ? { now } : {}) });
       // ctx.args / ctx.globals は Storybook が reactive にしている（@storybook/vue3 render.ts）。
       watch(() => ({ ...ctx.args }), args => { p.setup?.(dash, args); }, { immediate: true, deep: true });
       if (p.bare) {

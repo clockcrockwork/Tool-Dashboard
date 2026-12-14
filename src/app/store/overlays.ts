@@ -50,12 +50,16 @@ export const BIG_IDS: readonly string[] = ['memo', 'sketch', 'translate', 'chat'
  * by then, such as 「都市を選ぶ」 on a card that closes once a city is chosen).
  */
 export type MenuReturn = HTMLElement | (() => HTMLElement | null) | null;
-/** Runtime that is not part of the reactive state: where focus returns, and buttons folded into the menu. */
-type MenuRuntime = { ret: MenuReturn; extra: { l: string; el: HTMLElement }[]; focus: boolean };
+/**
+ * Runtime that is not part of the reactive state: where focus returns, and buttons folded into the menu. `live`: opened
+ * by `openWidgetMenu` / `openSelectMenu` (not drawn as a sample by the gallery), so it may go to the top layer; `anc`: the
+ * button it opened from, which the menu is anchored to where CSS anchor positioning works (`shell/overlays/popover.ts`).
+ */
+type MenuRuntime = { ret: MenuReturn; extra: { l: string; el: HTMLElement }[]; focus: boolean; live: boolean; anc: HTMLElement | null };
 const RT = new WeakMap<Dashboard, MenuRuntime>();
 export function menuRuntime(d: Dashboard): MenuRuntime {
   let r = RT.get(d);
-  if (!r) { r = { ret: null, extra: [], focus: false }; RT.set(d, r); }
+  if (!r) { r = { ret: null, extra: [], focus: false, live: false, anc: null }; RT.set(d, r); }
   return r;
 }
 
@@ -110,10 +114,12 @@ export function anchorOf(root: HTMLElement, src: { x: number; y: number } | HTML
   return { ...a, rw: rr.width, rh: rr.height, al };
 }
 
-function setMenu(d: Dashboard, kind: MenuSpec['kind'], id: string, at: MenuAnchor, count: number, ret: MenuReturn): void {
+function setMenu(d: Dashboard, kind: MenuSpec['kind'], id: string, at: MenuAnchor, count: number, ret: MenuReturn, src: HTMLElement | null): void {
   const r = menuRuntime(d);
   r.ret = ret;
   r.focus = true;
+  r.live = true;
+  r.anc = src;
   const geo = menuGeometry(kind, at, menuHeight(Array.from({ length: count }, () => ({ sep: false })), kind === 'select' && hasFilter(count)));
   d.ui.mnQ = '';
   d.ui.mnAt = at;
@@ -132,7 +138,8 @@ function hiddenStripButtons(root: HTMLElement, id: string): { l: string; el: HTM
 export function openWidgetMenu(d: Dashboard, root: HTMLElement, id: string, src: { x: number; y: number } | HTMLElement | null, ret: HTMLElement | null): void {
   menuRuntime(d).extra = hiddenStripButtons(root, id);
   const at = anchorOf(root, src);
-  setMenu(d, 'widget', id, at, widgetMenuItems(d, id).length, ret ?? (src instanceof HTMLElement ? src : null) ?? activeEl());
+  const el = src instanceof HTMLElement ? src : null;
+  setMenu(d, 'widget', id, at, widgetMenuItems(d, id).length, ret ?? el ?? activeEl(), el);
 }
 
 /**
@@ -142,7 +149,7 @@ export function openWidgetMenu(d: Dashboard, root: HTMLElement, id: string, src:
 export function openSelectMenu(d: Dashboard, root: HTMLElement, key: string, label: string, btn: HTMLElement | null, ret?: MenuReturn): void {
   menuRuntime(d).extra = [];
   const at = anchorOf(root, btn, label);
-  setMenu(d, 'select', key, at, selectOptions(d, key).length, ret ?? btn ?? activeEl());
+  setMenu(d, 'select', key, at, selectOptions(d, key).length, ret ?? btn ?? activeEl(), btn);
 }
 
 function activeEl(): HTMLElement | null {
@@ -169,6 +176,8 @@ export function closeMenu(d: Dashboard, ret: boolean): void {
   const to = r.ret;
   r.ret = null;
   r.extra = [];
+  r.live = false;
+  r.anc = null;
   if (d.ui.mn) Object.assign(d.ui, { mn: null, mnQ: '', mnAt: null });
   // Read after the next render: an option may have removed the button (a function `ret` then names another place).
   if (ret && to) setTimeout(() => { const el = typeof to === 'function' ? to() : to; if (el) focusBack(el); }, 0);

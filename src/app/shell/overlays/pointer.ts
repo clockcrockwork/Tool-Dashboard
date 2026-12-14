@@ -7,6 +7,7 @@
 import type { Ref } from 'vue';
 import type { Dashboard } from '../../store/store';
 import { closeMenu, menuTarget, openWidgetMenu, tipFor, type Tip } from '../../store/overlays';
+import { markAnchor } from './popover';
 
 type Listener = [string, (e: Event) => void, boolean];
 
@@ -23,6 +24,8 @@ export function attachPointer(root: HTMLElement, d: Dashboard, tip: Ref<Tip | nu
   const show = (el: HTMLElement): void => {
     if (!el.isConnected) return;
     const text = el.getAttribute('data-tip') || el.getAttribute('aria-label') || '';
+    // Where the tooltip is placed by CSS anchor positioning, the button it names is its anchor (popover.ts, P3f-2).
+    markAnchor('tip', el);
     tip.value = tipFor(text, el.getAttribute('data-key') ?? '', el.getBoundingClientRect(), window.innerWidth);
   };
   const hide = (): void => { clearTimeout(st.tt); if (tip.value) tip.value = null; };

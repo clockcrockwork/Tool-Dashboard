@@ -17,6 +17,8 @@ export type DashSetup = (d: Dashboard) => void;
 export type MakeDashOptions = Readonly<{
   /** Real timers (toasts fade). Off by default so samples stay still. */
   timers?: boolean;
+  /** Another fixed time (a sample that belongs to another day); `FIXED_NOW` by default. */
+  now?: () => number;
 }>;
 
 /** A fresh in-memory Dashboard; the first-run tour is already done. */
@@ -25,7 +27,7 @@ export function makeDash(setup?: DashSetup, opts: MakeDashOptions = {}): Dashboa
     store: memoryStore(),
     dataDefs: WIDGET_DATA,
     implemented: Object.keys(WIDGETS),
-    now: () => FIXED_NOW,
+    now: opts.now ?? (() => FIXED_NOW),
     records: createRecords(memoryBackend()),
     ...(opts.timers ? {} : { setTimeout: () => 0 }),
   });

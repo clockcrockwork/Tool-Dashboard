@@ -148,6 +148,27 @@ test('スマホの横向き（高さ 360px）でも下部バーが画面の中�
   await expect(page.locator('.sheet.open[aria-label="全体の設定"]')).toBeVisible();
 });
 
+test('横向きの左右の切り欠きを避ける: ボードの面・ウィジェット・シートが内側に入る (P3f-2)', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a phone turned sideways');
+  await page.setViewportSize({ width: 800, height: 360 });
+  await open(page);
+  // env(safe-area-inset-*) cannot be set in a test browser; the insets are read through --sal / --sar on .dash.
+  await page.addStyleTag({ content: '.dash{--sal:47px;--sar:47px}' });
+  const inside = async (sel: string): Promise<void> => {
+    await expect.poll(async () => {
+      const boxes = await page.locator(sel).evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.right > 0 && r.left < 753) // the next screen starts at 753
+        .map(r => [Math.round(r.left), Math.round(r.right)]));
+      return boxes.length > 0 && boxes.every(([l, r]) => l >= 47 && r <= 753);
+    }, { message: sel }).toBe(true);
+  };
+  await expect.poll(() => page.locator('.pages').evaluate(e => [e.getBoundingClientRect().left, e.clientWidth])).toEqual([47, 706]);
+  await inside('.pages .w');
+  await inside('.nav');
+  await page.locator('.nav button[aria-label="全体の設定"]').click();
+  await expect(page.locator('.sheet.open[aria-label="全体の設定"]')).toBeVisible();
+  await inside('.sheet.open');
+});
+
 test('クイックリンクの設定欄は、開くときと同じ判定で URL を確かめる (review 2026-12-08 #22)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the settings path (right click) is the same on a phone');
   await open(page);
