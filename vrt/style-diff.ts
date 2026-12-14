@@ -1,6 +1,7 @@
 // 見た目を変えないはずの書き換え（直書きの style をクラスへ移す、など）を、要素ごとの計算済みスタイルで確かめる。
 //   node vrt/style-diff.ts --base <URL> --head <URL> [-s シナリオ] [-v desktop] [-t light] [--gallery] [--seen <file>]
 //   node vrt/style-diff.ts --sb-base <URL> --sb-head <URL> [--seen <file>]   （Storybook の全ストーリーと、ウィジェットの大きさ違い）
+//   --only <文字列> で、名前にその文字列を含むものだけ比べる
 // 再現度テストのシナリオ（と、--gallery で部品シート、--sb-* で Storybook）を、書き換える前（base）と後（head）の両方で同じ手順で開き、
 // 全要素の getComputedStyle を比べる。DOM の形が違うとき・値が1つでも違うときは終了コード 1。
 // 画像の比較（npm run vrt）より厳しく、見えない差（隠れている要素・はみ出した部分）も拾う。
@@ -68,6 +69,8 @@ async function open(browser: Browser, url: string, shot: { steps: PlannedShot['s
   const ready = typeof shot.ready === 'function' ? shot.ready(viewport) : shot.ready;
   if (ready) await page.locator(ready).first().waitFor({ state: 'visible', timeout: 8000 });
   if (!VIEWPORTS[viewport].hasTouch) await page.mouse.move(0, VIEWPORTS[viewport].height - 1);
+  // 模擬の読み込み中（天気の段は約 1 秒の骨組みのあとに出る）が終わるのを待つ。読み込み中の見本はそのまま（5 秒で諦める）
+  await page.waitForFunction(() => !document.querySelector('.skl'), null, { timeout: 5000 }).catch(() => {});
   await waitFonts(page);
   await page.waitForTimeout(400);
   return { s: await snap(page), close: () => context.close() };
@@ -91,7 +94,7 @@ function compare(a: Snap, b: Snap): string[] {
 }
 
 async function main(): Promise<number> {
-  const { filters, values } = parseCli({ base: { type: 'string' }, head: { type: 'string' }, gallery: { type: 'boolean' }, seen: { type: 'string' }, jobs: { type: 'string' }, 'sb-base': { type: 'string' }, 'sb-head': { type: 'string' } });
+  const { filters, values } = parseCli({ base: { type: 'string' }, head: { type: 'string' }, gallery: { type: 'boolean' }, seen: { type: 'string' }, jobs: { type: 'string' }, 'sb-base': { type: 'string' }, 'sb-head': { type: 'string' }, only: { type: 'string' } });
   type Item = { id: string; url: string; base: string; head: string; viewport: ViewportName; theme: ThemeName; ready: string; shot: Parameters<typeof open>[2] };
   const items: Item[] = [];
   const base = values.base as string | undefined;
@@ -123,6 +126,9 @@ async function main(): Promise<number> {
     for (const [id] of stories) add(id);
     for (const id of firstOf.values()) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 3; h++) add(id, `w:${w};h:${h}`);
   }
+  // --only <文字列>: 名前にその文字列を含むものだけ（揺れの確かめ直しなど）
+  const only = values.only as string | undefined;
+  if (only) items.splice(0, items.length, ...items.filter((it) => it.id.includes(only)));
   const browser = await launchBrowser();
   const seen = new Set<string>();
   let bad = 0;
