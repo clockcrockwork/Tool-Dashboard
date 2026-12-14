@@ -6,12 +6,13 @@
  * needs no changes. Ported from Main.dc.html (markup 689–698, 1700–1709, 1772–1783, 1975–1984;
  * componentDidMount `_tl` / `mnL`, componentDidUpdate `--tw` `--th` and dialog focus).
  */
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useDash } from '../../context';
 import {
   DIALOG_SAMPLES, installPrompt, pageLoading, sampleNotice, showNotice, tempSize, type Tip,
 } from '../../store/overlays';
 import { attachPointer } from './pointer';
+import { markAnchor, showTop, topMode, type TopMode } from './popover';
 import { watchNotices } from './notices';
 import MenuLayer from './MenuLayer.vue';
 import DialogLayer from './DialogLayer.vue';
@@ -24,6 +25,15 @@ const d = useDash();
 const anchor = ref<HTMLElement | null>(null);
 const pagesEl = shallowRef<HTMLElement | null>(null);
 const tip = ref<Tip | null>(null);
+const tipEl = ref<HTMLElement | null>(null);
+/**
+ * How the tooltip is shown (`popover.ts`, P3f-2): in the top layer, placed by CSS at the button it names ('anc', the
+ * button gets `data-anc-tip` in `pointer.ts`), or by the JS position ('top' / '' where popover does not work).
+ */
+const tipMode = ref<TopMode>('');
+const tipStyle = computed(() => (tipMode.value === 'anc' ? {} : { left: String(tip.value?.x ?? 0) + 'px', top: String(tip.value?.y ?? 0) + 'px' }));
+watch(() => !!tip.value, (on) => { if (!on) markAnchor('tip', null); });
+watch(tip, (t) => { showTop(tipEl.value, !!t && !!tipMode.value); }, { flush: 'post' });
 const cleanups: (() => void)[] = [];
 let root: HTMLElement | null = null;
 
@@ -48,6 +58,7 @@ watch(() => d.ui.temp, (tp) => {
 onMounted(() => {
   root = anchor.value?.closest<HTMLElement>('.dash') ?? null;
   if (!root) return;
+  tipMode.value = topMode(true);
   pagesEl.value = root.querySelector<HTMLElement>(':scope > .pages');
   const p = attachPointer(root, d, tip);
   cleanups.push(p.detach);
@@ -79,7 +90,7 @@ onBeforeUnmount(() => { clearTimeout(ft); cleanups.forEach((f) => { f(); }); });
   <div ref="anchor" class="pgb" :class="{ open: !!d.ui.pageLoad }" role="progressbar" aria-label="ページを読み込み中"><div /></div>
   <TempBar />
   <DialogLayer />
-  <div class="tip" :class="{ open: !!tip }" role="tooltip" :style="{ left: (tip?.x ?? 0) + 'px', top: (tip?.y ?? 0) + 'px' }">{{ tip?.text }}<kbd v-if="tip?.key">{{ tip.key }}</kbd></div>
+  <div ref="tipEl" class="tip" :class="{ open: !!tip, anc: tipMode === 'anc' }" role="tooltip" :popover="tipMode ? 'manual' : undefined" :style="tipStyle">{{ tip?.text }}<kbd v-if="tip?.key">{{ tip.key }}</kbd></div>
   <TourCard />
   <TopBars />
   <MenuLayer />

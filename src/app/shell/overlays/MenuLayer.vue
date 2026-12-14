@@ -2,6 +2,9 @@
 /**
  * その他メニュー (role=menu) と 選択メニュー (role=listbox) `.mnuw` `.mnu` (仕様書 4章「部品の使い場所」, 部品シート 6章).
  * Markup: design/claude-design/Main.dc.html 1975–1984. Geometry and rows: `xVals` / `wMenu` / `mnKey` / `mnDid`.
+ * Where popover works the menu goes to the top layer, and where CSS anchor positioning works it is placed by CSS next to
+ * the button it opened from (`popover.ts`, P3f-2); elsewhere, and for a menu opened at a point, the JS geometry places it.
+ * `.mnuw` stays the catcher for a click outside (it only closes).
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import { useDash } from '../../context';
@@ -10,6 +13,7 @@ import {
   MI, closeMenu, hasFilter, menuGeometry, menuHeight, menuKeyTarget, menuRuntime, selectMenuItems, selectOptions, widgetMenuItems, type MenuItem,
 } from '../../store/overlays';
 import Icon from '../../parts/LineIcon.vue';
+import { markAnchor, showTop, topMode, type TopMode } from './popover';
 
 const d = useDash();
 const box = ref<HTMLElement | null>(null);
@@ -33,7 +37,27 @@ const geo = computed(() => {
   const at = d.ui.mnAt;
   return at ? menuGeometry(mn.kind, at, menuHeight(items.value, hasQ.value)) : { x: mn.x, y: mn.y, origin: mn.origin, dock: mn.dock };
 });
+/** '' (in `.dash`, JS geometry), 'top' (top layer, JS geometry) or 'anc' (top layer, placed by CSS at the button). */
+const mode = ref<TopMode>('');
+const boxStyle = computed(() => {
+  const g = geo.value;
+  if (mode.value === 'anc') return { transformOrigin: g.origin };
+  // In the top layer the menu is placed in the window; the board root fills it, but count its offset all the same.
+  const o = mode.value === 'top' ? box.value?.closest('.dash')?.getBoundingClientRect() : undefined;
+  return { left: String(g.x + (o?.left ?? 0)) + 'px', top: String(g.y + (o?.top ?? 0)) + 'px', transformOrigin: g.origin };
+});
 const itemCls = (y: MenuItem): string => (y.on && y.kind === 'opt' ? 'on' : '') + (y.bad ? ' bad' : '');
+
+/** Before the render that opens or closes it: choose how it is shown, and mark the button it is anchored to. */
+watch(() => d.ui.mn, (mn) => {
+  const rt = menuRuntime(d);
+  const m = mn && rt.live ? topMode(!!rt.anc && rt.anc.isConnected && geo.value.dock !== 'sheet') : '';
+  if (m !== mode.value) showTop(box.value, false);
+  mode.value = m;
+  markAnchor('mn', m === 'anc' ? rt.anc : null);
+}, { flush: 'pre' });
+/** After that render (`.mnuw` shown, `popover` set): put it in the top layer. */
+watch([() => d.ui.mn, mode], ([mn, m]) => { showTop(box.value, !!mn && !!m); }, { flush: 'post' });
 
 /** Focus on open: the filter, the chosen option, or the first row (prototype `mnDid`). */
 watch(() => d.ui.mn, (mn) => {
@@ -73,8 +97,8 @@ function onQ(e: Event): void {
   <div class="mnuw" :class="{ open: !!d.ui.mn }" @click="onBg">
     <div
       ref="box"
-      class="mnu" :class="{ dock: geo.dock === 'sheet' }" :role="role" :aria-label="label"
-      :style="{ left: geo.x + 'px', top: geo.y + 'px', transformOrigin: geo.origin }" @keydown="onKey"
+      class="mnu" :class="{ dock: geo.dock === 'sheet', anc: mode === 'anc' }" :role="role" :aria-label="label"
+      :popover="mode ? 'manual' : undefined" :style="boxStyle" @keydown="onKey"
     >
       <input v-if="hasQ" class="inp mnf" type="search" aria-label="絞り込む" placeholder="絞り込む" :value="d.ui.mnQ" @input="onQ">
       <template v-for="(mi, n) in items" :key="n">
