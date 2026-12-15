@@ -148,8 +148,8 @@ test('1つを操作したとき: そのウィジェット（と、その記録�
   await page.getByRole('textbox', { name: 'TODOを追加' }).press('Enter');
   await page.waitForTimeout(500);
   c = await probeRead(page);
-  // ドーナツは TODO の「済み/全部」を読む（プロトタイプ `todoRatio`）ので一緒に変わる。それ以外は変わらない
-  expect(keys(c.renders)).toEqual(['DonutWidget#donut', 'TodoWidget#todo', 'WidgetFrame']);
+  // ドーナツは TODO の「済み/全部」を読む（プロトタイプ `todoRatio`）ので一緒に変わる（表示部品 DonutView も、P4a）。それ以外は変わらない
+  expect(keys(c.renders)).toEqual(['DonutView', 'DonutWidget#donut', 'TodoWidget#todo', 'WidgetFrame']);
   expect(keys(c.mutated)).toEqual(['donut', 'todo']);
 });
 

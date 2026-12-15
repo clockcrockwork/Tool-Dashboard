@@ -19,6 +19,17 @@ describe('手入力の値（P4a）', () => {
     expect(parseManual('月 3, 火, 水 x, 木 4')).toEqual({ points: [{ label: '月', v: 3 }, { label: '木', v: 4 }], bad: [2, 3] });
     expect(parseManual('   ')).toEqual({ points: [], bad: [] });
   });
+  it('値を読み違えない書き方だけ読む（レビュー #44）', () => {
+    const one = (t: string) => parseManual(t).points[0]?.v ?? null;
+    expect(one('.5')).toBe(0.5);
+    expect(one('ー3')).toBe(-3);
+    expect(one('月 -2')).toBe(-2);
+    expect(one('月3.5')).toBe(3.5);
+    expect(parseManual('コーヒー3').points).toEqual([{ label: 'コーヒー', v: 3 }]);
+    expect(parseManual('Q1 15').points).toEqual([{ label: 'Q1', v: 15 }]);
+    // 区切りなしで英数字・記号に続く数は、ラベルの一部か読み違いか分からないので読まない
+    for (const t of ['1e5', '3-4', '0x10', 'Q15', '1.2.3', 'a-5']) expect(parseManual(t)).toEqual({ points: [], bad: [1] });
+  });
   it('readNum は数だけ', () => {
     expect(readNum('1e3')).toBe(1000);
     expect(readNum('12a')).toBeNull();
@@ -57,7 +68,8 @@ describe('値の形', () => {
   it('ドーナツの手入力', () => {
     expect(parseRatio('3/8')).toEqual({ done: 3, total: 8 });
     expect(parseRatio('３／８')).toEqual({ done: 3, total: 8 });
-    expect(parseRatio('9 8')).toEqual({ done: 8, total: 8 });
+    expect(parseRatio('8 8')).toEqual({ done: 8, total: 8 });
+    expect(parseRatio('9 8')).toBeNull(); // 済みが全部より多いのは打ち間違い（丸めない、レビュー #44）
     expect(parseRatio('3/0')).toBeNull();
     expect(parseRatio('abc')).toBeNull();
     expect(ratioDonut(1, 4)).toEqual({ dash: '59.69 238.76', text: '1/4' });

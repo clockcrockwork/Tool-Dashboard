@@ -28,6 +28,13 @@ export function readNum(raw: string): number | null {
 export type ManualRead = Readonly<{ points: Point[]; bad: number[] }>;
 
 /**
+ * 1項目: ラベル・区切り（空白・`:`・`=`）・値. 値の符号は先頭か区切りのあとだけ（`コーヒー3` の `ー` は符号でない）。
+ * 値は `3`・`3.5`・`.5`・`1,284`・`12%`（全角も）. レビュー 2026-12-15 #44.
+ */
+const ITEM = /^(.*?)([\s:：=＝]*)((?:(?<=^|[\s:：=＝])[-+－＋−ー])?(?:[\d０-９][\d０-９,，.．]*|[.．][\d０-９]+)%?)$/;
+const GLUED = /[0-9０-９A-Za-zＡ-Ｚａ-ｚ.,，．+\-－＋−]$/;
+
+/**
  * 手入力の値. 区切りは改行・`,`・`、`（数の中の桁区切りと紛れないよう、`,` のあとに空白か文字が続くときだけ区切る:
  * `1,284` は1つの数）. `bad` は読めなかった項目の番号（1から）.
  */
@@ -36,10 +43,12 @@ export function parseManual(text: string): ManualRead {
   const points: Point[] = [];
   const bad: number[] = [];
   items.forEach((it, i) => {
-    const m = /^(.*?)[\s:：=＝]*([-+－＋−]?[\d０-９][\d０-９,，.．]*%?)$/.exec(it);
-    const v = m ? readNum(m[2] ?? '') : null;
-    if (v === null) { bad.push(i + 1); return; }
+    const m = ITEM.exec(it);
     const label = (m?.[1] ?? '').trim();
+    // ラベルと値が区切りなしで続き、ラベルが英数字・記号で終わる（`1e5`・`3-4`・`0x10`）なら読み違えるので読まない
+    const glued = !!m && label !== '' && !m[2] && GLUED.test(label);
+    const v = m && !glued ? readNum(m[3] ?? '') : null;
+    if (v === null) { bad.push(i + 1); return; }
     points.push({ label: label || String(points.length + 1), v });
   });
   return { points, bad };
@@ -95,6 +104,6 @@ export function parseRatio(text: string): Ratio | null {
   const m = /^\s*(\S+)\s*[/／\s]\s*(\S+)\s*$/.exec(half(text));
   const done = m ? readNum(m[1] ?? '') : null;
   const total = m ? readNum(m[2] ?? '') : null;
-  if (done === null || total === null || total <= 0 || done < 0) return null;
-  return { done: Math.min(done, total), total };
+  if (done === null || total === null || total <= 0 || done < 0 || done > total) return null;
+  return { done, total };
 }

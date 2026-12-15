@@ -474,8 +474,30 @@ export class Dashboard {
    * not show what the owner hides; レビュー 2026-12-13 #41).
    */
   veilsRecord(id: string): boolean {
+    return this.veilOf(id) || this.sourcesOf(id).some(s => this.veilOf(s));
+  }
+  /**
+   * The other placements whose content `id` shows: the owner of its record (P3e) and the placement named by a `pick` setting
+   * in effect (P4a: グラフの「表」, レビュー 2026-12-15 #44: a chart must not show what the table hides).
+   */
+  sourcesOf(id: string): string[] {
+    const out: string[] = [];
     const owner = this.ownerOf(id);
-    return this.veilOf(id) || (owner !== id && this.veilOf(owner));
+    if (owner !== id) out.push(owner);
+    for (const f of defOf(id)?.f ?? []) {
+      if (!f.pick || (f.on && !f.on[1].includes(String(this.cfgOf(id, f.on[0]))))) continue;
+      const s = this.pickedOf(id, f.k);
+      if (s && s !== id && !out.includes(s)) out.push(s);
+    }
+    return out;
+  }
+  /** The placement a `pick` setting names: its value when that is a placement of the kind, else the first one (null: none). */
+  pickedOf(id: string, key: string): string | null {
+    const kind = defOf(id)?.f.find(f => f.k === key)?.pick;
+    if (!kind) return null;
+    const all = this.g.order.filter(x => kindOf(x) === kind && defOf(x));
+    const v = this.cfgOf(id, key);
+    return typeof v === 'string' && all.includes(v) ? v : all[0] ?? null;
   }
   /** The toasts on screen, and how many notices that stay wait behind them (「ほか N 件」). */
   shownToasts(): { list: Toast[]; more: number } {

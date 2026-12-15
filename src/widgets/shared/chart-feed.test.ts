@@ -55,6 +55,26 @@ describe('グラフの取り先（P4a）', () => {
     expect(placementPick(d, 'table', 'table~9')[0]?.on).toBe(true);
   });
 
+  it('表を読むグラフは、表が人前では隠すなら一緒に隠れる（レビュー #44）', () => {
+    const d = dash();
+    d.g.gs = { ...d.g.gs, veil: true };
+    expect(d.veilOf('table')).toBe(true);
+    expect(d.veilOf('bar')).toBe(false);
+    expect(d.veiled('bar')).toBe(false); // 見本・手入力は表を読まない
+    d.setCfg('bar', 'fd', '表');
+    expect(d.sourcesOf('bar')).toEqual(['table']);
+    expect(d.veiled('bar')).toBe(true);
+    d.ui.peek = { ...d.ui.peek, bar: true };
+    expect(d.veiled('bar')).toBe(false); // のぞき見はそのウィジェットだけ
+    d.ui.peek = {};
+    d.setCfg('table', 'veil', false);
+    expect(d.veiled('bar')).toBe(false);
+    d.setCfg('table', 'veil', true);
+    d.setCfg('bar', 'fd', '手入力');
+    expect(d.sourcesOf('bar')).toEqual([]);
+    expect(d.veiled('bar')).toBe(false);
+  });
+
   it('設定シートの「表」は選ぶメニュー、手入力の欄は読めない項目を番号で知らせる', () => {
     const d = dash();
     const id = placeAnother(d, 'bar', d.g.groups[0]?.id ?? '', true);

@@ -23,8 +23,10 @@ const data = useChartData(d, w.id);
 const view = computed(() => {
   const x = data.value;
   if (x.mode === 'sample') return { ...sampleBar(new Date(now.value)), r: null };
-  const points = x.r.state === 'ok' ? toSeries(x.r.value ?? []).points : [];
-  return { points, on: points.length - 1, r: x.r };
+  const all = x.r.state === 'ok' ? toSeries(x.r.value ?? []).points : [];
+  // 棒は0より大きい値だけ高さを持つ. どれも0以下なら空の枠でなく理由を出す（レビュー #44）
+  if (all.length && all.every(p => p.v <= 0)) return { points: [], on: -1, r: { state: 'ok' as const, note: '0より大きい値がありません（棒は0より大きい値を描きます）' } };
+  return { points: all, on: all.length - 1, r: x.r };
 });
 const title = computed(() => String(d.cfgOf(w.id, 'ttl') ?? ''));
 const unit = computed(() => String(d.cfgOf(w.id, 'unit') ?? ''));

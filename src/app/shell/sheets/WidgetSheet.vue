@@ -63,6 +63,13 @@ const usesOther = computed(() => !!sel.value && d.ownerOf(sel.value) !== sel.val
 /** The owner hides in public and this placement does not: it hides too (`veilsRecord`, レビュー 2026-12-13 #41). */
 const ownerVeils = computed(() => (sel.value && usesOther.value && !d.veilOf(sel.value) ? d.nameOf(d.ownerOf(sel.value)) : ''));
 /** 「記録」 names a placement that uses another record itself (another tab, a file): not in effect (`ownerOf` is one step). */
+/** A placement this one reads (グラフの「表」, P4a) hides in public and this one does not: it hides too (レビュー 2026-12-15 #44). */
+const readVeils = computed(() => {
+  const id = sel.value;
+  if (!id || d.veilOf(id)) return '';
+  const owner = d.ownerOf(id);
+  return d.sourcesOf(id).filter(x => x !== owner && d.veilOf(x)).map(x => '「' + d.nameOf(x) + '」').join('・');
+});
 const srcIdle = computed(() => {
   const s = sel.value ? d.cfg[sel.value]?.[SRC_KEY] : undefined;
   return sel.value && typeof s === 'string' && s !== '' && !usesOther.value && d.g.order.includes(s) ? d.nameOf(s) : '';
@@ -177,6 +184,7 @@ function onFile(e: Event, itemId: number): void {
         <div v-else-if="fv.kind === 'rg'" class="cvr"><input class="rg" type="range" :min="fv.f.min" :max="fv.f.max" :aria-label="fv.f.l" :value="Number(fv.v)" @input="setField(fv.f.k, Number(val($event)))"><span class="cap num u-tr ws-fval">{{ fv.v }}</span></div>
       </FieldRow>
     </template>
+    <p v-if="readVeils" class="cap u-m-b6">{{ readVeils }}が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</p>
 
     <template v-if="hasItems && sel">
       <div class="sl">項目</div>

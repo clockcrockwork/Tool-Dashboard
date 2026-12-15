@@ -8,12 +8,12 @@ import { REGISTRY } from '../src/app/registry/registry';
 const T0 = new Date('2026-11-19T10:24:36+09:00');
 test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
 
-async function open(page: Page, kinds: readonly string[]): Promise<void> {
+async function open(page: Page, kinds: readonly string[], extra: Record<string, unknown> = {}): Promise<void> {
   await page.clock.setFixedTime(T0);
   const g = JSON.stringify({
     v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: Object.keys(REGISTRY),
     off: Object.fromEntries(Object.keys(REGISTRY).filter(k => !kinds.includes(k)).map(k => [k, true])),
-    place: Object.fromEntries(kinds.map(k => [k, 'g0'])),
+    place: Object.fromEntries(kinds.map(k => [k, 'g0'])), ...extra,
   });
   await page.addInitScript((s) => {
     if (sessionStorage.getItem('seeded')) return;
@@ -110,4 +110,21 @@ test('円・折れ線・ヒートマップ・ドーナツも手入力の値で�
   await expect(w(page, 'heat').locator('.hm span')).toHaveCount(4);
   await pick('donut', '手入力', '3/8');
   await expect(w(page, 'donut').locator('.num')).toHaveText('3/8');
+});
+
+test('人前では隠す表を読むグラフは、表を隠している間は一緒に隠れる', async ({ page }) => {
+  // The table hides in public by default; the bar does not.
+  await open(page, ['bar', 'table'], { gs: { veil: true } });
+  await expect(w(page, 'table')).toHaveClass(/\bveil\b/);
+  await expect(w(page, 'bar')).not.toHaveClass(/\bveil\b/);
+  const sheet = await settings(page, 'bar');
+  await sheet.getByRole('group', { name: 'データ' }).getByRole('button', { name: '表' }).click();
+  await expect(sheet.getByText('「表」が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。')).toBeVisible();
+  await done(page);
+  await expect(w(page, 'bar')).toHaveClass(/\bveil\b/);
+  await expect(w(page, 'bar').locator('.veilc button')).toBeVisible();
+  // 「表示する」はそのグラフだけ（表は隠れたまま）.
+  await w(page, 'bar').locator('.veilc button').click();
+  await expect(w(page, 'bar')).not.toHaveClass(/\bveil\b/);
+  await expect(w(page, 'table')).toHaveClass(/\bveil\b/);
 });

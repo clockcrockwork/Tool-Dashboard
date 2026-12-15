@@ -9,7 +9,6 @@
  */
 import { computed, watch, type ComputedRef } from 'vue';
 import type { Dashboard } from '../../app/store/store';
-import { kindOf } from '../../app/registry/instances';
 import { tableRec } from '../table/status';
 import type { Point, Reading } from './feed';
 import { colIndex, parseManual, tablePoints } from './series';
@@ -22,10 +21,7 @@ export type ChartData = Readonly<{ mode: 'sample' }> | Readonly<{ mode: 'feed'; 
 
 /** The table placement a chart reads: its 「表」 when that is a table, else the first table (in board order). */
 export function tableFor(d: Dashboard, id: string): string | null {
-  const want = d.cfgOf(id, 'tbl');
-  const all = d.g.order.filter(x => kindOf(x) === 'table');
-  if (typeof want === 'string' && want && all.includes(want)) return want;
-  return all[0] ?? null;
+  return d.pickedOf(id, 'tbl');
 }
 
 /** 手入力の読み取り. */

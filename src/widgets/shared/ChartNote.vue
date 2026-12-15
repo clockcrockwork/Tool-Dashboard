@@ -9,7 +9,7 @@ import type { FeedState } from './feed';
 const props = defineProps<{ state: FeedState; note?: string | undefined; empty: boolean }>();
 const text = computed(() => {
   if (props.state === 'load') return '';
-  if (props.state === 'ok') return props.empty ? '値がありません。設定の「データ」で値を入れてください' : '';
+  if (props.state === 'ok') return props.empty ? props.note ?? '値がありません。設定の「データ」で値を入れてください' : '';
   return props.note ?? (props.state === 'none' ? 'この環境では読めません' : '値を読めません');
 });
 </script>

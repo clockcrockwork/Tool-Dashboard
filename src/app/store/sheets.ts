@@ -709,7 +709,7 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
   }
   if (CHART_KINDS.includes(kind) && k === 'vals') {
     const r = parseManual(v);
-    if (r.bad.length) return { err: r.bad.map(n => String(n) + 'つ目').join('・') + 'の値を読めません。「ラベル 値」か数だけを書いてください（例: 月 3.5, 火 4）' };
+    if (r.bad.length) return { err: r.bad.map(n => String(n) + 'つ目').join('・') + 'の値を読めません。ラベルと値のあいだは空白をあけ、「ラベル 値」か数だけを書いてください（例: 月 3.5, Q1 4）' };
     return { hint: r.points.length ? String(r.points.length) + '個の値' : '例: 月 3.5, 火 4, 水 2.5（ラベルを省くと番号）' };
   }
   if (CHART_KINDS.includes(kind) && k === 'col') {
