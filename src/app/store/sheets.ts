@@ -705,7 +705,7 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
   // グラフの手入力・表の列（P4a）: the same reading as the chart.
   if (kind === 'donut' && k === 'vals') {
     if (!v) return { hint: '済みの数と全部の数を / で区切ります（例: 3/8）' };
-    return parseRatio(v) ? { hint: '済み/全部' } : { err: '「済み/全部」の形で、全部は1以上にしてください（例: 3/8）' };
+    return parseRatio(v) ? { hint: '済み/全部' } : { err: '「済み/全部」の形で、済みは全部以下・全部は1以上にしてください（例: 3/8）' };
   }
   if (CHART_KINDS.includes(kind) && k === 'vals') {
     const r = parseManual(v);
