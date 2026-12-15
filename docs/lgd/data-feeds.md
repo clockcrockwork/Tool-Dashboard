@@ -5,7 +5,7 @@
 - メーターは、端末の状態を読む**ステータス表示**のウィジェットにする。
 - 「メーターの見せ方は使うが、取り先が違う」ウィジェットが出てくる前提で、スキーマと取り込み方を設計する。
 
-この文書はその設計である。棒・折れ線・円・ヒートマップのデータの入れ方は P4 で決め、同じ形に載せる（4章）。
+この文書はその設計である。棒・折れ線・円・ヒートマップ・ドーナツのデータの入れ方は P4a で同じ形に載せた（5章、[p4](./p4.md)「P4a データ表示の入れ方」）。
 
 コードは次の 4 つのファイル。
 
@@ -19,7 +19,7 @@
 取り先（Feed）                 読み取りの結果（Reading）        表示部品（View）
 device.battery ─┐
 device.storage ─┼─ useFeed ──▶ { state, value?, note? } ──▶ MeterView（行ごと）
-widget.todo    ─┘                                          （P4: BarView・LineView・…）
+widget.todo    ─┘                                          BarView・LineView・PieView・HeatView・DonutView（P4a）
 ```
 
 - **表示部品は取り先を知らない。**
@@ -104,23 +104,18 @@ const todoFeed: Feed<Gauge> = {
   - アプリは本物と同じ経路で読む。
   - `performance.memory` は、`page.clock` が `performance` を差し替えるので、時刻の固定のあとに置く。
 
-## 5. P4 でグラフに載せるとき（予定）
+## 5. グラフの取り先（P4a、2026-12-15）
 
-この設計を前提に、グラフも同じ流れで作る。
+4 章までの考え方のまま、グラフも見せ方と取り先を分けた。決まりの一覧は [p4](./p4.md)「P4a データ表示の入れ方」。
 
-1. 値の形を足す。
-   - 棒・折れ線は `Series = { points: { label: string; v: number }[] }`。
-   - 円・ドーナツは `Parts = { items: { label: string; v: number }[] }`。
-   - ヒートマップは `Grid = { levels: number[] }`。
-2. 今の `charts.ts` の計算（`barCols`・`lineD`・`donutOf`・`heatLevels`）を、**値の形を受け取る純粋な関数**のまま表示部品（`BarView` など）へ移す。
-3. ウィジェットはフィードを選ぶだけにする。
+| 層 | 場所 | 中身 |
+| --- | --- | --- |
+| 値の形 | `shared/feed.ts` | `Point = { label, v }`、`Series = { points }`（棒・折れ線）、`Parts = { items }`（円）、`Grid = { levels }`（ヒートマップ）、`Ratio = { done, total }`（ドーナツ） |
+| 読み方 | `shared/series.ts` | 手入力の文字（`parseManual`・`parseRatio`）と表の行（`tablePoints`）から点を作る純粋な関数。値の形へ詰める（`toSeries`・`toParts`・`toGrid`） |
+| 取り先 | `shared/chart-feed.ts` | 設定「データ」（`fd`）で 見本・手入力・表 を選び、`Reading<Point[]>` を作る（`useChartData`）。表は表のウィジェットの記録の入れ物を読むだけで書かない |
+| 表示部品 | `shared/BarView.vue` など | 値の形だけを受け取る。値が無い・読めないときは `ChartNote.vue` が理由を出す（見本で埋めない） |
+| ウィジェット | `bar/BarWidget.vue` など | 取り先を選んで表示部品に渡す薄い殻 |
 
-| 取り先 | 形 |
-| --- | --- |
-| 手入力（`manual`） | 設定の項目かウィジェットの記録（`WidgetDataDef`） |
-| 表ウィジェットから（`widget`） | 表の記録の範囲を読む。表の中にグラフを置く形も含む |
-| 外部（`external`） | `adapter.ts` の境界。共通の取得は `shared/source.ts` |
-
-- 利用者の見立てでは、データ表示の 5 種は単独のウィジェットより、**ほかのウィジェットの部品（行）**として使われることが多い。表ウィジェットに入れて表示する形も考えられる。
-- そのため P4 では、表示部品を**ウィジェットの外でも使える部品**として置く。
-- 単独のウィジェット（今の 6 種）は、その部品とフィードを組み合わせた薄い殻にする。
+- 手入力と表は、変わったときに Vue の reactive で追う（設定と記録の入れ物がどちらも reactive なので、`watch` を持つフィードにしない）。timer では読み直さない。
+- 外部（`external`）の取り先は、P4b 以降の `adapter.ts` の境界に同じ形で足す。
+- 表の中にグラフを置く形（表のウィジェットの行としてグラフを出す）は、まだ作っていない。表示部品はそのまま使える。

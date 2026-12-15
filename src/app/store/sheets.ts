@@ -6,6 +6,7 @@
 import { copyText } from './copy';
 import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
+import { colIndex, parseManual, parseRatio } from '../../widgets/shared/series';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
@@ -685,6 +686,9 @@ export function toggleWidgetVeil(d: Dashboard, id: string): void {
 export type FieldCheck = { hint?: string; err?: string };
 
 /** 入力欄の補足とエラー (prototype `fChk`). */
+/** グラフで「データ」を手入力・表から選べる種類（P4a）. */
+const CHART_KINDS: readonly string[] = ['bar', 'line', 'pie', 'heat'];
+
 export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, now: number): FieldCheck {
   const v = raw === undefined ? '' : String(raw).trim();
   const kind = kindOf(id);
@@ -697,6 +701,19 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
       case 'host': return { err: '%s はサイト名（ポート番号を含む）の部分には書けません。/ や ? のあとに書いてください' };
       case 'ok': return { hint: '%s のところに検索語が入ります' };
     }
+  }
+  // グラフの手入力・表の列（P4a）: the same reading as the chart.
+  if (kind === 'donut' && k === 'vals') {
+    if (!v) return { hint: '済みの数と全部の数を / で区切ります（例: 3/8）' };
+    return parseRatio(v) ? { hint: '済み/全部' } : { err: '「済み/全部」の形で、済みは全部以下・全部は1以上にしてください（例: 3/8）' };
+  }
+  if (CHART_KINDS.includes(kind) && k === 'vals') {
+    const r = parseManual(v);
+    if (r.bad.length) return { err: r.bad.map(n => String(n) + 'つ目').join('・') + 'の値を読めません。ラベルと値のあいだは空白をあけ、「ラベル 値」か数だけを書いてください（例: 月 3.5, Q1 4）' };
+    return { hint: r.points.length ? String(r.points.length) + '個の値' : '例: 月 3.5, 火 4, 水 2.5（ラベルを省くと番号）' };
+  }
+  if (CHART_KINDS.includes(kind) && k === 'col') {
+    return colIndex(v) === null ? { err: '列の名前（A〜ZZ）を入れてください' } : { hint: 'ラベルはA列、見出しに固定した行は読みません' };
   }
   if (kind === 'tax' && k === 'rates') {
     const p = v.split(/[,、 ]+/).filter(Boolean);
@@ -877,9 +894,24 @@ export function selectOptions(d: Dashboard, key: string): SelectOption[] {
     const f = sel ? defOf(sel)?.f.find(x => x.k === fk) : undefined;
     if (!sel || !f) return [];
     const cur = d.cfgOf(sel, fk);
+    if (f.pick) return placementPick(d, f.pick, String(cur ?? '')).map(x => ({ n: x.n, on: x.on, tap: () => { d.setCfg(sel, fk, x.id); } }));
     return (f.o ?? []).map(o => ({ n: o, on: o === cur, tap: () => { d.setCfg(sel, fk, o); } }));
   }
   return [];
+}
+
+/**
+ * The choices of a setting that names a placement of `kind` (`Field.pick`, P4a: グラフの「表」): 「最初の<種類>」 ('') and every
+ * placement of the kind in board order (one taken off a board says so). A stored ID that is gone counts as the first.
+ */
+export function placementPick(d: Dashboard, kind: string, cur: string): { id: string; n: string; on: boolean }[] {
+  const all = d.g.order.filter(x => kindOf(x) === kind && defOf(x));
+  const ns = namesOf(d, all);
+  const curOk = all.includes(cur) ? cur : '';
+  return [
+    { id: '', n: '最初の' + (REGISTRY[kind]?.n ?? kind), on: curOk === '' },
+    ...all.map((x, i) => ({ id: x, n: (ns[i] ?? x) + (d.g.off[x] ? '（外しています）' : ''), on: curOk === x })),
+  ];
 }
 
 /** What the open 「どれに」 menu (`pick`) does with the chosen placement. */

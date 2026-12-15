@@ -1,30 +1,40 @@
 <script setup lang="ts">
 /**
- * 折れ線グラフ (line) — 2×1. 「訪問」の数・増減と、12点の線と面.
- * Prototype: Main.dc.html section data-w="line" (markup 1269–1276, script 4491). 見本の値（記録・設定・通信なし）.
+ * 折れ線グラフ (line) — 2×1. 見出し・数・増減と、線と面.
+ * Prototype: Main.dc.html section data-w="line" (markup 1269–1276, script 4491).
+ * 設定「データ」（P4a、docs/lgd/p4.md）: 見本（既定。「訪問」の12点と見本の数）・手入力・表。見本でなければ数は最後の値、増減は1つ前との比.
  */
-import { useWidget } from '../../app/context';
+import { computed } from 'vue';
+import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { lineArea, lineD } from '../shared/charts';
+import ChartNote from '../shared/ChartNote.vue';
+import LineView from '../shared/LineView.vue';
+import { useChartData } from '../shared/chart-feed';
+import { LINE_SAMPLE_HEAD, LINE_SRC, lineHead } from '../shared/charts';
+import { toSeries } from '../shared/series';
 
 const props = defineProps<{ id: string }>();
-useWidget(props.id);
-const path = lineD();
-const area = lineArea();
+const d = useDash();
+const w = useWidget(props.id);
+const data = useChartData(d, w.id);
+const view = computed(() => {
+  const x = data.value;
+  if (x.mode === 'sample') return { values: LINE_SRC, ...LINE_SAMPLE_HEAD, r: null };
+  const points = x.r.state === 'ok' ? toSeries(x.r.value ?? []).points : [];
+  return { values: points.map(p => p.v), ...lineHead(points), r: x.r };
+});
+const title = computed(() => String(d.cfgOf(w.id, 'ttl') ?? ''));
 </script>
 
 <template>
   <WidgetFrame>
     <div class="in u-col u-g6">
-      <div class="u-flex u-ab u-g8"><span class="cap">訪問</span><span class="num u-fs-xl u-fw3">1,284</span><span class="num u-mla u-fs-s">+12%</span></div>
-      <svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none" class="u-f1 u-minh0 u-block ln-plot"><path :d="area" class="ln-area" /><path :d="path" fill="none" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" class="ln-stroke" /></svg>
+      <LineView v-if="view.values.length" :title="title" :value="view.value" :delta="view.delta" :values="view.values" />
+      <ChartNote v-else :state="view.r?.state ?? 'ok'" :note="view.r?.note" :empty="true" />
     </div>
   </WidgetFrame>
 </template>
 
 <style scoped>
 .in { padding: 14px 16px 0; }
-.ln-plot { width: calc(100% + 32px); margin: 0 -16px; }
-.ln-area { fill: color-mix(in oklab, var(--c1) 22%, transparent); }
-.ln-stroke { stroke: var(--c1); }
 </style>

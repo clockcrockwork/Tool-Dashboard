@@ -32,6 +32,10 @@ export type Field = Readonly<{
   max?: number;
   step?: number;
   u?: string;
+  /** Shown only while another setting has one of these values (P4a: グラフの「値」は「データ」が手入力のときだけ). */
+  on?: readonly [string, readonly string[]];
+  /** `sg` whose choices are the placements of this kind (P4a: グラフの「表」). The value is a placement ID, '' = the first. */
+  pick?: string;
 }>;
 export type Category = '時間' | '予定と記録' | '情報' | '道具' | 'ローカルAI' | 'データ表示';
 export type NetKind = '' | 'data' | 'dl' | 'own';
@@ -120,6 +124,21 @@ type Base = { n: string; s: Size; f: readonly Field[]; pg?: boolean; ts?: Size; 
 type Meta = readonly [Category, number, number, string, string];
 
 const weekStart: Field = { k: 'start', t: 'sg', l: '週の始まり', o: ['月', '日'], d: '月' };
+/**
+ * グラフの取り先（P4a、docs/lgd/p4.md）: 「データ」で見本（プロトタイプの値、既定）・手入力・表を選ぶ。見出し・単位はあるグラフだけ.
+ * 「値」は手入力のときだけ、「表」「値の列」は表のときだけ出す.
+ */
+const FD3 = ['見本', '手入力', '表'] as const;
+function chartFields(o: readonly string[], title?: string, unit?: string): Field[] {
+  return [
+    { k: 'fd', t: 'sg', l: 'データ', o, d: o[0] ?? '' },
+    ...(title === undefined ? [] : [{ k: 'ttl', t: 'tx', l: '見出し', d: title } as const]),
+    ...(unit === undefined ? [] : [{ k: 'unit', t: 'tx', l: '単位', d: unit } as const]),
+    { k: 'vals', t: 'tx', l: '値（「ラベル 値」をカンマか改行で区切る）', d: '', on: ['fd', ['手入力']] },
+    { k: 'tbl', t: 'sg', l: '表', d: '', pick: 'table', on: ['fd', ['表']] },
+    { k: 'col', t: 'tx', l: '値の列（ラベルはA列）', d: 'B', on: ['fd', ['表']] },
+  ];
+}
 
 /** `y` is the current year (countdown default date). */
 function base(y: number): Record<string, Base> {
@@ -140,16 +159,16 @@ function base(y: number): Record<string, Base> {
     today: { n: '今日は何の日', s: [2, 1], f: [] },
     alarm: { n: 'アラーム', s: [2, 1], f: [{ k: 'a1', t: 'tm', l: 'アラーム1の時刻', d: '07:00' }, { k: 'a2', t: 'tm', l: 'アラーム2の時刻', d: '22:30' }] },
     toast: { n: 'トースト通知', s: [2, 1], f: [{ k: 'pos', t: 'sg', l: '表示位置', o: ['上', '下'], d: '上' }, { k: 'dur', t: 'st', l: '表示秒数', min: 2, max: 8, d: 3, u: '秒' }] },
-    bar: { n: '棒グラフ', s: [3, 2], f: [] },
+    bar: { n: '棒グラフ', s: [3, 2], f: chartFields(FD3, '集中時間', 'h') },
     github: { n: 'GitHub PR', s: [3, 2], f: [] },
     calc: { n: '電卓', s: [2, 3], f: [] },
     rss: { n: 'RSS', s: [3, 3], f: [] },
     color: { n: 'カラーピッカー', s: [3, 2], f: [] },
     memo: { n: 'メモ', vd: true, s: [2, 2], f: [{ k: 'size', t: 'st', l: '文字サイズ', min: 12, max: 20, d: 14, u: 'px' }, { k: 'bar', t: 'tg', l: '書式ボタンを表示', d: true }, { k: 'count', t: 'tg', l: '文字数を表示', d: false }, { k: 'expand', t: 'tg', l: 'スマホで入力時に前面表示', d: true }] },
-    pie: { n: '円グラフ', s: [2, 1], f: [] },
-    donut: { n: 'ドーナツグラフ', s: [1, 1], f: [] },
+    pie: { n: '円グラフ', s: [2, 1], f: chartFields(FD3) },
+    donut: { n: 'ドーナツグラフ', s: [1, 1], f: [{ k: 'fd', t: 'sg', l: 'データ', o: ['TODO', '手入力'], d: 'TODO' }, { k: 'vals', t: 'tx', l: '値（済み/全部。例: 3/8）', d: '', on: ['fd', ['手入力']] }] },
     search: { n: '検索', s: [3, 1], f: [{ k: 'eng', t: 'sg', l: '検索先', o: ['Google', 'Bing', 'DuckDuckGo', 'Yahoo!'], d: 'Google' }, { k: 'url', t: 'tx', l: '独自の検索URL（%s が検索語）', d: '' }, { k: 'tab', t: 'tg', l: '新しいタブで開く', d: false }] },
-    heat: { n: 'ヒートマップ', s: [3, 1], f: [] },
+    heat: { n: 'ヒートマップ', s: [3, 1], f: chartFields(FD3) },
     counter: { n: 'カウンター', s: [2, 2], f: [{ k: 'step', t: 'sg', l: 'ステップ', o: ['1', '5', '10'], d: '1' }] },
     slides: { n: 'スライドショー', s: [2, 2], f: [{ k: 'auto', t: 'tg', l: '自動再生', d: true }, { k: 'sec', t: 'st', l: '間隔', min: 2, max: 10, d: 4, u: '秒' }] },
     clip: { n: 'クリップボード', vd: true, s: [2, 2], f: [] },
@@ -158,7 +177,7 @@ function base(y: number): Record<string, Base> {
     world: { n: '世界時計', s: [2, 1], f: [] },
     sketch: { n: 'スケッチ', vd: true, pg: true, s: [2, 2], f: [{ k: 'bar', t: 'tg', l: 'ツールバーを表示', d: true }] },
     pass: { n: 'パスワード生成', s: [2, 2], f: [] },
-    line: { n: '折れ線グラフ', s: [2, 1], f: [] },
+    line: { n: '折れ線グラフ', s: [2, 1], f: chartFields(FD3, '訪問') },
     meter: { n: 'メーター', s: [2, 1], f: [] },
     // 「当日に通知」は利用者の決定（2026-11-29、p2a-followup.md 7章）でプロトタイプに足した.
     countdown: { n: 'カウントダウン', s: [2, 1], f: [{ k: 'label', t: 'tx', l: '名前', d: '年末まで' }, { k: 'date', t: 'dt', l: '日付', d: String(y) + '-12-31' }, { k: 'notify', t: 'tg', l: '当日に通知', d: true }] },
