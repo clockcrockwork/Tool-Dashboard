@@ -173,3 +173,26 @@ describe('許可のお願い（共通の枠）と states', () => {
     for (const p of ['mic', 'geo', 'clipboard']) for (const id of by(p)) expect(def(id).states, id).toContain('perm');
   });
 });
+
+describe('settings tied to another setting / naming a placement (P4a)', () => {
+  it('`on` names an earlier choice field of the same kind and only values it can take; `pick` names a registered kind', () => {
+    for (const [kind, def] of Object.entries(REGISTRY)) {
+      def.f.forEach((f, i) => {
+        if (f.on) {
+          const base = def.f.slice(0, i).find(x => x.k === f.on?.[0]);
+          expect(base?.t, kind + '.' + f.k).toBe('sg');
+          for (const v of f.on[1]) expect(base?.o, kind + '.' + f.k).toContain(v);
+        }
+        if (f.pick) {
+          expect(f.t, kind + '.' + f.k).toBe('sg');
+          expect(f.o, kind + '.' + f.k).toBeUndefined();
+          expect(REGISTRY[f.pick], kind + '.' + f.k).toBeDefined();
+        }
+      });
+    }
+  });
+  it('the charts start from the sample (the prototype look), the donut from the TODO', () => {
+    for (const k of ['bar', 'line', 'pie', 'heat']) expect(REGISTRY[k]?.f.find(f => f.k === 'fd')?.d).toBe('見本');
+    expect(REGISTRY.donut?.f.find(f => f.k === 'fd')?.d).toBe('TODO');
+  });
+});

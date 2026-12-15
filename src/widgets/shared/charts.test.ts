@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { barCols, barTotal, donutOf, heatLevels, lineArea, lineD } from './charts';
+import { barColsOf, barSum, donutOf, heatLevels, lineArea, lineD, sampleBar } from './charts';
 
 describe('データ表示の見本（プロトタイプの値と式）', () => {
   it('棒グラフ: 月曜始まり、今日（2026-11-19 木）の棒だけ on、合計 24.5h', () => {
-    const cols = barCols(new Date(2026, 10, 19, 10, 24, 36));
+    const s = sampleBar(new Date(2026, 10, 19, 10, 24, 36));
+    const cols = barColsOf(s.points, s.on, 'h');
     expect(cols.map(c => c.l)).toEqual(['月', '火', '水', '木', '金', '土', '日']);
     expect(cols.filter(c => c.on).map(c => c.l)).toEqual(['木']);
     expect(cols[3]?.h).toBe('100%');
     expect(cols[0]?.tip).toBe('月 3.5h');
-    expect(barTotal()).toBe('24.5');
+    expect(barSum(s.points)).toBe('24.5');
   });
   it('折れ線: 12点を 0〜100 に並べ、面は下を閉じる', () => {
     expect(lineD().startsWith('M0.0 36.0 L9.1 30.8')).toBe(true);

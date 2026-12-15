@@ -38,6 +38,17 @@ export type Feed<T> = Readonly<{
 /** メーター1本分の値: 0〜100 の割合. */
 export type Gauge = Readonly<{ pct: number }>;
 
+/** ラベルつきの値1つ（グラフの点・棒・扇形）. */
+export type Point = Readonly<{ label: string; v: number }>;
+/** 棒・折れ線の値: 並び順のままの点（P4a、docs/lgd/data-feeds.md 5章）. */
+export type Series = Readonly<{ points: readonly Point[] }>;
+/** 円の値: 全体を分ける項目. */
+export type Parts = Readonly<{ items: readonly Point[] }>;
+/** ヒートマップの値: マスごとの濃さ 0〜3（古い順）. */
+export type Grid = Readonly<{ levels: readonly number[] }>;
+/** ドーナツの値: 全体のうちの済み. */
+export type Ratio = Readonly<{ done: number; total: number }>;
+
 export const LOADING: Reading<never> = { state: 'load' };
 
 /** 0〜100 に丸めた割合（数でない・範囲外は端に寄せる）. */

@@ -74,11 +74,13 @@ const fields = computed<FieldView[]>(() => {
   const id = sel.value;
   if (!id || !def.value) return [];
   // Prototype-only settings (`dev`, e.g. 傘の「サンプル」) are not in production builds (実装ガイド 付録「確認用の機能」).
-  return def.value.f.filter(f => !f.dev || import.meta.env.DEV).map(f => {
+  // A field tied to another setting (`on`, P4a) is shown only while that setting has one of its values.
+  const shown = (f: Field): boolean => !f.on || f.on[1].includes(String(d.cfgOf(id, f.on[0])));
+  return def.value.f.filter(f => (!f.dev || import.meta.env.DEV) && shown(f)).map(f => {
     // A value the check refused (e.g. a cleared time) is shown from the draft until it becomes valid.
     const dk = id + '.' + f.k;
     const v = dk in st.draft ? st.draft[dk] : d.cfgOf(id, f.k);
-    const kind: FieldView['kind'] = f.t === 'tg' ? 'tg' : f.t === 'sg' ? ((f.o ?? []).length > 4 ? 'sel' : 'seg') : f.t === 'st' ? 'st' : f.t === 'rg' ? 'rg' : 'fx';
+    const kind: FieldView['kind'] = f.t === 'tg' ? 'tg' : f.t === 'sg' ? (f.pick || (f.o ?? []).length > 4 ? 'sel' : 'seg') : f.t === 'st' ? 'st' : f.t === 'rg' ? 'rg' : 'fx';
     return { f, v, kind, fid: 'ff-' + id + '-' + f.k };
   });
 });
