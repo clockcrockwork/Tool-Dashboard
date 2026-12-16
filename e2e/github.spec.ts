@@ -116,6 +116,33 @@ test('トークンは端末にだけ保存して GitHub に送り、書き出し
   expect(await page.evaluate(() => localStorage.getItem('lgd.rt:gh'))).toBeNull();
 });
 
+test('ほかのタブでトークンを消すと、開いたままのタブも送らない（review 2026-12-16 #46）', async ({ page, context }) => {
+  const a = await api(page);
+  await open(page, live('o/r'));
+  const sheet = await settings(page);
+  await sheet.getByLabel('トークン（任意）').fill(TOKEN);
+  await sheet.getByRole('button', { name: '保存' }).click();
+  await expect.poll(() => a.calls.at(-1)?.auth).toBe('Bearer ' + TOKEN);
+  // もう1つのタブで「消す」.
+  const other = await context.newPage();
+  await other.clock.setFixedTime(T0);
+  await other.goto('/');
+  await other.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+  await other.locator('.w[data-wid="github"]').click();
+  const sheet2 = other.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+  await sheet2.getByRole('button', { name: '消す' }).click();
+  await other.close();
+  // 開いたままのタブ: 欄は「保存済み」でなくなり、取り直しは Authorization を付けない.
+  await expect(sheet.getByRole('button', { name: '消す' })).toHaveCount(0);
+  await expect(sheet.getByLabel('トークン（任意）')).toHaveAttribute('placeholder', 'github_pat_…');
+  await expect.poll(() => a.calls.at(-1)?.auth ?? 'none').toBe('none');
+  const n = a.calls.length;
+  await sheet.getByLabel('リポジトリ（owner/repo）').fill('o/other');
+  await expect.poll(() => a.calls.length).toBeGreaterThan(n);
+  expect(a.calls.at(-1)?.url.pathname).toBe('/repos/o/other/pulls');
+  expect(a.calls.at(-1)?.auth).toBeUndefined();
+});
+
 test('取れない理由: 見つからない・トークン・回数の上限。理由ごとに「設定を開く」か、待つ', async ({ page }) => {
   const a = await api(page);
   a.status = 404;

@@ -86,15 +86,34 @@ export function useGithub(d: Dashboard, id: string, adapter?: PullsAdapter): Git
   };
   /** The last failure of this placement (cleared by a success). */
   const fail = ref<GithubError | null>(null);
+  /** The token's version when the 回数の上限 was hit (a new token has its own limit). -1: not waiting. */
+  let limitVer = -1;
+  /**
+   * 回数の上限のあいだ（戻る時刻まで）は、表示し直し・次の間隔・つながったときにも GitHub へ送らない（上限のあいだに送った分も
+   * 数えられることがある、review 2026-12-16 #46）。トークンを入れ直せば取りに行く.
+   */
+  const waiting = (): GithubError | null => {
+    const f = fail.value;
+    return f?.kind === 'limit' && f.resetAt !== null && d.now() < f.resetAt && limitVer === githubToken.version ? f : null;
+  };
   const opts = {
     adapter: {
-      fetch: (k: string, signal: AbortSignal) => (adapter ?? currentPullsAdapter()).fetch(urlOfKey(k), signal).then((rows) => {
-        fail.value = null;
-        return rows;
-      }, (e: unknown) => {
-        if (!signal.aborted) fail.value = e instanceof GithubError ? e : new GithubError('other');
-        throw e;
-      }),
+      fetch: (k: string, signal: AbortSignal): Promise<Pr[]> => {
+        const w = waiting();
+        if (w) return Promise.reject(w);
+        const ver = githubToken.version;
+        return (adapter ?? currentPullsAdapter()).fetch(urlOfKey(k), signal).then((rows) => {
+          fail.value = null;
+          limitVer = -1;
+          return rows;
+        }, (e: unknown) => {
+          if (!signal.aborted) {
+            fail.value = e instanceof GithubError ? e : new GithubError('other');
+            limitVer = fail.value.kind === 'limit' ? ver : -1;
+          }
+          throw e;
+        });
+      },
     },
   };
   const place = pullsSource.use(d, id, key, opts);
@@ -122,6 +141,6 @@ export function useGithub(d: Dashboard, id: string, adapter?: PullsAdapter): Git
     live, place, rows, state, why,
     last: computed(() => (rows.value ? place.at : null)),
     resetAt: computed(() => fail.value?.resetAt ?? null),
-    retry: () => { pullsSource.retry(d, id, key(), opts); },
+    retry: () => { limitVer = -1; pullsSource.retry(d, id, key(), opts); },
   };
 }

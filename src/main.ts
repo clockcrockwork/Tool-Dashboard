@@ -78,7 +78,7 @@ const owner = webLockOwner(browserLocks());
 const fired = storageFiredLog(window.localStorage);
 // 天気・傘の最後の予報（端末に残す。書き出し・読み込みの対象外、weather/adapter.ts）.
 setForecastCache(storageForecastCache(window.localStorage));
-setTokenStore(storageTokenStore(window.localStorage));
+setTokenStore(storageTokenStore(window.localStorage, window));
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.

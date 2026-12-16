@@ -35,12 +35,13 @@ const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 
 /**
- * 設定「リポジトリ」→ `owner/repo`（読めなければ null）. `https://github.com/owner/repo`（`.git`・末尾の `/` つき）も読む.
+ * 設定「リポジトリ」→ `owner/repo`（読めなければ null）. GitHub の URL（`http(s)://`・`www.` の有無、`.git`、そのあとの道・`?`・`#`。
+ * PR の URL `github.com/owner/repo/pull/3` など）からも owner と名前を取り出す（review 2026-12-16 #46）。
  * URL の道に入る値なので、GitHub の名前に使える文字だけを通す（`.`・`..` だけの名前も通さない）.
  */
 export function repoOf(raw: unknown): string | null {
   let t = typeof raw === 'string' ? raw.trim() : '';
-  const m = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?\/?$/.exec(t);
+  const m = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?(?:[/?#].*)?$/i.exec(t);
   if (m) t = (m[1] ?? '') + '/' + (m[2] ?? '');
   const [owner = '', name = '', ...rest] = t.split('/');
   if (rest.length || !OWNER.test(owner) || !NAME.test(name) || name === '.' || name === '..') return null;
@@ -93,14 +94,20 @@ export class GithubError extends Error {
   }
 }
 
+/** 戻る時刻として信じる長さ（これより先・過去の値は分からないとする。壊れた値で「NaN:NaN」と出さない）. */
+const RESET_WITHIN_MS = 24 * 60 * 60 * 1000;
+
 /**
  * HTTP の答え → 理由（`remaining`・`reset` は `x-ratelimit-*` の値、`retryAfter` は `retry-after` の秒数、`now` はいまの時刻）.
- * 403 に `retry-after` が付くのは二次的な回数の上限（短い間に取りすぎ）で、トークンの問題ではない.
+ * 403 に `retry-after` が付くのは二次的な回数の上限（短い間に取りすぎ）で、トークンの問題ではない。戻る時刻は、いまから
+ * 1日以内の値だけ使う.
  */
-export function failOf(status: number, remaining: string | null, reset: string | null, retryAfter: string | null = null, now = 0): GithubError {
-  const at = reset !== null && /^\d+$/.test(reset) ? Number(reset) * 1000 : null;
-  const after = retryAfter !== null && /^\d+$/.test(retryAfter) ? now + Number(retryAfter) * 1000 : null;
-  if (status === 429 || (status === 403 && (remaining === '0' || after !== null))) return new GithubError('limit', after ?? at);
+export function failOf(status: number, remaining: string | null, reset: string | null, retryAfter: string | null, now: number): GithubError {
+  const within = (t: number): number | null => (t > now && t <= now + RESET_WITHIN_MS ? t : null);
+  const at = reset !== null && /^\d{1,12}$/.test(reset) ? within(Number(reset) * 1000) : null;
+  const after = retryAfter !== null && /^\d{1,12}$/.test(retryAfter) ? within(now + Number(retryAfter) * 1000) : null;
+  const secondary = retryAfter !== null && /^\d{1,12}$/.test(retryAfter);
+  if (status === 429 || (status === 403 && (remaining === '0' || secondary))) return new GithubError('limit', after ?? at);
   if (status === 401 || status === 403) return new GithubError('auth');
   if (status === 404) return new GithubError('notfound');
   return new GithubError('other');

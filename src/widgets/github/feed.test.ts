@@ -154,6 +154,42 @@ describe('GitHub', () => {
     expect([f.state.value, f.why.value]).toEqual(['ok', '']);
   });
 
+  it('回数の上限のあいだは、戻る時刻まで取りに行かない。トークンを入れ直せば取る（review 2026-12-16 #46）', async () => {
+    const d = make();
+    live(d);
+    const a = fake();
+    a.fail = 'limit';
+    const f = mount(d, a);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect([f.why.value, a.calls.length]).toEqual(['limit', 1]);
+    // 10分ごとの取り直しも、オンラインに戻ったときも、戻る時刻（1時間後）までは送らない.
+    await vi.advanceTimersByTimeAsync(PULLS_REFRESH_MS * 2 + FETCH);
+    d.ui.online = false;
+    await vi.advanceTimersByTimeAsync(FETCH);
+    d.ui.online = true;
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(a.calls.length).toBe(1);
+    expect(f.why.value).toBe('limit');
+    // トークンを入れると、その上限で取りに行く.
+    a.fail = null;
+    saveToken('github_pat_' + 'f'.repeat(30));
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect([a.calls.length, f.state.value, f.why.value]).toEqual([2, 'ok', '']);
+  });
+
+  it('回数の上限は、戻る時刻を過ぎたら次の間隔で取り直す', async () => {
+    const d = make();
+    live(d);
+    const a = fake();
+    a.fail = 'limit';
+    const f = mount(d, a);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    a.fail = null;
+    await vi.advanceTimersByTimeAsync(3600_000 + PULLS_REFRESH_MS);
+    expect(a.calls.length).toBe(2);
+    expect([f.state.value, f.why.value]).toEqual(['ok', '']);
+  });
+
   it('失敗しても次の間隔で取り直し、取れたら失敗を外す', async () => {
     const d = make();
     live(d);

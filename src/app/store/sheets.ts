@@ -727,7 +727,7 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
   if (kind === 'github' && k === 'repo') {
     // P4c: GitHub の名前に使える文字だけ（URL の道に入る）。github.com の URL も読む.
     const r = repoOf(raw);
-    return r ? { hint: 'GitHub の API から ' + r + ' のプルリクエストを取ります' } : { err: '「owner/repo」の形で入れてください' };
+    return r ? { hint: 'GitHub の API から ' + r + ' のプルリクエストを取ります' } : { err: '「owner/repo」か、リポジトリの URL（github.com/owner/repo）を入れてください' };
   }
   if (CHART_KINDS.includes(kind) && k === 'vals') {
     const r = parseManual(v);
