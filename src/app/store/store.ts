@@ -87,7 +87,10 @@ const KEY_PREFIX = 'lgd.v1:';
 export type ImportResult = { ok: true } | { ok: false; reason: string };
 /** What a file would bring, shown in the confirmation before it replaces anything (`previewImport`). */
 /** `partial`: the file was written while some large record could not be read (`exportAll`); the records it lacks are kept. */
-export type ImportPreview = { ok: true; boards: number; placements: number; at: number | null; records: boolean; partial: boolean } | { ok: false; reason: string };
+/** `dests`: hosts of 取得先 (`dest` fields) the file set to something else than the default; they are not taken. */
+export type ImportPreview = {
+  ok: true; boards: number; placements: number; at: number | null; records: boolean; partial: boolean; dests: string[];
+} | { ok: false; reason: string };
 /**
  * A reading done by `importAll`: `left` = sections the store did not take (`saveAllNow`); `undo` puts back the sections and
  * the large records as they were before.
@@ -185,8 +188,28 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 /** `records`: the file's large records, checked and cleaned; null when the file has none (written before P3d). */
 type ImportPlan = {
   ok: true; g: GlobalSection; sections: Record<string, WidgetSection>; at: number | null; records: Map<string, unknown> | null;
-  partial: boolean;
+  partial: boolean; dests: string[];
 } | { ok: false; reason: string };
+
+/** The host of a 取得先 for the confirmation (the text itself when it is not a URL). */
+function hostOf(v: unknown): string {
+  const t = String(v);
+  try { return new URL(t).host || t; } catch { return t.slice(0, 60); }
+}
+
+/**
+ * Drops the 取得先 (`dest` fields) a read file sets to something else than the default (review 2026-12-16 #45: a file
+ * from someone else must not send the position or the IP address to their server without a word). Returns their hosts.
+ */
+function dropDests(id: string, sec: WidgetSection): string[] {
+  const out: string[] = [];
+  for (const f of defOf(id)?.f ?? []) {
+    if (!f.dest || !(f.k in sec.cfg) || sec.cfg[f.k] === f.d) continue;
+    out.push(hostOf(sec.cfg[f.k]));
+    sec.cfg = Object.fromEntries(Object.entries(sec.cfg).filter(([k]) => k !== f.k));
+  }
+  return out;
+}
 
 /** Record keys of the state before the last reading (one generation, P3d). Not placement keys, so never exported. */
 const BACKUP_KEY = '@before-import';
@@ -1042,11 +1065,13 @@ export class Dashboard {
     if (!g.ok) return fail(g.reason);
     if (g.value.groups.length > DATA_LIMITS.boards || g.value.order.length > DATA_LIMITS.placements) return { ok: false, reason: IMPORT_LIMIT_REASON };
     const sections: Record<string, WidgetSection> = {};
+    const dests = new Set<string>();
     for (const [id, raw] of Object.entries(env.data.widgets)) {
       if (!isInstanceId(id)) continue;
       const p = parseWidgetSection(id, raw, this.dataDefOf(id), t);
       if (!p.ok) return fail(p.reason);
       sections[id] = p.value;
+      for (const h of dropDests(id, p.value)) dests.add(h);
     }
     // Large records (P3d): those of the file's placements whose kind this build knows; one that cannot be read refuses the
     // file, like a section. Others (unknown kinds, other placements) are skipped.
@@ -1063,14 +1088,14 @@ export class Dashboard {
       }
     }
     const at = typeof env.data.at === 'number' && Number.isFinite(env.data.at) && env.data.at > 0 ? env.data.at : null;
-    return { ok: true, g: g.value, sections, at, records, partial: env.data.partial === true };
+    return { ok: true, g: g.value, sections, at, records, partial: env.data.partial === true, dests: [...dests] };
   }
   /** Checks a file without changing anything, and says what it would bring (boards, placements, when it was written). */
   previewImport(text: string): ImportPreview {
     const plan = this.planImport(text);
     if (!plan.ok) return plan;
     const placements = new Set([...plan.g.order, ...Object.keys(plan.sections)]).size;
-    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at, records: plan.records !== null, partial: plan.partial };
+    return { ok: true, boards: plan.g.groups.length, placements, at: plan.at, records: plan.records !== null, partial: plan.partial, dests: plan.dests };
   }
   /** Validates the whole file, then applies it (see `planImport`). Returns why it was refused. */
   importJson(text: string): ImportResult {

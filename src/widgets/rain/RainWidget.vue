@@ -9,7 +9,7 @@ import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { rainView } from './rain';
 import { rainSample } from './sample';
 import { forecastRain } from '../weather/forecast';
-import { useForecast } from '../weather/feed';
+import { useForecast, whyText } from '../weather/feed';
 import { stateClass, stateText } from '../weather/weather';
 import { BY_HOUR, useShownBy } from '../shared/time';
 
@@ -33,11 +33,19 @@ const st = computed(() => {
   return s === 'ok' && !wx.value ? 'err' as const : s;
 });
 const stc = computed(() => stateClass(st.value));
-const msg = computed(() => stateText(st.value, 0, feed.last.value));
+const msg = computed(() => {
+  const why = feed.why.value;
+  return why && st.value === 'err' ? whyText(why) : stateText(st.value, 0, feed.last.value);
+});
+/** 「もう一度」. 取得先の URL を使えないときは「設定を開く」（feed.why）. */
+const retry = (): void => {
+  if (feed.why.value === 'url') Object.assign(d.ui, { edit: true, sel: w.id, panel: 'widget', big: null });
+  else feed.retry();
+};
 </script>
 
 <template>
-  <WidgetFrame :state-class="stc" :st-msg="msg[0]" :st-act="msg[1]" :st-sub="msg[2]" :connected="feed.live.value" @retry="feed.retry()">
+  <WidgetFrame :state-class="stc" :st-msg="msg[0]" :st-act="msg[1]" :st-sub="msg[2]" :connected="feed.live.value" :kept="!feed.live.value || !!feed.forecast.value" @retry="retry">
     <div v-if="wx" class="in u-ac u-g12">
       <svg class="i rn-icon" aria-hidden="true" viewBox="0 0 24 24"><path :d="wx.icon" /></svg>
       <div class="u-f1 u-minw0 u-flex u-col u-g3">

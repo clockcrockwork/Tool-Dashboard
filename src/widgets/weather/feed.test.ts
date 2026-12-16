@@ -7,9 +7,11 @@ import { Dashboard } from '../../app/store/store';
 import { memoryStore } from '../../app/store/persist';
 import { memoryForecastCache, setForecastCache, type ForecastAdapter } from './adapter';
 import { parseForecast, type Forecast } from './forecast';
-import { FD_OPEN_METEO, FORECAST_REFRESH_MS, forecastSource, useForecast, whereOf, type ForecastFeed } from './feed';
+import { cacheName, FD_OPEN_METEO, FORECAST_REFRESH_MS, forecastSource, useForecast, whereOf, whyText, type ForecastFeed } from './feed';
 import { setWeatherState } from './status';
-import { setSunGeo } from '../sun/status';
+import { setSunGeo, sunRuntime } from '../sun/status';
+import { resetPermBrowser } from '../../app/runtime/permission';
+import { fakePerms } from '../../app/runtime/test-fixtures';
 import { FX_NOW, openMeteoFixture } from './forecast-fixture';
 
 const FETCH = 500;
@@ -46,7 +48,7 @@ function mount(d: Dashboard, id: string, a: ForecastAdapter): { f: ForecastFeed;
 }
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(FX_NOW); setForecastCache(memoryForecastCache()); });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); resetPermBrowser(); });
 
 describe('見本（既定）', () => {
   it('何も取りに行かない（外へ送らない）', async () => {
@@ -181,6 +183,100 @@ describe('Open-Meteo', () => {
     stop();
     await vi.advanceTimersByTimeAsync(FETCH * 2);
     expect(forecastSource.place(d, 'rain', '').val).toBeNull();
+  });
+
+  it('失敗のあと、自動の取り直しが成功したら失敗の覆いを外す。失敗しても次の間隔でまた取る（review 2026-12-16 #45）', async () => {
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    const a = fake();
+    a.fail = true;
+    const { f } = mount(d, 'weather', a);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(f.state.value).toBe('err');
+    // 失敗しても止まったままにしない: 次の間隔で取り直す（失敗からは「更新中」を経る）.
+    a.fail = false;
+    await vi.advanceTimersByTimeAsync(FORECAST_REFRESH_MS);
+    expect(a.calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(f.state.value).toBe('ok');
+    expect(f.forecast.value).not.toBeNull();
+    // オフライン → オンラインで取り直したときも同じ.
+    a.fail = true;
+    await vi.advanceTimersByTimeAsync(FORECAST_REFRESH_MS + FETCH);
+    expect(f.state.value).toBe('err');
+    a.fail = false;
+    d.ui.online = false;
+    d.ui.online = true;
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(f.state.value).toBe('ok');
+  });
+
+  it('表示テストで決めた失敗は、取得が成功しても残す', async () => {
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    const a = fake();
+    const { f } = mount(d, 'weather', a);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    setWeatherState(d, 'err');
+    await vi.advanceTimersByTimeAsync(FORECAST_REFRESH_MS + FETCH);
+    expect(a.calls).toHaveLength(2);
+    expect(f.state.value).toBe('err');
+  });
+
+  it('取れない理由: オフラインで予報が無い・取得先の URL が使えない（「もう一度」は出さない）', () => {
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    d.ui.online = false;
+    const { f } = mount(d, 'weather', fake());
+    expect(f.why.value).toBe('offline');
+    expect(whyText('offline')[1]).toBe('');
+    d.setCfg('weather', 'api', 'http://plain.example/x');
+    expect(f.why.value).toBe('url');
+    expect(whyText('url')[1]).toBe('設定を開く');
+  });
+
+  it('現在地を問い合わせている間は取らない（先に東京で取らない）', () => {
+    fakePerms();
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    d.setCfg('weather', 'loc', '現在地');
+    let done: (ok: boolean) => void = () => undefined;
+    sunRuntime(d).busy = new Promise<boolean>((res) => { done = res; });
+    const a = fake();
+    const { f } = mount(d, 'weather', a);
+    expect(a.calls).toHaveLength(0);
+    expect(f.state.value).toBe('load');
+    setSunGeo(d, { lat: 34.98765, lng: 135.75891 });
+    sunRuntime(d).busy = null;
+    done(true);
+    expect(a.calls).toHaveLength(1);
+    expect(a.calls[0]).toContain('latitude=34.99');
+  });
+
+  it('現在地の位置を取れなかったときは東京で取る', () => {
+    fakePerms({ geo: 'granted' });
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    d.setCfg('weather', 'loc', '現在地');
+    const a = fake();
+    mount(d, 'weather', a);
+    expect(a.calls).toHaveLength(0);
+    sunRuntime(d).miss = true;
+    expect(a.calls).toHaveLength(1);
+    expect(a.calls[0]).toContain('latitude=35.69');
+  });
+
+  it('取得先が既定でなければ、残す予報も分ける（同じ都市でも）', async () => {
+    const cache = memoryForecastCache();
+    setForecastCache(cache);
+    const d = make();
+    d.setCfg('weather', 'fd', FD_OPEN_METEO);
+    d.setCfg('weather', 'api', 'https://wx.example/v1/forecast');
+    const a = fake();
+    mount(d, 'weather', a);
+    await vi.advanceTimersByTimeAsync(FETCH);
+    expect(cache.get('東京')).toBeNull();
+    expect(cache.get(cacheName('東京', 'https://wx.example/v1/forecast'))).not.toBeNull();
   });
 
   it('表示テストの状態は Open-Meteo の天気・傘にも当たる', () => {

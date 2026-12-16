@@ -29,6 +29,18 @@ describe('Open-Meteo の応答を読む（P4b）', () => {
     long.daily.time = Array.from({ length: 50 }, (_, i) => i);
     expect(parseForecast(long, 0)).toBeNull();
   });
+  it('ありえない値（1e300 度・湿度 150%・負の降水量・天気コード 500）の応答は読まない（review 2026-12-16 #45）', () => {
+    const set = (f: (r: { hourly: Record<string, unknown[]>; daily: Record<string, unknown[]> }) => void): unknown => {
+      const r = openMeteoFixture() as { hourly: Record<string, unknown[]>; daily: Record<string, unknown[]> };
+      f(r);
+      return r;
+    };
+    expect(parseForecast(set((r) => { r.hourly.temperature_2m![0] = 1e300; }), 0)).toBeNull();
+    expect(parseForecast(set((r) => { r.hourly.relative_humidity_2m![0] = 150; }), 0)).toBeNull();
+    expect(parseForecast(set((r) => { r.hourly.precipitation![0] = -1; }), 0)).toBeNull();
+    expect(parseForecast(set((r) => { r.daily.weather_code![0] = 500; }), 0)).toBeNull();
+    expect(parseForecast(set((r) => { r.daily.temperature_2m_max![0] = -120; }), 0)).toBeNull();
+  });
   it('欠けた値（null）の時間は使わない（作り足さない）', () => {
     const raw = openMeteoFixture() as { hourly: { temperature_2m: (number | null)[] } };
     raw.hourly.temperature_2m[8] = null;
@@ -101,14 +113,16 @@ describe('取得先の URL（P4b）', () => {
   it('http・https で、ホストがあり、ユーザー名の無いものだけ', () => {
     expect(apiUrlOk(OPEN_METEO_URL)).toBe(true);
     expect(apiUrlOk('http://localhost:8080/v1/forecast')).toBe(true);
-    for (const bad of ['', 'javascript:alert(1)', 'ftp://x/y', 'https://u:p@x.example/', 'open-meteo.com']) expect(apiUrlOk(bad)).toBe(false);
+    expect(apiUrlOk('http://127.0.0.1:8080/v1/forecast')).toBe(true);
+    // http は端末の中の取得先だけ（位置を平文で送らない、review 2026-12-16 #45）.
+    for (const bad of ['', 'javascript:alert(1)', 'ftp://x/y', 'https://u:p@x.example/', 'open-meteo.com', 'http://plain.example/x']) expect(apiUrlOk(bad)).toBe(false);
   });
 });
 
 describe('最後の予報を端末に残す（P4b、利用者の決定 2026-12-16）', () => {
   const storage = () => {
     const m = new Map<string, string>();
-    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, m };
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); }, m };
   };
   it('場所の名前ごとに残し、別のタブ（別の入れ物）からも読める', () => {
     const s = storage();
@@ -124,5 +138,13 @@ describe('最後の予報を端末に残す（P4b、利用者の決定 2026-12-1
     expect(Object.keys(JSON.parse(s.m.get(FORECAST_KEY_NAME) ?? '{}') as object).sort()).toEqual(['b', 'c', 'd', 'e', 'f', 'g']);
     s.m.set(FORECAST_KEY_NAME, '{bad');
     expect(storageForecastCache(s).get('g')).toBeNull();
+  });
+  it('「初期状態に戻す」で全部消す（review 2026-12-16 #45）', () => {
+    const s = storage();
+    const c = storageForecastCache(s);
+    c.set('現在地', fc());
+    c.clear();
+    expect(c.get('現在地')).toBeNull();
+    expect(s.m.has(FORECAST_KEY_NAME)).toBe(false);
   });
 });

@@ -28,11 +28,17 @@ export const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 /** 出典（CC BY 4.0。設定シートとウィジェットの説明に出す）. */
 export const OPEN_METEO_CREDIT = '天気のデータ: Open-Meteo.com（CC BY 4.0）';
 
-/** 取得先の URL として使えるか（http か https で、ホストがあるもの）. */
+/** Hosts that may be reached over plain http (a 取得先 run on this computer). */
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+/**
+ * 取得先の URL として使えるか: https で、ホストがあり、利用者名・パスワードを含まないもの。http はこの端末で立てた取得先
+ * （localhost）だけ（review 2026-12-16 #45: 位置を平文で送らない）.
+ */
 export function apiUrlOk(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname && !u.username && !u.password;
+    const scheme = u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.includes(u.hostname));
+    return scheme && !!u.hostname && !u.username && !u.password;
   } catch {
     return false;
   }
@@ -52,23 +58,30 @@ export function forecastUrl(api: string, lat: number, lng: number): string {
   return u.toString();
 }
 
-const num = z.number().finite();
+/**
+ * Values outside what the weather can be refuse the answer (review 2026-12-16 #45: a broken or fake 取得先 returning 1e300
+ * must not be drawn): °C, %, mm per hour, WMO weather codes.
+ */
+const temp = z.number().min(-100).max(70);
+const pct = z.number().min(0).max(100);
+const mm = z.number().min(0).max(1000);
+const wmo = z.number().int().min(0).max(99);
 const col = <T extends z.ZodType>(t: T, max: number) => z.array(t.nullable()).max(max);
 const RESPONSE = z.object({
   utc_offset_seconds: z.number().int().min(-14 * 3600).max(14 * 3600),
   hourly: z.object({
     time: z.array(z.number().int()).max(MAX_HOURS),
-    temperature_2m: col(num, MAX_HOURS),
-    relative_humidity_2m: col(num, MAX_HOURS).optional(),
-    weather_code: col(z.number().int(), MAX_HOURS),
+    temperature_2m: col(temp, MAX_HOURS),
+    relative_humidity_2m: col(pct, MAX_HOURS).optional(),
+    weather_code: col(wmo, MAX_HOURS),
     is_day: col(z.number().int(), MAX_HOURS).optional(),
-    precipitation: col(num, MAX_HOURS).optional(),
+    precipitation: col(mm, MAX_HOURS).optional(),
   }),
   daily: z.object({
     time: z.array(z.number().int()).max(MAX_DAYS),
-    weather_code: col(z.number().int(), MAX_DAYS),
-    temperature_2m_max: col(num, MAX_DAYS),
-    temperature_2m_min: col(num, MAX_DAYS),
+    weather_code: col(wmo, MAX_DAYS),
+    temperature_2m_max: col(temp, MAX_DAYS),
+    temperature_2m_min: col(temp, MAX_DAYS),
   }),
 });
 
@@ -100,9 +113,9 @@ export function parseForecast(raw: unknown, at: number): Forecast | null {
 
 /** A saved forecast read back (the same checks: it was written by this app, but the storage is outside the app). */
 export function readSavedForecast(raw: unknown): Forecast | null {
-  const H = z.object({ t: z.number().int(), temp: num, hum: num.nullable(), code: z.number().int(), day: z.boolean(), rain: num.nullable() });
-  const D = z.object({ t: z.number().int(), code: z.number().int(), hi: num, lo: num });
-  const F = z.object({ at: num, off: z.number().int(), hours: z.array(H).max(MAX_HOURS), days: z.array(D).max(MAX_DAYS) });
+  const H = z.object({ t: z.number().int(), temp, hum: pct.nullable(), code: wmo, day: z.boolean(), rain: mm.nullable() });
+  const D = z.object({ t: z.number().int(), code: wmo, hi: temp, lo: temp });
+  const F = z.object({ at: z.number().finite(), off: z.number().int(), hours: z.array(H).max(MAX_HOURS), days: z.array(D).max(MAX_DAYS) });
   const r = F.safeParse(raw);
   return r.success ? r.data : null;
 }

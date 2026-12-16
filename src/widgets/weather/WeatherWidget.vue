@@ -9,7 +9,7 @@ import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { stateClass, stateText, weatherTiers, weatherView } from './weather';
 import { forecastView } from './forecast';
-import { useForecast } from './feed';
+import { useForecast, whyText } from './feed';
 import { retryWeather, useWeatherTiers, weatherRuntime } from './status';
 import { BY_HOUR, BY_MINUTE, useShownBy } from '../shared/time';
 
@@ -38,12 +38,21 @@ const v = computed(() => {
 });
 const st = computed(() => (feed.live.value ? feed.state.value : rt.st));
 const stc = computed(() => stateClass(st.value));
-const msg = computed(() => stateText(st.value, st.value === 'err' ? minute.value : 0, feed.live.value ? feed.last.value : undefined));
-const retry = (): void => { if (feed.live.value) feed.retry(); else retryWeather(d); };
+const msg = computed(() => {
+  const why = feed.why.value;
+  if (why && st.value === 'err') return whyText(why);
+  return stateText(st.value, st.value === 'err' ? minute.value : 0, feed.live.value ? feed.last.value : undefined);
+});
+/** 「もう一度」. 取得先の URL を使えないときは「設定を開く」（feed.why）. */
+const retry = (): void => {
+  if (feed.why.value === 'url') Object.assign(d.ui, { edit: true, sel: w.id, panel: 'widget', big: null });
+  else if (feed.live.value) feed.retry();
+  else retryWeather(d);
+};
 </script>
 
 <template>
-  <WidgetFrame :state-class="stc" :st-msg="msg[0]" :st-act="msg[1]" :st-sub="msg[2]" :connected="feed.live.value" @retry="retry">
+  <WidgetFrame :state-class="stc" :st-msg="msg[0]" :st-act="msg[1]" :st-sub="msg[2]" :connected="feed.live.value" :kept="!feed.live.value || !!feed.forecast.value" @retry="retry">
     <div class="in u-col u-jc u-g10">
       <div class="u-flex u-ac u-g8">
         <div v-for="wp in v.parts" :key="wp.l" class="wcol u-f1"><span class="cap">{{ wp.l }}</span><svg class="i wx-icon" role="img" :aria-label="wp.a" viewBox="0 0 24 24"><path :d="wp.d" /></svg><span class="num u-fs-xl u-fw3 wx-val">{{ wp.t }}</span></div>

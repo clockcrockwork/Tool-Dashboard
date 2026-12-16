@@ -36,6 +36,11 @@ export type Field = Readonly<{
   on?: readonly [string, readonly string[]];
   /** `sg` whose choices are the placements of this kind (P4a: グラフの「表」). The value is a placement ID, '' = the first. */
   pick?: string;
+  /**
+   * Where the widget sends requests (P4b: 天気・傘の「取得先の URL」). A value other than the default is never taken from a
+   * read file (review 2026-12-16 #45): it falls back to the default, and the confirmation says so. Typed in the settings only.
+   */
+  dest?: boolean;
 }>;
 export type Category = '時間' | '予定と記録' | '情報' | '道具' | 'ローカルAI' | 'データ表示';
 export type NetKind = '' | 'data' | 'dl' | 'own';
@@ -150,7 +155,7 @@ function forecastFields(): Field[] {
   return [
     { k: 'fd', t: 'sg', l: 'データ', o: WX_FD, d: '見本' },
     { k: 'loc', t: 'sg', l: '場所', o: WX_PLACES, d: '東京', on: ['fd', ['Open-Meteo']] },
-    { k: 'api', t: 'tx', l: '取得先の URL', d: 'https://api.open-meteo.com/v1/forecast', on: ['fd', ['Open-Meteo']] },
+    { k: 'api', t: 'tx', l: '取得先の URL', d: 'https://api.open-meteo.com/v1/forecast', dest: true, on: ['fd', ['Open-Meteo']] },
   ];
 }
 

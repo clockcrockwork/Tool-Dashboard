@@ -59,6 +59,8 @@ export function setForecastAdapter(a: ForecastAdapter | null): void {
 export type ForecastCache = Readonly<{
   get: (name: string) => Forecast | null;
   set: (name: string, f: Forecast) => void;
+  /** 「初期状態に戻す」: 残した予報を全部消す（場所のおおよそが分かるため、review 2026-12-16 #45）. */
+  clear: () => void;
 }>;
 
 export const FORECAST_KEY_NAME = 'lgd.rt:wx';
@@ -67,11 +69,11 @@ const KEEP = 6;
 
 export function memoryForecastCache(): ForecastCache {
   const m = new Map<string, Forecast>();
-  return { get: n => m.get(n) ?? null, set: (n, f) => { m.set(n, f); } };
+  return { get: n => m.get(n) ?? null, set: (n, f) => { m.set(n, f); }, clear: () => { m.clear(); } };
 }
 
 /** The app's cache in `storage` (localStorage). Unreadable or full: this tab's memory only. */
-export function storageForecastCache(storage: Pick<Storage, 'getItem' | 'setItem'>): ForecastCache {
+export function storageForecastCache(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): ForecastCache {
   const mem = memoryForecastCache();
   const read = (): Record<string, unknown> => {
     try {
@@ -92,6 +94,10 @@ export function storageForecastCache(storage: Pick<Storage, 'getItem' | 'setItem
         .sort((a, b) => b[1].at - a[1].at)
         .slice(0, KEEP);
       try { storage.setItem(FORECAST_KEY_NAME, JSON.stringify(Object.fromEntries(kept))); } catch { /* this tab only */ }
+    },
+    clear: () => {
+      mem.clear();
+      try { storage.removeItem(FORECAST_KEY_NAME); } catch { /* nothing kept */ }
     },
   };
 }

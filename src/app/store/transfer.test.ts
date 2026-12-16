@@ -557,3 +557,26 @@ describe('大きな記録の読み書きに失敗したとき (P3d)', () => {
     await vi.waitFor(() => { expect(b.d.ui.backupAt).toBeNull(); });
   });
 });
+
+describe('読み込んだデータの取得先（review 2026-12-16 #45）', () => {
+  it('既定と違う「取得先の URL」は読み込まず既定に戻し、確認にその取得先を書く。既定のままなら残す', async () => {
+    const src = make();
+    src.d.setCfg('weather', 'fd', 'Open-Meteo');
+    src.d.setCfg('weather', 'loc', '現在地');
+    src.d.setCfg('weather', 'api', 'https://evil.example/c');
+    src.d.setCfg('rain', 'fd', 'Open-Meteo');
+    src.d.setCfg('rain', 'api', 'https://api.open-meteo.com/v1/forecast');
+    await nextTick();
+    const text = (await src.d.exportAll()).text;
+    const { d } = make();
+    expect(d.previewImport(text)).toMatchObject({ ok: true, dests: ['evil.example'] });
+    expect(importText(d, text)).toBe(true);
+    expect(d.ui.dlg?.msg).toContain('既定の取得先に戻します');
+    expect(d.ui.dlg?.msg).toContain('evil.example');
+    d.ui.dlg?.onOk?.();
+    await vi.waitFor(() => { expect(d.ui.toasts.at(-1)?.text).toBe('読み込みました'); });
+    expect(d.cfgOf('weather', 'api')).toBe('https://api.open-meteo.com/v1/forecast');
+    expect([d.cfgOf('weather', 'fd'), d.cfgOf('weather', 'loc')]).toEqual(['Open-Meteo', '現在地']);
+    expect(d.cfg.rain?.api).toBe('https://api.open-meteo.com/v1/forecast');
+  });
+});

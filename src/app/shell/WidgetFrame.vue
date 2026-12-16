@@ -41,7 +41,9 @@ const props = withDefaults(defineProps<{
    * marks the sample or an empty display). Offline the filled dot still shows (前回の内容).
    */
   connected?: boolean;
-}>(), { id: undefined, heading: '', stateClass: '', stMsg: '', stAct: '', stSub: '', cover: null, connected: false });
+  /** Offline, the last content is shown (false: there is none, so the read-out says only オフライン; review 2026-12-16 #45). */
+  kept?: boolean;
+}>(), { id: undefined, heading: '', stateClass: '', stMsg: '', stAct: '', stSub: '', cover: null, connected: false, kept: true });
 const emit = defineEmits<{ retry: [] }>();
 
 const d = useDash();
@@ -96,13 +98,13 @@ const stCls = computed(() => (veiled.value ? '' : props.stateClass));
     </div>
     <template v-if="net && (offline || !connected)">
       <span class="cdot" :class="offline ? 'offl' : ''" aria-hidden="true" />
-      <span class="vh">{{ offline ? 'オフライン。前回の内容です' : '未接続。見本のデータです' }}</span>
+      <span class="vh">{{ offline ? (kept ? 'オフライン。前回の内容です' : 'オフラインです') : '未接続。見本のデータです' }}</span>
     </template>
     <template v-if="overlay && !veiled">
       <div class="sto">
         <div class="sk" aria-hidden="true"><span /><span /><span /></div>
         <span class="sp" role="status" aria-label="更新中" />
-        <div class="stm"><p>{{ stMsg }}</p><button class="chip" @click="emit('retry')">{{ stAct }}</button><p class="cap">{{ stSub }}</p></div>
+        <div class="stm"><p>{{ stMsg }}</p><button v-if="stAct" class="chip" @click="emit('retry')">{{ stAct }}</button><p class="cap">{{ stSub }}</p></div>
       </div>
     </template>
     <slot />

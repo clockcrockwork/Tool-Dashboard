@@ -8,6 +8,7 @@ import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { colIndex, parseManual, parseRatio } from '../../widgets/shared/series';
 import { apiUrlOk, OPEN_METEO_CREDIT, OPEN_METEO_URL } from '../../widgets/weather/forecast';
+import { currentForecastCache } from '../../widgets/weather/adapter';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
@@ -282,6 +283,8 @@ export function resetAll(d: Dashboard): void {
   d.resetLayout();
   d.g.gs = defaultSettings();
   for (const id of d.g.order) d.cfg[id] = {};
+  // 端末に残した天気の予報も消す（場所のおおよそが分かる。元に戻すでは戻らない。次に表示したとき取り直す）.
+  currentForecastCache().clear();
   d.go(0, false);
   d.undoable('初期状態に戻しました');
 }
@@ -330,6 +333,9 @@ export const EXPORT_SCOPE_NOTE = '書き出しと読み込みの対象は、設�
 export const IMPORT_NO_RECORDS_NOTE = 'このデータには表・会話・スケッチなどが入っていないため、それらは今のまま残ります。';
 /** A file written while some record could not be read (review 2026-12-10 #36). */
 export const IMPORT_PARTIAL_NOTE = 'このデータは一部の記録を読めないまま書き出されたため、データに無い表・会話・スケッチなどは今のまま残します。';
+/** The file names other 取得先 than the default: they are not taken (review 2026-12-16 #45). */
+export const IMPORT_DEST_NOTE = (hosts: readonly string[]): string =>
+  '取得先の URL が既定と違うウィジェット（' + hosts.join('・') + '）は、既定の取得先に戻します。使うときは設定で入れ直してください。';
 /** Where the state before a reading is kept, and for how long (review 2026-12-10 #36). */
 export const IMPORT_BACKUP_NOTE = '読み込む前の状態（表・スケッチなども含む）は、次に読み込むまでこの端末に1つ残し、設定の「データ」から戻せます。';
 /** Some large record could not be written back; the state before the reading is still kept (review 2026-12-10 #36). */
@@ -363,7 +369,8 @@ export function importText(d: Dashboard, txt: string, emptyText = '読み込め�
   d.confirm({
     title: '読み込んで置き換えますか',
     msg: '今の設定と記録を、読み込むデータ（' + what + '）で置き換えます。' + EXPORT_SCOPE_NOTE
-      + (pv.records ? (pv.partial ? IMPORT_PARTIAL_NOTE : '') : IMPORT_NO_RECORDS_NOTE) + IMPORT_BACKUP_NOTE,
+      + (pv.records ? (pv.partial ? IMPORT_PARTIAL_NOTE : '') : IMPORT_NO_RECORDS_NOTE)
+      + (pv.dests.length ? IMPORT_DEST_NOTE(pv.dests) : '') + IMPORT_BACKUP_NOTE,
     two: true, bad: true, okLabel: '置き換える',
     onOk: () => { void applyImport(d, txt); },
   });

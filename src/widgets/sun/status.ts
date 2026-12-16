@@ -25,6 +25,8 @@ export type SunRuntime = {
   geo: GeoPoint | null;
   /** A position request is running (a second press waits for the same one). */
   busy: Promise<boolean> | null;
+  /** The last request failed (天気・傘 then fetch Tokyo instead of waiting for the position). */
+  miss: boolean;
 };
 
 const runtimes = new WeakMap<Dashboard, SunRuntime>();
@@ -32,7 +34,7 @@ const runtimes = new WeakMap<Dashboard, SunRuntime>();
 export function sunRuntime(d: Dashboard): SunRuntime {
   let r = runtimes.get(d);
   if (!r) {
-    r = reactive<SunRuntime>({ geo: null, busy: null });
+    r = reactive<SunRuntime>({ geo: null, busy: null, miss: false });
     runtimes.set(d, r);
   }
   return r;
@@ -42,16 +44,19 @@ export function sunRuntime(d: Dashboard): SunRuntime {
 export function locate(d: Dashboard): Promise<boolean> {
   const rt = sunRuntime(d);
   if (rt.busy) return rt.busy;
+  rt.miss = false;
   const p = geoSource().get().then((pos) => {
     rt.busy = null;
     if (pos && Number.isFinite(pos.lat) && Number.isFinite(pos.lng)) {
       rt.geo = roundGeo(pos.lat, pos.lng);
       return true;
     }
+    rt.miss = true;
     d.toast(SUN_GEO_FAIL, 'warn');
     return false;
   }, () => {
     rt.busy = null;
+    rt.miss = true;
     d.toast(SUN_GEO_FAIL, 'warn');
     return false;
   });

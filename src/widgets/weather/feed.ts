@@ -13,7 +13,7 @@
  */
 import { computed, type ComputedRef } from 'vue';
 import type { Dashboard } from '../../app/store/store';
-import type { AskCopy } from '../../app/runtime/permission';
+import { permOf, type AskCopy } from '../../app/runtime/permission';
 import { externalSource, type SourcePlace } from '../shared/source';
 import { SUN_FALLBACK, SUN_HERE, SUN_PLACES } from '../sun/sun';
 import { sunRuntime, useSunGeo } from '../sun/status';
@@ -33,13 +33,18 @@ export const WX_GEO_ASK: AskCopy = {
 };
 
 /**
- * 取得のキー: 場所の名前（予報を残す単位。緯度・経度は入れない）と、取得の URL. URL が空なら取らない
- * （見本・オフライン・取得先の URL が使えない）.
+ * 取得のキー: 予報を残す名前（`cacheName`。緯度・経度は入れない）と、取得の URL. URL が空なら取らない
+ * （見本・オフライン・取得先の URL が使えない・現在地を問い合わせている間）.
  */
 const SEP = '\n';
 const keyOf = (name: string, url: string): string => name + SEP + url;
 const nameOfKey = (key: string): string => key.split(SEP)[0] ?? '';
 const urlOfKey = (key: string): string => key.slice(key.indexOf(SEP) + 1);
+/**
+ * 予報を残す名前: 場所の名前。取得先が既定でなければ取得先も（review 2026-12-16 #45: 取得先の違う2つが同じ都市の予報を
+ * 分け合わない）. 取得先の URL には位置を入れないので、残しても位置は残らない.
+ */
+export const cacheName = (name: string, api: string): string => (api === OPEN_METEO_URL ? name : name + ' ' + api);
 
 /** 天気・傘で共通の取り先（置いた1個ごとの状態. 同じ場所の予報は端末に1つ残す）. */
 export const forecastSource = externalSource<Forecast | null>({
@@ -74,9 +79,21 @@ export type ForecastFeed = Readonly<{
   state: ComputedRef<WxState>;
   /** 失敗の「最終更新」: 出している予報を取った時刻（無ければ null）. */
   last: ComputedRef<number | null>;
+  /**
+   * Why nothing is fetched now (review 2026-12-16 #45): offline without a forecast, or a 取得先 that cannot be used. Then the
+   * failure says so instead of 「もう一度」 (which could not fetch). '' otherwise.
+   */
+  why: ComputedRef<'' | 'offline' | 'url'>;
   /** 「もう一度」「接続する」. */
   retry: () => void;
 }>;
+
+/** The failure's text for `why` ([message, action, sub]; the action opens the settings). */
+export function whyText(why: 'offline' | 'url'): readonly [string, string, string] {
+  return why === 'offline'
+    ? ['オフラインです', '', 'つながると取得します']
+    : ['取得先の URL を使えません', '設定を開く', 'https:// で始まる URL を入れてください'];
+}
 
 /**
  * While the widget is mounted: fetches and refreshes the forecast of its place while it is shown (Open-Meteo only), and
@@ -88,8 +105,12 @@ export function useForecast(d: Dashboard, id: string, adapter?: ForecastAdapter)
   const where = computed(() => whereOf(d, id));
   const key = (): string => {
     const w = where.value;
-    const ok = live.value && d.ui.online && apiUrlOk(api.value);
-    return keyOf(w.name, ok ? forecastUrl(api.value, w.lat, w.lng) : '');
+    // 現在地で位置がまだ無い: 許可の答え（ブラウザから後で届く）か位置を待つ間は取らない（先に東京の座標で1回取らない。
+    // review 2026-12-16 #45）。その間は許可のお願いのカードか読み込み中. 断られた・位置を取れなかったときは東京で取る.
+    const geo = sunRuntime(d);
+    const locating = d.cfgOf(id, 'loc') === SUN_HERE && !geo.geo && !geo.miss && permOf(d, 'geo') !== 'no';
+    const ok = live.value && d.ui.online && apiUrlOk(api.value) && !locating;
+    return keyOf(cacheName(w.name, api.value), ok ? forecastUrl(api.value, w.lat, w.lng) : '');
   };
   useSunGeo(d, id, () => (live.value ? d.cfgOf(id, 'loc') : null), WX_GEO_ASK);
   const opts = {
@@ -104,7 +125,7 @@ export function useForecast(d: Dashboard, id: string, adapter?: ForecastAdapter)
   const place = forecastSource.use(d, id, key, opts);
   const forecast = computed<Forecast | null>(() => {
     if (!live.value) return null;
-    const name = where.value.name;
+    const name = cacheName(where.value.name, api.value);
     // 場所を変えた直後は、前の場所の予報を出さない（その場所の残した予報か、届くまで読み込み中）.
     if (nameOfKey(place.key) === name) return place.val;
     void place.at;
@@ -118,8 +139,13 @@ export function useForecast(d: Dashboard, id: string, adapter?: ForecastAdapter)
     if (!f && (st === 'ok' || st === 'stale')) return 'load';
     return st;
   });
+  const why = computed<'' | 'offline' | 'url'>(() => {
+    if (!live.value) return '';
+    if (!apiUrlOk(api.value)) return 'url';
+    return !d.ui.online && !forecast.value ? 'offline' : '';
+  });
   return {
-    live, place, forecast, state,
+    live, place, forecast, state, why,
     last: computed(() => forecast.value?.at ?? null),
     retry: () => { forecastSource.retry(d, id, key(), opts); },
   };

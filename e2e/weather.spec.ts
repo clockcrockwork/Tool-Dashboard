@@ -101,6 +101,35 @@ test('取れなければ失敗（まだ取得できていません）。もう�
   await expect(vals(page)).toHaveText(['8°', '13°', '19°', '58%']);
 });
 
+test('失敗のあと、オンラインに戻って自動で取れたら失敗の覆いを外す（review 2026-12-16 #45）', async ({ page, context }) => {
+  const a = await api(page);
+  a.fail = true;
+  await open(page, ['weather', 'rain'], { ...live('weather'), ...live('rain') });
+  await expect(w(page, 'weather')).toHaveClass(/\bs-err\b/);
+  await expect(w(page, 'rain')).toHaveClass(/\bs-err\b/);
+  // 予報が無いままオフライン: 理由を出し、押しても何もできない「もう一度」は出さない。読み上げも「前回の内容」と言わない.
+  await context.setOffline(true);
+  await expect(w(page, 'weather').locator('.stm')).toContainText('オフラインです');
+  await expect(w(page, 'weather').locator('.stm').getByRole('button')).toHaveCount(0);
+  await expect(w(page, 'weather').locator('.cdot + .vh')).toHaveText('オフラインです');
+  a.fail = false;
+  const before = a.calls.length;
+  await context.setOffline(false);
+  await expect.poll(() => a.calls.length).toBeGreaterThan(before);
+  for (const k of ['weather', 'rain']) await expect(w(page, k)).not.toHaveClass(/\bs-err\b/);
+  await expect(vals(page)).toHaveText(['8°', '13°', '19°', '58%']);
+});
+
+test('取得先の URL が使えないときは理由と「設定を開く」', async ({ page }) => {
+  const a = await api(page);
+  await open(page, ['weather'], { weather: { v: 1, cfg: { fd: 'Open-Meteo', api: 'http://plain.example/x' } } });
+  const stm = w(page, 'weather').locator('.stm');
+  await expect(stm).toContainText('取得先の URL を使えません');
+  await stm.getByRole('button', { name: '設定を開く' }).click();
+  await expect(page.locator('.sheet.open[aria-label="ウィジェットの設定"]')).toBeVisible();
+  expect(a.calls).toHaveLength(0);
+});
+
 test('オフラインでは前回の内容を塗った点で残し、再読み込みしても端末に残した予報を出す', async ({ page, context }) => {
   const a = await api(page);
   await open(page, ['weather'], live('weather'));
@@ -125,5 +154,7 @@ test('現在地: 許可されていれば、丸めた位置で取る', async ({ 
   await expect.poll(() => a.calls.map(u => u.searchParams.get('latitude'))).toContain('34.99');
   const last = a.calls.at(-1);
   expect([last?.searchParams.get('latitude'), last?.searchParams.get('longitude')]).toEqual(['34.99', '135.76']);
+  // 位置が分かるまで待つので、先に東京の座標では取らない（review 2026-12-16 #45）.
+  expect(a.calls.map(u => u.searchParams.get('latitude'))).toEqual(['34.99']);
   await expect(vals(page)).toHaveText(['8°', '13°', '19°', '58%']);
 });
