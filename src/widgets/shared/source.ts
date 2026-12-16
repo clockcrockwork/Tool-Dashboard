@@ -45,7 +45,14 @@ export function sampleAdapter<T>(get: (key: string) => T, ms = 1100): SourceAdap
  * display test), so the failure of the newest fetch ends it as 失敗 — also a fetch for another key started meanwhile
  * (review 2026-12-08 #26: it stayed 「読み込み中」).
  */
-export type SourcePlace<T> = { key: string; val: T; at: number; busy: boolean; again?: boolean; st: SourceState; retrying?: boolean };
+/**
+ * `forced`: `st` was chosen by the display test (`setState`) and is kept by the fetches; a 失敗 that a fetch ended in is not
+ * forced, so the next fetch shows 更新中 and its success ends it (review 2026-12-16 #45: it stayed 「取得できませんでした」
+ * over the new forecast).
+ */
+export type SourcePlace<T> = {
+  key: string; val: T; at: number; busy: boolean; again?: boolean; st: SourceState; retrying?: boolean; forced?: boolean;
+};
 /** `st`: the state the display test chose (`setState`); a placement made later starts in it. */
 export type SourceRuntime<T> = { st: SourceState; places: Record<string, SourcePlace<T>> };
 
@@ -77,6 +84,13 @@ export type SourceDef<T> = Readonly<{
   refreshMs: number | null;
   /** The value is empty (→ 空). */
   empty?: (v: T) => boolean;
+  /**
+   * When the initial value arrived (ms; 0: never — fetched as soon as it is shown). Without it, the initial value counts as
+   * arrived when the placement is made (the sample is there from the start). P4b: a saved forecast's own time.
+   */
+  initialAt?: (v: T) => number;
+  /** Keys for which nothing is fetched (P4b: offline, or 「現在地」 before the position is known). A running fetch stops. */
+  skip?: (key: string) => boolean;
 }>;
 
 export function externalSource<T>(def: SourceDef<T>): Source<T> {
@@ -105,27 +119,30 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const r = runtime(d);
     let p = r.places[id];
     if (!p) {
-      r.places[id] = { key, val: def.initial(key), at: d.now(), busy: false, st: r.st };
+      const val = def.initial(key);
+      r.places[id] = { key, val, at: def.initialAt ? def.initialAt(val) : d.now(), busy: false, st: r.st, forced: r.st !== 'ok' };
       p = r.places[id];
     }
     return p;
   };
   /** After a fetch: the state it settles in (a state forced by the display test is kept). */
   const settle = (r: SourcePlace<T>, val: T): void => {
-    if (r.st === 'load' || r.st === 'stale') r.st = def.empty?.(val) ? 'empty' : 'ok';
+    if (r.st === 'load' || r.st === 'stale') { r.st = def.empty?.(val) ? 'empty' : 'ok'; r.forced = false; }
     r.retrying = false;
   };
   /** After the newest fetch failed: 更新中, or 読み込み中 that 「もう一度」 set, becomes 失敗. */
   const failed = (r: SourcePlace<T>, again = false): void => {
-    if (r.st === 'stale' || (r.st === 'load' && (again || r.retrying))) r.st = 'err';
+    if (r.st === 'stale' || (r.st === 'load' && (again || r.retrying))) { r.st = 'err'; r.forced = false; }
     r.retrying = false;
   };
 
   const retry = (d: Dashboard, id: string, key: string, opts: SourceOpts<T> = {}): void => {
+    if (def.skip?.(key)) return;
     const p = place(d, id, key);
     const r = p;
     r.st = 'load';
     r.retrying = true;
+    r.forced = false;
     const g = nextGen(p);
     const adapter = opts.adapter ?? def.adapter();
     p.again = false;
@@ -172,8 +189,9 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
       const run = { ac: new AbortController(), key: k, g: nextGen(p), again };
       running = run;
       p.busy = true;
-      // 取り直す間は「更新中」（前の内容を薄く残す）. 表示テストで決めた状態（失敗など）は上書きしない.
-      if (r.st === 'ok') r.st = 'stale';
+      // 取り直す間は「更新中」（前の内容を薄く残す）. 取得の失敗からも（成功すれば失敗の覆いが消える）。
+      // 表示テストで決めた状態（失敗など）は上書きしない.
+      if (r.st === 'ok' || (r.st === 'err' && !r.forced)) r.st = 'stale';
       adapter.fetch(k, run.ac.signal).then((val) => {
         // 古い応答（止めた後・表示されなくなった後・取るものが変わった後に届いたもの）は捨てる.
         if (stopped || running !== run || !latest(p, run.g) || !isShown(d, id) || key() !== k) return;
@@ -186,6 +204,11 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
         running = null;
         p.busy = false;
         failed(r, run.again);
+        // 自分から取り直す取り先（P4b 天気）は、失敗しても次の間隔でもう一度取る（表示し直すまで止まったままにしない）.
+        if (!stopped && refreshMs !== null) {
+          if (timer !== null) clearTimeout(timer);
+          timer = setTimeout(() => { timer = null; sync(); }, refreshMs);
+        }
       });
     };
     function sync(): void {
@@ -193,6 +216,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
       if (timer !== null) { clearTimeout(timer); timer = null; }
       if (!isShown(d, id)) { cancel(true); return; }
       const k = key();
+      if (def.skip?.(k)) { cancel(true); return; }
       if (p.again) { p.again = false; start(k, true); return; }
       if (p.key !== k) { start(k); return; }
       if (running) return;
@@ -217,7 +241,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     setState: (d, st) => {
       const r = runtime(d);
       r.st = st;
-      for (const p of Object.values(r.places)) { p.st = st; p.retrying = false; }
+      for (const p of Object.values(r.places)) { p.st = st; p.retrying = false; p.forced = st !== 'ok'; }
     },
   };
 }

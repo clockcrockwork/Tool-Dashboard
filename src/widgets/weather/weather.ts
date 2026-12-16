@@ -6,12 +6,14 @@ import { iconPath } from '../../app/registry/icons';
 import { hhmm } from '../shared/guards';
 import { SAMPLE_HOURS, SAMPLE_HUM, SAMPLE_PARTS, SAMPLE_WEEK } from './sample';
 
-export type WxIcon = 'sun' | 'cloud' | 'rain' | 'moon';
+export type WxIcon = 'sun' | 'cloud' | 'rain' | 'moon' | 'snow';
 export const WX_ICON: Readonly<Record<WxIcon, readonly [label: string, d: string]>> = {
   sun: ['晴れ', iconPath('sun')],
   cloud: ['くもり', 'M7.5 18a4 4 0 0 1-.6-7.95A5.5 5.5 0 0 1 17.6 9.6 4.2 4.2 0 0 1 17 18z'],
   rain: ['雨', 'M8 15a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 18 8.5a3.2 3.2 0 0 1-.5 6.5zM9 18v2M13 18v2M17 18v2'],
   moon: ['晴れ（夜）', iconPath('moon')],
+  /** P4b: 取得した予報の雪（見本には無い）. くもりの形に3つの点. */
+  snow: ['雪', 'M8 15a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 18 8.5a3.2 3.2 0 0 1-.5 6.5zM9 19h.01M13 19h.01M17 19h.01'],
 };
 
 export type Tiers = { hours: boolean; week: boolean };
@@ -74,8 +76,9 @@ export function stateClass(st: WxState): string {
 }
 
 /** [message, action label, sub line] for the state overlay `.sto .stm`. */
-export function stateText(st: WxState, t: number): readonly [string, string, string] {
+export function stateText(st: WxState, t: number, last?: number | null): readonly [string, string, string] {
   if (st === 'empty') return ['まだ何もありません', '接続する', ''];
-  if (st === 'err') return ['取得できませんでした', 'もう一度', '最終更新 ' + hhmm(t - 42 * 60000)];
+  // 見本は「42分前」の作り話（プロトタイプ）. 取得した内容があればその時刻、無ければ書かない（P4b）.
+  if (st === 'err') return ['取得できませんでした', 'もう一度', last === undefined ? '最終更新 ' + hhmm(t - 42 * 60000) : last === null ? 'まだ取得できていません' : '最終更新 ' + hhmm(last)];
   return ['', '', ''];
 }

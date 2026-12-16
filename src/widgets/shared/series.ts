@@ -33,6 +33,8 @@ export type ManualRead = Readonly<{ points: Point[]; bad: number[] }>;
  */
 const ITEM = /^(.*?)([\s:：=＝]*)((?:(?<=^|[\s:：=＝])[-+－＋−ー])?(?:[\d０-９][\d０-９,，.．]*|[.．][\d０-９]+)%?)$/;
 const GLUED = /[0-9０-９A-Za-zＡ-Ｚａ-ｚ.,，．+\-－＋−]$/;
+/** 範囲・符号の記号で終わるラベル（`3 - 4`・`1〜 5`）: 区切りがあっても範囲か符号の書き間違いなので読まない（P4a レビューの nit、P4b で）. */
+const RANGE_END = /[-－＋+−~～〜]$/;
 
 /**
  * 手入力の値. 区切りは改行・`,`・`、`（数の中の桁区切りと紛れないよう、`,` のあとに空白か文字が続くときだけ区切る:
@@ -46,7 +48,7 @@ export function parseManual(text: string): ManualRead {
     const m = ITEM.exec(it);
     const label = (m?.[1] ?? '').trim();
     // ラベルと値が区切りなしで続き、ラベルが英数字・記号で終わる（`1e5`・`3-4`・`0x10`）なら読み違えるので読まない
-    const glued = !!m && label !== '' && !m[2] && GLUED.test(label);
+    const glued = !!m && label !== '' && ((!m[2] && GLUED.test(label)) || RANGE_END.test(label));
     const v = m && !glued ? readNum(m[3] ?? '') : null;
     if (v === null) { bad.push(i + 1); return; }
     points.push({ label: label || String(points.length + 1), v });

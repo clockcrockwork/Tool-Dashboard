@@ -46,9 +46,10 @@ describe('priv (人前では隠すの既定、仕様書 3章)', () => {
 });
 
 describe('states / net / perm (共通枠が登録から出すもの)', () => {
-  it('external-data kinds with the 5 states are the ones the prototype has (天気・GitHub PR・RSS)', () => {
+  it('external-data kinds with the 5 states are the ones the prototype has (天気・GitHub PR・RSS), and 傘 from P4b', () => {
     const overlay = defs.filter(r => r.states.some(s => OVERLAY_STATES.includes(s))).map(r => r.id).sort();
-    expect(overlay).toEqual(['github', 'rss', 'weather']);
+    // P4b: 傘も Open-Meteo から取るので、取得中・失敗を出す（docs/lgd/p4.md「P4b 天気・傘」）.
+    expect(overlay).toEqual(['github', 'rain', 'rss', 'weather']);
     for (const id of overlay) expect(def(id).states).toEqual(expect.arrayContaining(['load', 'stale', 'empty', 'err']));
   });
   it('net: data kinds can show old content; kinds with permissions can wait for one; nothing else claims them', () => {

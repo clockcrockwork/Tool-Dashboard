@@ -36,6 +36,11 @@ export type Field = Readonly<{
   on?: readonly [string, readonly string[]];
   /** `sg` whose choices are the placements of this kind (P4a: グラフの「表」). The value is a placement ID, '' = the first. */
   pick?: string;
+  /**
+   * Where the widget sends requests (P4b: 天気・傘の「取得先の URL」). A value other than the default is never taken from a
+   * read file (review 2026-12-16 #45): it falls back to the default, and the confirmation says so. Typed in the settings only.
+   */
+  dest?: boolean;
 }>;
 export type Category = '時間' | '予定と記録' | '情報' | '道具' | 'ローカルAI' | 'データ表示';
 export type NetKind = '' | 'data' | 'dl' | 'own';
@@ -140,12 +145,26 @@ function chartFields(o: readonly string[], title?: string, unit?: string): Field
   ];
 }
 
+/**
+ * 天気・傘の取り先（P4b、docs/lgd/p4.md「P4b 天気・傘」）. 既定は見本（未接続の輪。何も外へ送らない）。
+ * Open-Meteo を選ぶと「場所」と「取得先の URL」が出る（自分で立てた取得先にも変えられる。実装ガイド 7.1）.
+ */
+const WX_FD = ['見本', 'Open-Meteo'] as const;
+const WX_PLACES = ['東京', '大阪', '札幌', '福岡', '那覇', '現在地'] as const;
+function forecastFields(): Field[] {
+  return [
+    { k: 'fd', t: 'sg', l: 'データ', o: WX_FD, d: '見本' },
+    { k: 'loc', t: 'sg', l: '場所', o: WX_PLACES, d: '東京', on: ['fd', ['Open-Meteo']] },
+    { k: 'api', t: 'tx', l: '取得先の URL', d: 'https://api.open-meteo.com/v1/forecast', dest: true, on: ['fd', ['Open-Meteo']] },
+  ];
+}
+
 /** `y` is the current year (countdown default date). */
 function base(y: number): Record<string, Base> {
   return {
     clock: { n: '時計', pg: true, s: [2, 1], f: [{ k: 'sec', t: 'tg', l: '秒を表示', d: true }, { k: 'h12', t: 'tg', l: '12時間表示', d: false }] },
-    weather: { n: '天気', s: [2, 1], f: [{ k: 'unit', t: 'sg', l: '単位', o: ['°C', '°F'], d: '°C' }] },
-    rain: { n: '傘', s: [2, 1], f: [{ k: 'demo', dev: true, t: 'sg', l: 'サンプル', o: ['あとで降る', 'いま雨', '降らない'], d: 'あとで降る' }] },
+    weather: { n: '天気', s: [2, 1], f: [...forecastFields(), { k: 'unit', t: 'sg', l: '単位', o: ['°C', '°F'], d: '°C' }] },
+    rain: { n: '傘', s: [2, 1], f: [...forecastFields(), { k: 'demo', dev: true, t: 'sg', l: 'サンプル', o: ['あとで降る', 'いま雨', '降らない'], d: 'あとで降る', on: ['fd', ['見本']] }] },
     sun: { n: '日の出・日の入り', s: [2, 1], f: [{ k: 'loc', t: 'sg', l: '場所', o: ['東京', '大阪', '札幌', '福岡', '那覇', '現在地'], d: '東京' }] },
     gantt: { n: 'タイムスケジュール', s: [4, 1], f: [{ k: 'now', t: 'tg', l: '現在時刻の線', d: true }] },
     todo: { n: 'TODO', vd: true, s: [2, 2], f: [{ k: 'hide', t: 'tg', l: '完了を隠す', d: false }, { k: 'bar', t: 'tg', l: '定型ボタンを表示', d: false }] },
@@ -225,7 +244,8 @@ const EXTERNAL: readonly WidgetState[] = ['load', 'stale', 'empty', 'err', 'old'
  */
 const STATES: Readonly<Record<string, readonly WidgetState[]>> = {
   weather: [...EXTERNAL, 'perm'], github: EXTERNAL, rss: EXTERNAL,
-  rain: ['old', 'perm'], today: ['old'],
+  // P4b: 傘も Open-Meteo から取るので、天気と同じ5つの状態を持つ.
+  rain: [...EXTERNAL, 'perm'], today: ['old'],
   sun: ['perm'], alarm: ['perm'], pomo: ['perm'], countdown: ['perm'], habit: ['perm'], agenda: ['perm'], recorder: ['perm'], share: ['perm'], clip: ['perm'],
   // P2d-2: スクリプトの入力「クリップボード」の許可のお願い（プロトタイプ `pq.script`。プロトタイプの META には `p:clipboard` が無い）.
   script: ['perm'],
@@ -233,12 +253,12 @@ const STATES: Readonly<Record<string, readonly WidgetState[]>> = {
 
 const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true });
 /**
- * `refresh` per kind: clocks tick every second. Weather uses a provisional 30-minute freshness for its sample data
- * (no value in the design; revisit with the real source in P4). Other external data has no interval until P4.
+ * `refresh` per kind: clocks tick every second. Weather and 傘 refresh a forecast older than 30 minutes while shown (P4b:
+ * Open-Meteo updates its model hourly; the design gives no value). Other external data has no interval until its P4 stage.
  */
 const REFRESH: Readonly<Record<string, Refresh>> = {
   clock: VISIBLE_ONLY(1), world: VISIBLE_ONLY(1), gantt: VISIBLE_ONLY(60), countdown: VISIBLE_ONLY(60),
-  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(null), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(null), today: VISIBLE_ONLY(null),
+  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(30 * 60), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(null), today: VISIBLE_ONLY(null),
   // P2a: 残り・経過・勤務時間・今の位置の描き直し（計算は終わる時刻・始めた時刻から。鳴る・終わるは表示に関係なく時刻どおり）.
   pomo: VISIBLE_ONLY(1), stopwatch: VISIBLE_ONLY(0.1), punch: VISIBLE_ONLY(1), timelog: VISIBLE_ONLY(60),
   // P2b: 今日の印・「今日」「明日」は日付で変わる（日が変わったら描き直す）。録音は録音中だけ経過と入力レベルを描き直す（計算は始めた時刻から）.

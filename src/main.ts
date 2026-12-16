@@ -5,6 +5,7 @@ import './app/styles/index.css';
 import { Dashboard, type SaveResult } from './app/store/store';
 import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
+import { setForecastCache, storageForecastCache } from './widgets/weather/adapter';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -74,6 +75,8 @@ if (import.meta.env.DEV) (window as Window & { __lgdDash?: Dashboard }).__lgdDas
 const owner = webLockOwner(browserLocks());
 // 知らせた発火の記録（タブ間で共有し、担当が移っても同じ発火を二度知らせない、fired.ts）.
 const fired = storageFiredLog(window.localStorage);
+// 天気・傘の最後の予報（端末に残す。書き出し・読み込みの対象外、weather/adapter.ts）.
+setForecastCache(storageForecastCache(window.localStorage));
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.

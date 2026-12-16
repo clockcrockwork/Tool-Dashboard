@@ -29,6 +29,7 @@ import { SI } from './sheetIcons';
 import { openSel } from './selectMenu';
 import { WIDGET_CFG_CONFIRM } from '../../../widgets';
 import { linkFieldErr } from '../../../widgets/links/links';
+import { OPEN_METEO_CREDIT } from '../../../widgets/weather/forecast';
 
 const d = useDash();
 const st = sheetState(d);
@@ -64,6 +65,13 @@ const usesOther = computed(() => !!sel.value && d.ownerOf(sel.value) !== sel.val
 const ownerVeils = computed(() => (sel.value && usesOther.value && !d.veilOf(sel.value) ? d.nameOf(d.ownerOf(sel.value)) : ''));
 /** 「記録」 names a placement that uses another record itself (another tab, a file): not in effect (`ownerOf` is one step). */
 /** A placement this one reads (グラフの「表」, P4a) hides in public and this one does not: it hides too (レビュー 2026-12-15 #44). */
+/** 天気・傘を Open-Meteo から取るとき（P4b）: 何を外へ送るかと出典. */
+const wxNote = computed(() => {
+  const id = sel.value;
+  if (!id || !['weather', 'rain'].includes(kindOf(id)) || d.cfgOf(id, 'fd') !== 'Open-Meteo') return '';
+  const here = d.cfgOf(id, 'loc') === '現在地' ? '丸めた位置（約1km）' : '都市の位置';
+  return here + 'を取得先に送ります。位置は保存しません。最後の予報だけをこの端末に残します（書き出しには入りません）。' + OPEN_METEO_CREDIT;
+});
 const readVeils = computed(() => {
   const id = sel.value;
   if (!id || d.veilOf(id)) return '';
@@ -184,6 +192,7 @@ function onFile(e: Event, itemId: number): void {
         <div v-else-if="fv.kind === 'rg'" class="cvr"><input class="rg" type="range" :min="fv.f.min" :max="fv.f.max" :aria-label="fv.f.l" :value="Number(fv.v)" @input="setField(fv.f.k, Number(val($event)))"><span class="cap num u-tr ws-fval">{{ fv.v }}</span></div>
       </FieldRow>
     </template>
+    <p v-if="wxNote" class="cap u-m-b6">{{ wxNote }}</p>
     <p v-if="readVeils" class="cap u-m-b6">{{ readVeils }}が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</p>
 
     <template v-if="hasItems && sel">

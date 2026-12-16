@@ -29,6 +29,9 @@ describe('手入力の値（P4a）', () => {
     expect(parseManual('Q1 15').points).toEqual([{ label: 'Q1', v: 15 }]);
     // 区切りなしで英数字・記号に続く数は、ラベルの一部か読み違いか分からないので読まない
     for (const t of ['1e5', '3-4', '0x10', 'Q15', '1.2.3', 'a-5']) expect(parseManual(t)).toEqual({ points: [], bad: [1] });
+    // 区切りがあっても、範囲・符号の記号で終わるラベルは読まない（`3 - 4` を「3 -」と 4 にしない）.
+    for (const t of ['3 - 4', '1〜 5', 'a ~ 2', '月 + 3']) expect(parseManual(t)).toEqual({ points: [], bad: [1] });
+    expect(parseManual('A: -3').points).toEqual([{ label: 'A', v: -3 }]);
   });
   it('readNum は数だけ', () => {
     expect(readNum('1e3')).toBe(1000);
