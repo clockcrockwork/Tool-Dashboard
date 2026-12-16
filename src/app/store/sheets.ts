@@ -9,6 +9,8 @@ import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type
 import { colIndex, parseManual, parseRatio } from '../../widgets/shared/series';
 import { apiUrlOk, OPEN_METEO_CREDIT, OPEN_METEO_URL } from '../../widgets/weather/forecast';
 import { currentForecastCache } from '../../widgets/weather/adapter';
+import { clearToken } from '../../widgets/github/token';
+import { repoOf } from '../../widgets/github/github';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
@@ -285,6 +287,8 @@ export function resetAll(d: Dashboard): void {
   for (const id of d.g.order) d.cfg[id] = {};
   // 端末に残した天気の予報も消す（場所のおおよそが分かる。元に戻すでは戻らない。次に表示したとき取り直す）.
   currentForecastCache().clear();
+  // GitHub のトークンも消す（この端末にだけ置いた認証情報。元に戻すでは戻らない、P4c）.
+  clearToken();
   d.go(0, false);
   d.undoable('初期状態に戻しました');
 }
@@ -719,6 +723,11 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
     // P4b: 取得先の URL（既定は Open-Meteo）. 使えない URL のあいだは取得しない（ウィジェットは「失敗」）.
     if (!v) return { err: '取得先の URL を入れてください（既定: ' + OPEN_METEO_URL + '）' };
     return apiUrlOk(v) ? { hint: v === OPEN_METEO_URL ? OPEN_METEO_CREDIT : '自分で立てた Open-Meteo など、同じ形で答える取得先' } : { err: '「https://」で始まる URL を入れてください' };
+  }
+  if (kind === 'github' && k === 'repo') {
+    // P4c: GitHub の名前に使える文字だけ（URL の道に入る）。github.com の URL も読む.
+    const r = repoOf(raw);
+    return r ? { hint: 'GitHub の API から ' + r + ' のプルリクエストを取ります' } : { err: '「owner/repo」の形で入れてください' };
   }
   if (CHART_KINDS.includes(kind) && k === 'vals') {
     const r = parseManual(v);

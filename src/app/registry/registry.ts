@@ -179,7 +179,12 @@ function base(y: number): Record<string, Base> {
     alarm: { n: 'アラーム', s: [2, 1], f: [{ k: 'a1', t: 'tm', l: 'アラーム1の時刻', d: '07:00' }, { k: 'a2', t: 'tm', l: 'アラーム2の時刻', d: '22:30' }] },
     toast: { n: 'トースト通知', s: [2, 1], f: [{ k: 'pos', t: 'sg', l: '表示位置', o: ['上', '下'], d: '上' }, { k: 'dur', t: 'st', l: '表示秒数', min: 2, max: 8, d: 3, u: '秒' }] },
     bar: { n: '棒グラフ', s: [3, 2], f: chartFields(FD3, '集中時間', 'h') },
-    github: { n: 'GitHub PR', s: [3, 2], f: [] },
+    // 設定「データ」（P4c、docs/lgd/p4.md「P4c GitHub PR」）: 既定は見本（未接続の輪。何も外へ送らない）。GitHub を選ぶと
+    // 「リポジトリ」が出る。トークンは設定に入れない（この端末にだけ置く。`widgets/github/token.ts`）.
+    github: { n: 'GitHub PR', s: [3, 2], f: [
+      { k: 'fd', t: 'sg', l: 'データ', o: ['見本', 'GitHub'], d: '見本' },
+      { k: 'repo', t: 'tx', l: 'リポジトリ（owner/repo）', d: '', on: ['fd', ['GitHub']] },
+    ] },
     calc: { n: '電卓', s: [2, 3], f: [] },
     rss: { n: 'RSS', s: [3, 3], f: [] },
     color: { n: 'カラーピッカー', s: [3, 2], f: [] },
@@ -254,11 +259,12 @@ const STATES: Readonly<Record<string, readonly WidgetState[]>> = {
 const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true });
 /**
  * `refresh` per kind: clocks tick every second. Weather and 傘 refresh a forecast older than 30 minutes while shown (P4b:
- * Open-Meteo updates its model hourly; the design gives no value). Other external data has no interval until its P4 stage.
+ * Open-Meteo updates its model hourly; the design gives no value). GitHub PR: 10 minutes (P4c: 6 per hour per placement,
+ * well within the 60 an hour GitHub allows without a token). Other external data has no interval until its P4 stage.
  */
 const REFRESH: Readonly<Record<string, Refresh>> = {
   clock: VISIBLE_ONLY(1), world: VISIBLE_ONLY(1), gantt: VISIBLE_ONLY(60), countdown: VISIBLE_ONLY(60),
-  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(30 * 60), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(null), today: VISIBLE_ONLY(null),
+  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(30 * 60), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(10 * 60), today: VISIBLE_ONLY(null),
   // P2a: 残り・経過・勤務時間・今の位置の描き直し（計算は終わる時刻・始めた時刻から。鳴る・終わるは表示に関係なく時刻どおり）.
   pomo: VISIBLE_ONLY(1), stopwatch: VISIBLE_ONLY(0.1), punch: VISIBLE_ONLY(1), timelog: VISIBLE_ONLY(60),
   // P2b: 今日の印・「今日」「明日」は日付で変わる（日が変わったら描き直す）。録音は録音中だけ経過と入力レベルを描き直す（計算は始めた時刻から）.

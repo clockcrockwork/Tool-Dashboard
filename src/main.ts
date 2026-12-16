@@ -6,6 +6,7 @@ import { Dashboard, type SaveResult } from './app/store/store';
 import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { setForecastCache, storageForecastCache } from './widgets/weather/adapter';
+import { setTokenStore, storageTokenStore } from './widgets/github/token';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -77,6 +78,7 @@ const owner = webLockOwner(browserLocks());
 const fired = storageFiredLog(window.localStorage);
 // 天気・傘の最後の予報（端末に残す。書き出し・読み込みの対象外、weather/adapter.ts）.
 setForecastCache(storageForecastCache(window.localStorage));
+setTokenStore(storageTokenStore(window.localStorage));
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.
