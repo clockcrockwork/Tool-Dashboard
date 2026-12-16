@@ -17,6 +17,7 @@ import type { Dashboard } from '../../app/store/store';
 import { isShown } from '../../app/store/visibility';
 import { sampleAdapter, type WeatherAdapter, type WxTier } from './adapter';
 import type { Tiers, WxState } from './weather';
+import { forecastSource } from './feed';
 
 /** Data older than this is refreshed when (and only while) it is shown. */
 /** Freshness of the weather tiers; single source: the registry `refresh` (実装ガイド 4章). */
@@ -64,6 +65,8 @@ export function weatherPlace(d: Dashboard, id: string): WeatherPlace {
 /** Display test hook: force one of the 5 states. */
 export function setWeatherState(d: Dashboard, st: WxState): void {
   weatherRuntime(d).st = st;
+  // P4b: Open-Meteo から取っている天気・傘にも当てる.
+  forecastSource.setState(d, st);
 }
 
 export function weatherState(d: Dashboard): WxState {
@@ -80,6 +83,8 @@ export function retryWeather(d: Dashboard, ms = 1400): void {
 export type WeatherTierOptions = Readonly<{
   adapter?: WeatherAdapter;
   refreshMs?: number;
+  /** The sample's tiers are simulated only while this holds (P4b: not while the forecast is fetched from Open-Meteo). */
+  on?: () => boolean;
 }>;
 
 const TIERS: readonly WxTier[] = ['base', 'hours', 'week'];
@@ -99,7 +104,7 @@ export function useWeatherTiers(d: Dashboard, id: string, tiers: () => Tiers, op
   let stopped = false;
 
   const wanted = (): Record<WxTier, boolean> => {
-    const shown = isShown(d, id);
+    const shown = isShown(d, id) && (opts.on?.() ?? true);
     const t = tiers();
     return { base: shown, hours: shown && t.hours, week: shown && t.week };
   };

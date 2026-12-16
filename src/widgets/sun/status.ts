@@ -16,7 +16,7 @@ import { reactive, watch } from 'vue';
 import type { Dashboard } from '../../app/store/store';
 import { isShown } from '../../app/store/visibility';
 import { openSelectMenu } from '../../app/store/overlays';
-import { askPerm, closePermAsk, permAskOf, permOf, setPermAsk, type AskOpts } from '../../app/runtime/permission';
+import { askPerm, closePermAsk, permAskOf, permOf, setPermAsk, type AskCopy, type AskOpts } from '../../app/runtime/permission';
 import { geoSource, type GeoPoint } from './geo';
 import { SUN_FALLBACK, SUN_GEO_ASK, SUN_GEO_FAIL, SUN_HERE, roundGeo } from './sun';
 
@@ -80,20 +80,20 @@ export function chooseCity(d: Dashboard, id: string): void {
 }
 
 /** The request of a placement: the kind's sentences, getting the position as the request, 「都市を選ぶ」 for both alternatives. */
-export function sunAsk(d: Dashboard, id: string): AskOpts {
+export function sunAsk(d: Dashboard, id: string, copy: AskCopy = SUN_GEO_ASK(SUN_FALLBACK)): AskOpts {
   const pick = (): void => {
     chooseCity(d, id);
     // 場所が「現在地」で位置が無い間はカードを出したまま（プロトタイプ `pq.sun` は状態から出す）。都市を選べば閉じる.
-    if (d.cfgOf(id, 'loc') === SUN_HERE && !sunRuntime(d).geo && permOf(d, 'geo') !== 'ok') askPerm(d, id, 'geo', sunAsk(d, id));
+    if (d.cfgOf(id, 'loc') === SUN_HERE && !sunRuntime(d).geo && permOf(d, 'geo') !== 'ok') askPerm(d, id, 'geo', sunAsk(d, id, copy));
   };
-  return { copy: SUN_GEO_ASK(SUN_FALLBACK), request: () => locate(d), alt: pick, noAlt: pick };
+  return { copy, request: () => locate(d), alt: pick, noAlt: pick };
 }
 
 /**
  * While the widget is mounted: when its place is 「現在地」 without a position, open the shared request (or, already allowed
  * and shown, get the position at once); when the place is changed to a city, close it. `loc` reads the setting 「場所」.
  */
-export function useSunGeo(d: Dashboard, id: string, loc: () => unknown): void {
+export function useSunGeo(d: Dashboard, id: string, loc: () => unknown, copy?: AskCopy): void {
   const rt = sunRuntime(d);
   watch(
     () => [loc() === SUN_HERE, !!rt.geo, permOf(d, 'geo'), d.veiled(id), isShown(d, id)] as const,
@@ -108,7 +108,7 @@ export function useSunGeo(d: Dashboard, id: string, loc: () => unknown): void {
       if (has || veiled || permAskOf(d, id) || rt.busy) return;
       // 許可済みのときに位置を取るのは表示中だけ。まだ聞いていない・断られたときのカードは出しておく（問い合わせはしない）.
       if (perm === 'ok' && !shown) return;
-      askPerm(d, id, 'geo', sunAsk(d, id));
+      askPerm(d, id, 'geo', sunAsk(d, id, copy));
     },
     { immediate: true, flush: 'sync' },
   );

@@ -2,11 +2,14 @@
 /**
  * 天気 (weather) — 2×1, net: data. 朝・昼・夜＋湿度、縦2以上で3時間ごと、縦2以上かつ横3以上または縦3以上で週間.
  * Prototype: Main.dc.html section data-w="weather" (markup 723–747), values `renderVals()` `wd`.
+ * 設定「データ」（P4b、docs/lgd/p4.md）: 見本（既定。段は約1秒の下書きのあとに出す模擬）・Open-Meteo（`feed.ts`）.
  */
 import { computed } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { stateClass, stateText, weatherTiers, weatherView } from './weather';
+import { forecastView } from './forecast';
+import { useForecast } from './feed';
 import { retryWeather, useWeatherTiers, weatherRuntime } from './status';
 import { BY_HOUR, BY_MINUTE, useShownBy } from '../shared/time';
 
@@ -19,18 +22,28 @@ const tiers = computed(() => {
   const pos = d.layout.value.pos[w.id];
   return weatherTiers(pos ? { w: pos.w, h: pos.h } : { w: def[0], h: def[1] }, !!d.g.off[w.id]);
 });
-// 段のデータは表示中のときだけ取りに行き・更新する（status.ts）. unmount で止まる.
-const place = useWeatherTiers(d, w.id, () => tiers.value);
+const feed = useForecast(d, w.id);
+// 見本の段のデータは表示中のときだけ取りに行き・更新する（status.ts）. unmount で止まる。Open-Meteo のときは模擬しない.
+const place = useWeatherTiers(d, w.id, () => tiers.value, { on: () => !feed.live.value });
 /** 予報は時の単位、失敗の「最終更新」は分の単位でしか変わらない（毎秒描き直さない、#30）. */
 const hour = useShownBy(d, w.id, BY_HOUR);
 const minute = useShownBy(d, w.id, BY_MINUTE);
-const v = computed(() => weatherView(new Date(hour.value), w.cfg('unit') === '°F', tiers.value, place.ready));
-const stc = computed(() => stateClass(rt.st));
-const st = computed(() => stateText(rt.st, rt.st === 'err' ? minute.value : 0));
+const unitF = computed(() => w.cfg('unit') === '°F');
+const v = computed(() => {
+  const f = feed.forecast.value;
+  if (!feed.live.value) return weatherView(new Date(hour.value), unitF.value, tiers.value, place.ready);
+  // Open-Meteo で予報がまだ無い（読み込み中・失敗）: 見本の値を覆いの下にも置かない（見本を本物に見せない）.
+  if (!f) return { parts: [], hum: '—', hoursWait: false, hoursOn: false, weekWait: false, weekOn: false, hours: [], week: [] };
+  return forecastView(f, hour.value, unitF.value, tiers.value);
+});
+const st = computed(() => (feed.live.value ? feed.state.value : rt.st));
+const stc = computed(() => stateClass(st.value));
+const msg = computed(() => stateText(st.value, st.value === 'err' ? minute.value : 0, feed.live.value ? feed.last.value : undefined));
+const retry = (): void => { if (feed.live.value) feed.retry(); else retryWeather(d); };
 </script>
 
 <template>
-  <WidgetFrame :state-class="stc" :st-msg="st[0]" :st-act="st[1]" :st-sub="st[2]" @retry="retryWeather(d)">
+  <WidgetFrame :state-class="stc" :st-msg="msg[0]" :st-act="msg[1]" :st-sub="msg[2]" :connected="feed.live.value" @retry="retry">
     <div class="in u-col u-jc u-g10">
       <div class="u-flex u-ac u-g8">
         <div v-for="wp in v.parts" :key="wp.l" class="wcol u-f1"><span class="cap">{{ wp.l }}</span><svg class="i wx-icon" role="img" :aria-label="wp.a" viewBox="0 0 24 24"><path :d="wp.d" /></svg><span class="num u-fs-xl u-fw3 wx-val">{{ wp.t }}</span></div>

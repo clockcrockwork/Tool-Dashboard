@@ -7,6 +7,7 @@ import { copyText } from './copy';
 import { reactive } from 'vue';
 import { DEFAULT_ORDER, REGISTRY, REGISTRY_ORDER, STARTER, type FieldValue, type Size, type WidgetDef } from '../registry/registry';
 import { colIndex, parseManual, parseRatio } from '../../widgets/shared/series';
+import { apiUrlOk, OPEN_METEO_CREDIT, OPEN_METEO_URL } from '../../widgets/weather/forecast';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
@@ -707,6 +708,11 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
     if (!v) return { hint: '済みの数と全部の数を / で区切ります（例: 3/8）' };
     return parseRatio(v) ? { hint: '済み/全部' } : { err: '「済み/全部」の形で、済みは全部以下・全部は1以上にしてください（例: 3/8）' };
   }
+  if ((kind === 'weather' || kind === 'rain') && k === 'api') {
+    // P4b: 取得先の URL（既定は Open-Meteo）. 使えない URL のあいだは取得しない（ウィジェットは「失敗」）.
+    if (!v) return { err: '取得先の URL を入れてください（既定: ' + OPEN_METEO_URL + '）' };
+    return apiUrlOk(v) ? { hint: v === OPEN_METEO_URL ? OPEN_METEO_CREDIT : '自分で立てた Open-Meteo など、同じ形で答える取得先' } : { err: '「https://」で始まる URL を入れてください' };
+  }
   if (CHART_KINDS.includes(kind) && k === 'vals') {
     const r = parseManual(v);
     if (r.bad.length) return { err: r.bad.map(n => String(n) + 'つ目').join('・') + 'の値を読めません。ラベルと値のあいだは空白をあけ、「ラベル 値」か数だけを書いてください（例: 月 3.5, Q1 4）' };
@@ -884,7 +890,8 @@ export function selectOptions(d: Dashboard, key: string): SelectOption[] {
   }
   if (key.startsWith('sunloc:')) {
     const id = key.slice('sunloc:'.length);
-    if (kindOf(id) !== 'sun') return [];
+    // 場所の設定（`loc`）を持つ種類（日の出・日の入り。P4b から天気・傘も）.
+    if (!defOf(id)?.f.some(f => f.k === 'loc' && f.o)) return [];
     const cur = d.cfgOf(id, 'loc');
     return (defOf(id)?.f.find(f => f.k === 'loc')?.o ?? []).map(c => ({ n: c, on: c === cur, tap: () => { d.setCfg(id, 'loc', c); } }));
   }

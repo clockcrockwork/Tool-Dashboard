@@ -36,7 +36,12 @@ const props = withDefaults(defineProps<{
   stSub?: string;
   /** Replaces the content (permission request, 準備中). Null: none. */
   cover?: WidgetCover | null;
-}>(), { id: undefined, heading: '', stateClass: '', stMsg: '', stAct: '', stSub: '', cover: null });
+  /**
+   * The content comes from a real source (P4b: 天気・傘 with Open-Meteo): no 未接続 ring while online (仕様書 2章: the ring
+   * marks the sample or an empty display). Offline the filled dot still shows (前回の内容).
+   */
+  connected?: boolean;
+}>(), { id: undefined, heading: '', stateClass: '', stMsg: '', stAct: '', stSub: '', cover: null, connected: false });
 const emit = defineEmits<{ retry: [] }>();
 
 const d = useDash();
@@ -89,7 +94,7 @@ const stCls = computed(() => (veiled.value ? '' : props.stateClass));
       <Icon :d="IC.eyeOff" />
       <button class="chip sm" :aria-label="name + 'を表示する'" @click="d.ui.peek = { ...d.ui.peek, [wid]: true }">表示する</button>
     </div>
-    <template v-if="net">
+    <template v-if="net && (offline || !connected)">
       <span class="cdot" :class="offline ? 'offl' : ''" aria-hidden="true" />
       <span class="vh">{{ offline ? 'オフライン。前回の内容です' : '未接続。見本のデータです' }}</span>
     </template>

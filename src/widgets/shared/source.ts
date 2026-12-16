@@ -77,6 +77,13 @@ export type SourceDef<T> = Readonly<{
   refreshMs: number | null;
   /** The value is empty (→ 空). */
   empty?: (v: T) => boolean;
+  /**
+   * When the initial value arrived (ms; 0: never — fetched as soon as it is shown). Without it, the initial value counts as
+   * arrived when the placement is made (the sample is there from the start). P4b: a saved forecast's own time.
+   */
+  initialAt?: (v: T) => number;
+  /** Keys for which nothing is fetched (P4b: offline, or 「現在地」 before the position is known). A running fetch stops. */
+  skip?: (key: string) => boolean;
 }>;
 
 export function externalSource<T>(def: SourceDef<T>): Source<T> {
@@ -105,7 +112,8 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
     const r = runtime(d);
     let p = r.places[id];
     if (!p) {
-      r.places[id] = { key, val: def.initial(key), at: d.now(), busy: false, st: r.st };
+      const val = def.initial(key);
+      r.places[id] = { key, val, at: def.initialAt ? def.initialAt(val) : d.now(), busy: false, st: r.st };
       p = r.places[id];
     }
     return p;
@@ -122,6 +130,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
   };
 
   const retry = (d: Dashboard, id: string, key: string, opts: SourceOpts<T> = {}): void => {
+    if (def.skip?.(key)) return;
     const p = place(d, id, key);
     const r = p;
     r.st = 'load';
@@ -193,6 +202,7 @@ export function externalSource<T>(def: SourceDef<T>): Source<T> {
       if (timer !== null) { clearTimeout(timer); timer = null; }
       if (!isShown(d, id)) { cancel(true); return; }
       const k = key();
+      if (def.skip?.(k)) { cancel(true); return; }
       if (p.again) { p.again = false; start(k, true); return; }
       if (p.key !== k) { start(k); return; }
       if (running) return;
