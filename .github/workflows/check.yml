@@ -34,7 +34,9 @@ jobs:
         run: npm run build
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The e2e suite (3 projects, about 460 tests) takes about 14 minutes on a hosted runner since P4a/P4b; with 15 the job
+    # was cancelled right after the last test (main 2026-12-15, PR #45). 30 leaves room for growth and one retry.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
