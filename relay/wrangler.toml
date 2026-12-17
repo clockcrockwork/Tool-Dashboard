@@ -1,0 +1,9 @@
+# RSS の中継（docs/lgd/p4.md「P4d RSS」、使い方は relay/README.md）.
+# デプロイ: npx wrangler deploy（relay/ で）。ALLOWED_ORIGINS に自分のダッシュボードのオリジンを入れる。
+name = "lgd-relay"
+main = "src/relay.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+# 例: "https://dash.example.com, http://localhost:5173"。空なら何も取らない（誰でも使える中継にしない）。
+ALLOWED_ORIGINS = ""

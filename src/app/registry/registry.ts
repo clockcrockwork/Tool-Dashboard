@@ -186,7 +186,12 @@ function base(y: number): Record<string, Base> {
       { k: 'repo', t: 'tx', l: 'リポジトリ（owner/repo）', d: '', on: ['fd', ['GitHub']] },
     ] },
     calc: { n: '電卓', s: [2, 3], f: [] },
-    rss: { n: 'RSS', s: [3, 3], f: [] },
+    // P4d（docs/lgd/p4.md「P4d RSS」）: 「データ」で 見本（既定）・中継。中継のときだけ「中継の URL」（`dest`: 読み込んだデータからは
+    // 取らない）。購読するフィードは設定シートの行で編集する記録（`widgets/rss/data.ts` の `subs`）.
+    rss: { n: 'RSS', s: [3, 3], f: [
+      { k: 'fd', t: 'sg', l: 'データ', o: ['見本', '中継'], d: '見本' },
+      { k: 'relay', t: 'tx', l: '中継の URL', d: '', dest: true, on: ['fd', ['中継']] },
+    ] },
     color: { n: 'カラーピッカー', s: [3, 2], f: [] },
     memo: { n: 'メモ', vd: true, s: [2, 2], f: [{ k: 'size', t: 'st', l: '文字サイズ', min: 12, max: 20, d: 14, u: 'px' }, { k: 'bar', t: 'tg', l: '書式ボタンを表示', d: true }, { k: 'count', t: 'tg', l: '文字数を表示', d: false }, { k: 'expand', t: 'tg', l: 'スマホで入力時に前面表示', d: true }] },
     pie: { n: '円グラフ', s: [2, 1], f: chartFields(FD3) },
@@ -264,7 +269,7 @@ const VISIBLE_ONLY = (every: number | null): Refresh => ({ every, visible: true 
  */
 const REFRESH: Readonly<Record<string, Refresh>> = {
   clock: VISIBLE_ONLY(1), world: VISIBLE_ONLY(1), gantt: VISIBLE_ONLY(60), countdown: VISIBLE_ONLY(60),
-  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(30 * 60), rss: VISIBLE_ONLY(null), github: VISIBLE_ONLY(10 * 60), today: VISIBLE_ONLY(null),
+  weather: VISIBLE_ONLY(30 * 60), rain: VISIBLE_ONLY(30 * 60), rss: VISIBLE_ONLY(30 * 60), github: VISIBLE_ONLY(10 * 60), today: VISIBLE_ONLY(null),
   // P2a: 残り・経過・勤務時間・今の位置の描き直し（計算は終わる時刻・始めた時刻から。鳴る・終わるは表示に関係なく時刻どおり）.
   pomo: VISIBLE_ONLY(1), stopwatch: VISIBLE_ONLY(0.1), punch: VISIBLE_ONLY(1), timelog: VISIBLE_ONLY(60),
   // P2b: 今日の印・「今日」「明日」は日付で変わる（日が変わったら描き直す）。録音は録音中だけ経過と入力レベルを描き直す（計算は始めた時刻から）.

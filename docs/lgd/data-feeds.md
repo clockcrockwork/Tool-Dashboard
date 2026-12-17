@@ -149,3 +149,19 @@ const todoFeed: Feed<Gauge> = {
 
 - 見本（`status.ts` の `githubSource`）はそのまま残し、GitHub から取っている間は見本の取得を止める（キーを空にする）。
 - 取った PR は端末に残さない（6章の天気と違う。非公開のリポジトリの題名を残さないため）。
+
+## 8. 外部の取り先（P4d RSS、2026-12-17）
+
+6章と同じ共通の仕組みに載せる。決まりの一覧は [p4](./p4.md)「P4d RSS」、中継は [relay/README.md](../../relay/README.md)。
+
+| 層 | 場所 | 中身 |
+| --- | --- | --- |
+| 中継 | `relay/src/relay.ts` | Cloudflare Workers（同梱、各自がデプロイ）。許すオリジン・公開のホストだけ・リダイレクトの確かめ・大きさと時間の上限・フィードだけ。どの応答にも印 `x-lgd-relay` |
+| 取得の境界 | `rss/adapter.ts` | `fetch` はここだけ（G3）。フィードごとに中継へ頼み、印で中継の失敗（許していない・つながらない）とフィードごとの失敗を分ける |
+| 読み方 | `rss/xml.ts` | 依存なしのフィードの読み方（`parseFeedXml`）、文字コード（`decodeFeed`）、経過の書き方（`agoText`）。純粋な関数 |
+| 購読するフィード | `rss/subs.ts`・`rss/data.ts` | 記録 `subs` の行の追加・変更・削除、取りに行くフィード（`liveSubs`）、中継に頼む URL（`relayFeedUrl`） |
+| 取り先 | `rss/feed.ts` | 設定「データ」で 見本・中継 を選び、中継の URL とフィードから取得のキーを作る（`useRss`）。取れない理由の文面（`whyText`・`feedFailText`） |
+
+- 見本（`status.ts` の `rssSource`）はそのまま残し、中継から取っている間は見本の取得を止める（キーを空にする）。
+- 取ったフィードは端末に残さない（7章の GitHub と同じ）。購読するフィードの一覧は記録（書き出しに入る）、中継の URL は設定の `dest`（読み込まない）。
+

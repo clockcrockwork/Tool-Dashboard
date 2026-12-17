@@ -55,8 +55,8 @@ describe('選んでいるフィードは記録に名前で保存する（利用�
     expect(rssData.sanitize({ feed: 3 }, 0)).toEqual({ feed: '' });
     expect(rssData.sanitize({ feed: 'x'.repeat(500) }, 0)?.feed.length).toBe(80);
   });
-  it('更新の間隔は登録の refresh から（P4 まで null）', () => {
-    expect(RSS_REFRESH_MS).toBeNull();
+  it('中継から取るときの更新の間隔は登録の refresh から（30分、P4d）。見本は取り直さない', () => {
+    expect(RSS_REFRESH_MS).toBe(30 * 60_000);
     expect(rssSource.place(new Dashboard({ store: memoryStore(), dataDefs: {} }), 'rss', 'feeds').val).toEqual(sampleFeeds());
   });
 });
