@@ -18,7 +18,7 @@ export const NAME_MAX = 30;
 /** A placement's name as kept: one line, trimmed, at most `NAME_MAX` characters. */
 /** Control and invisible characters dropped from a name: C0/C1 controls, bidi controls (a name read from a file must not
  * turn the direction of the toast around it, レビュー 2026-12-13 #41), zero-width spaces and the BOM. ZWJ stays (emoji). */
-const NAME_DROP = /[\p{Cc}\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/gu;
+export const NAME_DROP = /[\p{Cc}\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/gu;
 /** At most `NAME_MAX` user-perceived characters (an emoji sequence is not cut in the middle), and 4 code points each. */
 export function cleanName(v: string): string {
   const s = v.replace(/\s+/g, ' ').replace(NAME_DROP, '').replace(/ {2,}/g, ' ').trim();

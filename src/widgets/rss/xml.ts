@@ -7,12 +7,19 @@
  * - 題名は HTML を解釈しない（タグを外して文字にする。画面では文字として出す）。リンクは http・https だけ（相対はフィードの
  *   URL から解決）。`javascript:` などは捨てる.
  */
+import { NAME_DROP } from '../../app/store/validate';
 
 /** 1つのフィードから読む記事の数. */
 export const ITEMS_MAX = 30;
 /** 読む中身の長さ（中継の上限と同じ 1MB）. 超えた分は読まない. */
 export const XML_MAX = 1024 * 1024;
 const TITLE_MAX = 200;
+
+/**
+ * タグを探すための小文字: ASCII だけ（タグ名は ASCII）. `toLowerCase()` は「İ」（U+0130）を2文字にするので、元の文字列と
+ * 位置がずれる（レビュー 2026-12-17 #47）。長さを変えない.
+ */
+const asciiLower = (x: string): string => x.replace(/[A-Z]+/g, c => c.toLowerCase());
 const URL_MAX = 2000;
 
 export type LiveItem = Readonly<{ t: string; at: number | null; u: string | null }>;
@@ -54,7 +61,8 @@ function textOf(raw: string): string {
   let s = unCdata(raw.slice(0, RAW_MAX)).replace(/<[^<>]*>/g, ' ');
   // 題名の中の HTML（エスケープされたものも）を文字にしてからタグを外す.
   s = decodeEntities(s).replace(/<[^<>]*>/g, ' ');
-  return s.replace(/\s+/g, ' ').trim();
+  // 制御文字・双方向の制御文字・幅の無い文字は落とす（題名はリンクの見た目になる。名前と同じ決まり、レビュー 2026-12-17 #47）.
+  return s.replace(/\s+/g, ' ').replace(NAME_DROP, '').replace(/ {2,}/g, ' ').trim();
 }
 
 type Tag = Readonly<{ at: number; end: number; tag: string }>;
@@ -110,6 +118,17 @@ export function timeOf(raw: string | null): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/**
+ * RSS の `<guid>` を記事のリンクに使うのは、`isPermaLink="false"` でなく、絶対の http(s) の URL のときだけ（ただの番号を
+ * フィードの URL から解決して、無いページへのリンクを作らない、レビュー 2026-12-17 #47）.
+ */
+function guidLink(block: string, lower: string, base: string): string | null {
+  const t = nextTag(block, lower, 'guid', 0);
+  if (!t || (attr(t.tag, 'ispermalink') ?? '').trim().toLowerCase() === 'false') return null;
+  const raw = textOf(elem(block, lower, 'guid') ?? '');
+  return /^https?:\/\//i.test(raw) ? linkOf(raw, base) : null;
+}
+
 function atomLink(block: string, lower: string, base: string): string | null {
   for (let t = nextTag(block, lower, 'link', 0); t; t = nextTag(block, lower, 'link', t.end)) {
     const rel = (attr(t.tag, 'rel') ?? 'alternate').toLowerCase();
@@ -128,7 +147,7 @@ export function parseFeedXml(xml: string, base: string): LiveItem[] | null {
   const s = xml.length > XML_MAX ? xml.slice(0, XML_MAX) : xml;
   if (!/<(?:rss|feed|rdf:RDF)\b/i.test(s)) return null;
   const items: LiveItem[] = [];
-  const lower = s.toLowerCase();
+  const lower = asciiLower(s);
   // 開きタグから次の閉じタグまでを1件にする（閉じタグが無ければそこで終わり。後戻りする正規表現で全体をなめ直さない）.
   let from = 0;
   // 次の `<item>`・`<entry>` の位置を覚えておき、越えたときだけ探し直す（片方が無いフィードで毎回最後までなめない）.
@@ -148,7 +167,7 @@ export function parseFeedXml(xml: string, base: string): LiveItem[] | null {
     const bl = lower.slice(m.end, close);
     const t = textOf(elem(block, bl, 'title') ?? '').slice(0, TITLE_MAX);
     const rssLink = elem(block, bl, 'link');
-    const u = isEntry ? atomLink(block, bl, base) : linkOf(rssLink === null ? null : textOf(rssLink), base) ?? linkOf(elem(block, bl, 'guid'), base);
+    const u = isEntry ? atomLink(block, bl, base) : linkOf(rssLink === null ? null : textOf(rssLink), base) ?? guidLink(block, bl, base);
     const at = timeOf(elem(block, bl, 'pubdate') ?? elem(block, bl, 'published') ?? elem(block, bl, 'updated') ?? elem(block, bl, 'dc:date'));
     if (!t && !u) continue;
     items.push({ t: t || (u ?? ''), at, u });

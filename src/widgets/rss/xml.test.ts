@@ -86,6 +86,29 @@ describe('parseFeedXml', () => {
     expect(performance.now() - t0).toBeLessThan(1000);
   });
 
+  it('小文字にすると長さの変わる文字（トルコ語の İ）があっても位置がずれない（レビュー 2026-12-17 #47）', () => {
+    const xml = '<rss><channel><title>İİİİİİİİİİ</title><item><title>Hello İstanbul</title><link>https://ok.example/a</link></item>'
+      + '<item><title>二つ目</title><link>https://ok.example/b</link></item></channel></rss>';
+    expect(parseFeedXml(xml, BASE)).toEqual([
+      { t: 'Hello İstanbul', u: 'https://ok.example/a', at: null },
+      { t: '二つ目', u: 'https://ok.example/b', at: null },
+    ]);
+  });
+
+  it('guid をリンクに使うのは isPermaLink="false" でない絶対の URL のときだけ（レビュー 2026-12-17 #47）', () => {
+    const xml = `<rss><channel>
+      <item><title>番号</title><guid>12345</guid></item>
+      <item><title>永続でない</title><guid isPermaLink="false">https://g.example/1</guid></item>
+      <item><title>永続</title><guid isPermaLink='TRUE'>https://g.example/2</guid></item>
+    </channel></rss>`;
+    expect(parseFeedXml(xml, BASE)?.map(i => i.u)).toEqual([null, null, 'https://g.example/2']);
+  });
+
+  it('題名の制御文字・双方向の制御文字・幅の無い文字は落とす（レビュー 2026-12-17 #47）', () => {
+    const xml = '<rss><item><title><b>e</b>&#8238;gpj.exe&#x200B;&#7;</title></item><item><title>A&#x2066;B</title></item></rss>';
+    expect(parseFeedXml(xml, BASE)?.map(i => i.t)).toEqual(['e gpj.exe', 'AB']);
+  });
+
   it('大文字のタグ名も読む', () => {
     expect(parseFeedXml('<RSS><ITEM><TITLE>大</TITLE><LINK>https://a.example/</LINK></ITEM></RSS>', BASE)).toEqual([{ t: '大', u: 'https://a.example/', at: null }]);
   });
