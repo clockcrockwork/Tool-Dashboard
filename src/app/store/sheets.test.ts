@@ -167,6 +167,12 @@ describe('fieldCheck (入力欄の補足とエラー)', () => {
     expect(fieldCheck('github', 'repo', 'vuejs', now).err).toContain('owner/repo');
     expect(fieldCheck('github', 'repo', 'a/b/c', now).err).toBeDefined();
   });
+  it('checks the RSS relay URL (P4d)', () => {
+    expect(fieldCheck('rss', 'relay', '', now).hint).toContain('relay/');
+    expect(fieldCheck('rss', 'relay', 'https://lgd-relay.me.workers.dev', now)).toEqual({ hint: '購読するフィードの URL を中継 lgd-relay.me.workers.dev に送り、中継がフィードを取ります' });
+    expect(fieldCheck('rss', 'relay', 'http://localhost:8787', now).hint).toContain('localhost:8787');
+    expect(fieldCheck('rss', 'relay', 'http://relay.example', now).err).toContain('https');
+  });
 });
 
 describe('GitHub のトークンは端末にだけ (P4c)', () => {

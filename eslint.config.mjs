@@ -98,6 +98,7 @@ export default withVueTs(
       ],
       'no-restricted-imports': ['error', { patterns: [
         { group: ['dexie'], message: 'IndexedDB is owned by src/app/store/records.ts.' },
+        { group: ['**/relay/src/*'], message: 'Widgets talk to the RSS relay over HTTP only (src/widgets/rss/adapter.ts).' },
         { group: ['**/styles/dashboard.css'], message: 'dashboard.css is imported once by the app (and never edited).' },
       ] }],
     },
@@ -118,5 +119,14 @@ export default withVueTs(
     // Device seams that legitimately touch the browser API (each is the single owner for its widget).
     files: ['src/widgets/clip/device.ts', 'src/widgets/mixer/device.ts', 'src/widgets/meter/device.ts', 'src/widgets/**/adapter.ts'],
     rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
+  },
+  {
+    // P4d: the RSS relay (Cloudflare Workers) is deployed on its own; it must not pull in the app (nor the app the relay).
+    files: ['relay/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [
+        { group: ['../src/*', '../../src/*', '**/src/app/*', '**/src/widgets/*'], message: 'relay/ is deployed alone (wrangler); keep it free of app imports.' },
+      ] }],
+    },
   },
 );

@@ -31,6 +31,7 @@ import { WIDGET_CFG_CONFIRM } from '../../../widgets';
 import { linkFieldErr } from '../../../widgets/links/links';
 import { OPEN_METEO_CREDIT } from '../../../widgets/weather/forecast';
 import TokenField from '../../../widgets/github/TokenField.vue';
+import FeedsField from '../../../widgets/rss/FeedsField.vue';
 
 const d = useDash();
 const st = sheetState(d);
@@ -75,6 +76,9 @@ const wxNote = computed(() => {
 });
 /** GitHub PR を GitHub から取るとき（P4c）: トークンの欄（この端末にだけ置く。設定には入れない）. */
 const ghLive = computed(() => !!sel.value && kindOf(sel.value) === 'github' && d.cfgOf(sel.value, 'fd') === 'GitHub');
+/** RSS を中継から取るとき（P4d）: 購読するフィードの行と、中継に入れるこのページのオリジン. */
+const rssLive = computed(() => !!sel.value && kindOf(sel.value) === 'rss' && d.cfgOf(sel.value, 'fd') === '中継');
+const rssNote = computed(() => (rssLive.value ? '中継の設定（ALLOWED_ORIGINS）に、このページのオリジン ' + location.origin + ' を入れます。取ったフィードは端末に残しません。' : ''));
 const readVeils = computed(() => {
   const id = sel.value;
   if (!id || d.veilOf(id)) return '';
@@ -197,6 +201,8 @@ function onFile(e: Event, itemId: number): void {
     </template>
     <p v-if="wxNote" class="cap u-m-b6">{{ wxNote }}</p>
     <TokenField v-if="ghLive && sel" :fid="'ff-' + sel + '-token'" />
+    <p v-if="rssNote" class="cap u-m-b6">{{ rssNote }}</p>
+    <FeedsField v-if="rssLive && sel" :id="sel" />
     <p v-if="readVeils" class="cap u-m-b6">{{ readVeils }}が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</p>
 
     <template v-if="hasItems && sel">

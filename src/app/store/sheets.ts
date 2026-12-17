@@ -11,6 +11,7 @@ import { apiUrlOk, OPEN_METEO_CREDIT, OPEN_METEO_URL } from '../../widgets/weath
 import { currentForecastCache } from '../../widgets/weather/adapter';
 import { clearToken } from '../../widgets/github/token';
 import { repoOf } from '../../widgets/github/github';
+import { hostOf, relayUrlOk } from '../../widgets/rss/subs';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
@@ -723,6 +724,12 @@ export function fieldCheck(id: string, k: string, raw: FieldValue | undefined, n
     // P4b: 取得先の URL（既定は Open-Meteo）. 使えない URL のあいだは取得しない（ウィジェットは「失敗」）.
     if (!v) return { err: '取得先の URL を入れてください（既定: ' + OPEN_METEO_URL + '）' };
     return apiUrlOk(v) ? { hint: v === OPEN_METEO_URL ? OPEN_METEO_CREDIT : '自分で立てた Open-Meteo など、同じ形で答える取得先' } : { err: '「https://」で始まる URL を入れてください' };
+  }
+  if (kind === 'rss' && k === 'relay') {
+    // P4d: 天気の取得先と同じ決まり（https。http はこの端末の中継だけ）。空なら「接続する」の空の状態（エラーにしない）.
+    const r = String(v ?? '').trim();
+    if (!r) return { hint: '同梱の中継（relay/）を立てて、その URL を入れます' };
+    return relayUrlOk(r) ? { hint: '購読するフィードの URL を中継 ' + hostOf(r) + ' に送り、中継がフィードを取ります' } : { err: 'https の URL を入れてください（http はこの端末の中継 localhost だけ）' };
   }
   if (kind === 'github' && k === 'repo') {
     // P4c: GitHub の名前に使える文字だけ（URL の道に入る）。github.com の URL も読む.

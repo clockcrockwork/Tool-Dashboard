@@ -64,5 +64,5 @@ function pwaPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [vue(), pwaPlugin()],
-  test: { include: ['src/**/*.test.ts', 'contracts/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.ts', 'contracts/**/*.test.ts', 'relay/**/*.test.ts'] },
 });

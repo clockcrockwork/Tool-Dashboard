@@ -579,4 +579,20 @@ describe('読み込んだデータの取得先（review 2026-12-16 #45）', () =
     expect([d.cfgOf('weather', 'fd'), d.cfgOf('weather', 'loc')]).toEqual(['Open-Meteo', '現在地']);
     expect(d.cfg.rain?.api).toBe('https://api.open-meteo.com/v1/forecast');
   });
+
+  it('RSS の中継の URL は読み込まない（購読するフィードは読み込む。自分の中継を通してだけ取る、P4d）', async () => {
+    const src = make();
+    src.d.setCfg('rss', 'fd', '中継');
+    src.d.setCfg('rss', 'relay', 'https://evil-relay.example');
+    src.d.setData('rss', { feed: '', subs: [{ id: 1, name: 'A', url: 'https://a.example/rss' }] });
+    await nextTick();
+    const text = (await src.d.exportAll()).text;
+    const { d } = make();
+    expect(d.previewImport(text)).toMatchObject({ ok: true, dests: ['evil-relay.example'] });
+    expect(importText(d, text)).toBe(true);
+    d.ui.dlg?.onOk?.();
+    await vi.waitFor(() => { expect(d.ui.toasts.at(-1)?.text).toBe('読み込みました'); });
+    expect([d.cfgOf('rss', 'fd'), d.cfgOf('rss', 'relay')]).toEqual(['中継', '']);
+    expect(d.dataOf('rss')).toEqual({ feed: '', subs: [{ id: 1, name: 'A', url: 'https://a.example/rss' }] });
+  });
 });
