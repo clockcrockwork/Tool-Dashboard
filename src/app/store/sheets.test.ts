@@ -4,8 +4,9 @@ import { memoryStore } from './persist';
 import { REGISTRY, REGISTRY_ORDER } from '../registry/registry';
 import {
   catalogGroups, deleteBoard, exportCopy, fieldCheck, importFromClipboard, foldKana, itemsOf, markSeen, matchWidget, parseBulkLinks, placeAt, presetMinimal,
-  pushHistory, selectOptions, setWidgetSize, shiftOrder, togglePin, toggleSection, sectionOpen, widgetDock,
+  pushHistory, resetAll, selectOptions, setWidgetSize, shiftOrder, togglePin, toggleSection, sectionOpen, widgetDock,
 } from './sheets';
+import { githubToken, memoryTokenStore, readToken, saveToken, setTokenStore } from '../../widgets/github/token';
 
 function make() {
   let t = Date.UTC(2026, 10, 19, 1, 24, 36);
@@ -159,6 +160,42 @@ describe('fieldCheck (入力欄の補足とエラー)', () => {
     expect(fieldCheck('alarm', 'a1', '07:00', now).hint).toBe('毎日鳴ります。次は明日 7:00（オンのときだけ）');
     expect(fieldCheck('alarm', 'a2', '22:30', now).hint).toBe('毎日鳴ります。次は今日 22:30（オンのときだけ）');
     expect(fieldCheck('alarm', 'a1', '', now).err).toBeDefined();
+  });
+  it('checks the GitHub repository (P4c)', () => {
+    expect(fieldCheck('github', 'repo', 'vuejs/core', now)).toEqual({ hint: 'GitHub の API から vuejs/core のプルリクエストを取ります' });
+    expect(fieldCheck('github', 'repo', 'https://github.com/vuejs/core.git', now).hint).toContain('vuejs/core');
+    expect(fieldCheck('github', 'repo', 'vuejs', now).err).toContain('owner/repo');
+    expect(fieldCheck('github', 'repo', 'a/b/c', now).err).toBeDefined();
+  });
+});
+
+describe('GitHub のトークンは端末にだけ (P4c)', () => {
+  const TOKEN = 'github_pat_' + 'A1b2C3d4E5f6G7h8I9j0';
+  afterEach(() => setTokenStore(memoryTokenStore()));
+  it('is not in the export, nor in any saved section', async () => {
+    const store = memoryStore();
+    const d = new Dashboard({ store, dataDefs: {}, now: () => Date.UTC(2026, 11, 16, 1), setTimeout: () => 0 });
+    setTokenStore(memoryTokenStore());
+    d.setCfg('github', 'fd', 'GitHub');
+    d.setCfg('github', 'repo', 'vuejs/core');
+    saveToken(TOKEN);
+    d.saveAllNow();
+    const text = (await d.exportAll()).text;
+    expect(text).toContain('vuejs/core');
+    expect(text).not.toContain(TOKEN);
+    expect(store.keys().length).toBeGreaterThan(0);
+    for (const k of store.keys()) expect(store.get(k)).not.toContain(TOKEN);
+  });
+  it('「初期状態に戻す」 clears it (undo does not bring it back)', () => {
+    const d = make();
+    setTokenStore(memoryTokenStore());
+    saveToken(TOKEN);
+    expect(githubToken.has).toBe(true);
+    resetAll(d);
+    expect(readToken()).toBe('');
+    expect(githubToken.has).toBe(false);
+    d.undo();
+    expect(readToken()).toBe('');
   });
 });
 

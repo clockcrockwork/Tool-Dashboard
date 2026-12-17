@@ -30,6 +30,7 @@ import { openSel } from './selectMenu';
 import { WIDGET_CFG_CONFIRM } from '../../../widgets';
 import { linkFieldErr } from '../../../widgets/links/links';
 import { OPEN_METEO_CREDIT } from '../../../widgets/weather/forecast';
+import TokenField from '../../../widgets/github/TokenField.vue';
 
 const d = useDash();
 const st = sheetState(d);
@@ -72,6 +73,8 @@ const wxNote = computed(() => {
   const here = d.cfgOf(id, 'loc') === '現在地' ? '丸めた位置（約1km）' : '都市の位置';
   return here + 'を取得先に送ります。位置は保存しません。最後の予報だけをこの端末に残します（書き出しには入りません）。' + OPEN_METEO_CREDIT;
 });
+/** GitHub PR を GitHub から取るとき（P4c）: トークンの欄（この端末にだけ置く。設定には入れない）. */
+const ghLive = computed(() => !!sel.value && kindOf(sel.value) === 'github' && d.cfgOf(sel.value, 'fd') === 'GitHub');
 const readVeils = computed(() => {
   const id = sel.value;
   if (!id || d.veilOf(id)) return '';
@@ -193,6 +196,7 @@ function onFile(e: Event, itemId: number): void {
       </FieldRow>
     </template>
     <p v-if="wxNote" class="cap u-m-b6">{{ wxNote }}</p>
+    <TokenField v-if="ghLive && sel" :fid="'ff-' + sel + '-token'" />
     <p v-if="readVeils" class="cap u-m-b6">{{ readVeils }}が人前では隠すので、中身を隠している間はこのウィジェットも隠れます。</p>
 
     <template v-if="hasItems && sel">
