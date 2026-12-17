@@ -151,7 +151,7 @@ test('中継が断ったとき: このページを許していない（ALLOWED_O
   await page.reload();
   await expect(stm).toContainText('中継につながりません');
   // 1つはフィードでない（HTML）・1つは取れる.
-  r.reply = feed => (feed.includes('example.net') ? { status: 415, mark: 'notfeed' } : { status: 200, mark: 'ok', body: rssOf('blog', 2) });
+  r.reply = feed => (new URL(feed).hostname === 'www.example.net' ? { status: 415, mark: 'notfeed' } : { status: 200, mark: 'ok', body: rssOf('blog', 2) });
   await stm.getByRole('button', { name: 'もう一度' }).click();
   await expect(rows(page)).toHaveCount(2);
   await rss(page).getByRole('button', { name: 'example.net' }).click();

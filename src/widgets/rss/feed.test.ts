@@ -218,6 +218,8 @@ describe('中継との境界（RELAY_FEEDS）', () => {
     return seen;
   }
   const signal = (): AbortSignal => new AbortController().signal;
+  /** The host of the feed a relay request asks for. */
+  const feedHost = (url: string): string => new URL(new URL(url).searchParams.get('url') ?? '').hostname;
 
   it('フィードごとに中継へ頼む（Cookie・Referrer を送らない）。リンクはフィードの URL から解決', async () => {
     const seen = stub(() => ({}));
@@ -232,7 +234,7 @@ describe('中継との境界（RELAY_FEEDS）', () => {
 
   it('フィードごとの失敗: 中継の答え（400・413・415・502）とフィードでない中身', async () => {
     expect([400, 413, 415, 502, 504].map(feedFailOf)).toEqual(['url', 'large', 'notfeed', 'upstream', 'upstream']);
-    stub(url => (url.includes('a.example') ? { status: 415, mark: 'notfeed' } : { body: '<html>x</html>' }));
+    stub(url => (feedHost(url) === 'a.example' ? { status: 415, mark: 'notfeed' } : { body: '<html>x</html>' }));
     const got = await RELAY_FEEDS.fetch(RELAY, SUBS, signal());
     expect(got.map(g => g.fail)).toEqual(['notfeed', 'notfeed']);
     stub(() => ({ body: new Uint8Array(1024 * 1024 + 1) }));
@@ -240,7 +242,7 @@ describe('中継との境界（RELAY_FEEDS）', () => {
   });
 
   it('中継そのものの失敗は全体の失敗: 許していない（先に言う）・印が無い（中継でない）・道が違う・つながらない', async () => {
-    stub(url => (url.includes('a.example') ? new TypeError('Failed to fetch') : { status: 403, mark: 'origin' }));
+    stub(url => (feedHost(url) === 'a.example' ? new TypeError('Failed to fetch') : { status: 403, mark: 'origin' }));
     await expect(RELAY_FEEDS.fetch(RELAY, SUBS, signal())).rejects.toMatchObject({ kind: 'origin' });
     stub(() => ({ mark: null }));
     await expect(RELAY_FEEDS.fetch(RELAY, SUBS, signal())).rejects.toMatchObject({ kind: 'relay' });
