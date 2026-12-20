@@ -32,7 +32,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@storybook/addon-docs": "11.0.4",
     "@storybook/vue3-vite": "11.0.4",
     "@types/node": "22.20.8",
