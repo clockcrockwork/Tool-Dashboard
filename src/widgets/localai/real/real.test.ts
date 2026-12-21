@@ -10,7 +10,7 @@ import { FULL_TEXT, NO_GPU_TEXT, OFFLINE_TEXT, SPACE_MARGIN, realAiEngine, type 
 import type { Driver, DriverPrep } from './driver';
 import type { GpuIn, GpuOut } from './gpu-worker';
 
-const flush = async (): Promise<void> => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
+const flush = async (): Promise<void> => { for (let i = 0; i < 3; i++) await new Promise<void>(r => { setTimeout(r, 0); }); };
 const LEVELS: AiModel[] = ['軽量', '標準', '高品質'];
 
 describe('P4f models: pinned, checked, and the sizes shown match the files', () => {
@@ -103,6 +103,7 @@ const G = MODELS['軽量'].gpu;
 function storeGpu(c: ReturnType<typeof fakeCaches>, shards = 2): void {
   c.put('webllm/model', G.url + 'tensor-cache.json', JSON.stringify({ records: Array.from({ length: shards }, (_, i) => ({ dataPath: 'params_shard_' + String(i) + '.bin' })) }));
   for (let i = 0; i < shards; i++) c.put('webllm/model', G.url + 'params_shard_' + String(i) + '.bin', 'w');
+  c.put('webllm/model', G.url + 'tokenizer.json', '{}');
   c.put('webllm/config', G.url + 'mlc-chat-config.json', '{}');
   c.put('webllm/wasm', G.lib, 'lib');
 }
@@ -115,6 +116,12 @@ describe("P4f GPU storage: WebLLM's files are read without loading WebLLM", () =
     expect(await gpuStored(c, G)).toBe(true);
     // Another model's files do not count.
     expect(await gpuStored(c, MODELS['標準'].gpu)).toBe(false);
+    // Without the tokenizer or the config it cannot load offline: not stored.
+    await (await c.open('webllm/model')).delete(G.url + 'tokenizer.json');
+    expect(await gpuStored(c, G)).toBe(false);
+    storeGpu(c);
+    await (await c.open('webllm/config')).delete(G.url + 'mlc-chat-config.json');
+    expect(await gpuStored(c, G)).toBe(false);
   });
   it('a download stopped half way (a weight missing) is not stored; removing leaves nothing of the model', async () => {
     const c = fakeCaches();
@@ -155,6 +162,7 @@ describe('P4f GPU driver (the page side of the WebLLM worker)', () => {
     const ev: PrepareEvent[] = [];
     const ac = new AbortController();
     const p = d.prepare('軽量', e => ev.push(e), ac.signal);
+    await flush();
     const w = workers[0];
     if (!w) throw new Error('no worker');
     expect(w.sent[0]).toMatchObject({ k: 'load', id: G.id });
@@ -179,9 +187,9 @@ describe('P4f GPU driver (the page side of the WebLLM worker)', () => {
   });
   it('「中止」 while downloading ends the worker and throws away what came; while loading the files stay', async () => {
     const { d, workers, caches } = setup();
-    storeGpu(caches);
     const a1 = new AbortController();
     const p1 = d.prepare('軽量', () => {}, a1.signal);
+    await flush();
     workers[0]?.reply({ k: 'progress', p: 0.1, text: 'Fetching param cache[1/9]' });
     a1.abort();
     expect(await p1).toEqual({ k: 'stop' });
@@ -192,6 +200,7 @@ describe('P4f GPU driver (the page side of the WebLLM worker)', () => {
     storeGpu(caches);
     const a2 = new AbortController();
     const p2 = d.prepare('軽量', () => {}, a2.signal);
+    await flush();
     workers[1]?.reply({ k: 'progress', p: 0, text: 'Loading model from cache[1/9]' });
     a2.abort();
     expect(await p2).toEqual({ k: 'stop' });
@@ -200,14 +209,41 @@ describe('P4f GPU driver (the page side of the WebLLM worker)', () => {
     expect(await gpuStored(caches, G)).toBe(true);
     expect(d.loaded()).toBe(false);
   });
+  it('a stored model is loading from the start: WebLLM\'s first words are not a download, and 「中止」 keeps the files', async () => {
+    const { d, workers, caches } = setup();
+    storeGpu(caches);
+    for (const words of [[], ['Start to fetch params'], ['Finish initializing the Wasm Server..', 'Start to fetch params']]) {
+      const ev: PrepareEvent[] = [];
+      const ac = new AbortController();
+      const p = d.prepare('軽量', e => ev.push(e), ac.signal);
+      await flush();
+      const w = workers.at(-1);
+      for (const text of words) w?.reply({ k: 'progress', p: 0, text });
+      ac.abort();
+      expect(await p).toEqual({ k: 'stop' });
+      expect(w?.ended).toBe(true);
+      await flush();
+      expect(await gpuStored(caches, G)).toBe(true);
+      expect(ev.length).toBeGreaterThan(0);
+      expect(ev.every(e => e.k === 'load')).toBe(true);
+    }
+    // 「中止」 before the worker starts: nothing started, nothing deleted.
+    const ac = new AbortController();
+    const p = d.prepare('軽量', () => {}, ac.signal);
+    ac.abort();
+    expect(await p).toEqual({ k: 'stop' });
+    expect(await gpuStored(caches, G)).toBe(true);
+  });
   it('a failure (SRI, memory) is the failure; stopping a generation keeps the model loaded', async () => {
     const { d, workers } = setup();
     const p = d.prepare('軽量', () => {}, new AbortController().signal);
+    await flush();
     workers[0]?.reply({ k: 'fail', x: 'Error: integrity check failed' });
     expect(await p).toEqual({ k: 'fail', x: 'Error: integrity check failed' });
     expect(workers[0]?.ended).toBe(true);
 
     const p2 = d.prepare('軽量', () => {}, new AbortController().signal);
+    await flush();
     workers[1]?.reply({ k: 'loaded' });
     await p2;
     const ac = new AbortController();

@@ -1,9 +1,11 @@
 /**
  * GPU（WebLLM）の動かし方（P4f）. 推論は `gpu-worker.ts` の Web Worker の中。このファイルは文を受け渡すだけで、WebLLM を読み込まない。
  *
- * - 準備: Worker を作り、モデルの記録（版を固定した URL と SRI、`models.ts`）を渡す。WebLLM の進み具合の文が「Fetching」なら
- *   ダウンロード中、「Loading」なら読み込み中（保存済みなら最初から読み込み中）。
- * - 中止: Worker ごと終わらせる（GPU のメモリも放す）。ダウンロード中なら途中まで保存したものを消す（`webllm-cache.ts`）。
+ * - 準備: 先に保存済みかを見てから、Worker を作り、モデルの記録（版を固定した URL と SRI、`models.ts`）を渡す。保存済みなら
+ *   最初から読み込み中（WebLLM は保存済みでも「Loading」の前に「Start to fetch params」などを出すので、文だけでは決めない）。
+ *   保存済みでなければ、WebLLM の進み具合の文が「Fetching」の間はダウンロード中、「Loading」からは読み込み中。
+ * - 中止: Worker ごと終わらせる（GPU のメモリも放す）。保存済みでなかったものをダウンロード中に止めたときだけ、途中まで保存したものを
+ *   消す（`webllm-cache.ts`）。保存済みのモデルは中止で消さない。
  * - メモリを空ける: Worker ごと終わらせる。生成を止める: Worker に `stop`（モデルは載せたまま）。
  */
 import type { AiModel, GenOutcome, PrepareEvent } from '../engine';
@@ -43,24 +45,31 @@ export function gpuDriver(host: GpuHost): Driver {
     try { x?.terminate(); } catch { /* gone */ }
   };
 
-  const prepare = (model: AiModel, on: (e: PrepareEvent) => void, signal: AbortSignal): Promise<DriverPrep> => new Promise((resolve) => {
+  const prepare = async (model: AiModel, on: (e: PrepareEvent) => void, signal: AbortSignal): Promise<DriverPrep> => {
     const m = MODELS[model].gpu;
     kill();
+    // Stored before this preparation: 「中止」 never deletes it, and the band shows loading from the start.
+    const had = host.caches ? await gpuStored(host.caches, m).catch(() => false) : false;
+    if (signal.aborted) return { k: 'stop' };
+    return start(m, had, on, signal);
+  };
+
+  const start = (m: GpuModel, had: boolean, on: (e: PrepareEvent) => void, signal: AbortSignal): Promise<DriverPrep> => new Promise((resolve) => {
     let x: WorkerLike;
     try { x = host.worker(); } catch (e) { resolve({ k: 'fail', x: String(e) }); return; }
     w = x;
-    let loading = false;
+    let loading = had;
     let over = false;
     const end = (r: DriverPrep): void => { if (over) return; over = true; signal.removeEventListener('abort', abort); resolve(r); };
     const abort = (): void => {
       const wasLoading = loading;
       kill();
       // A download stopped half way is thrown away (never shown as stored); a stopped load keeps the stored files.
-      if (!wasLoading && host.caches) void gpuRemove(host.caches, m).catch(() => undefined);
+      if (!had && !wasLoading && host.caches) void gpuRemove(host.caches, m).catch(() => undefined);
       end({ k: 'stop' });
     };
-    if (signal.aborted) { abort(); return; }
     signal.addEventListener('abort', abort);
+    if (had) on({ k: 'load' });
     x.onmessage = (ev) => {
       if (w !== x) return;
       const r = ev.data;

@@ -3,7 +3,7 @@
  * ため（ページを開いただけで重い部品を読まない）。WebLLM の保存の形（`cacheBackend: 'cache'`）のまま:
  * - `webllm/model`: `tensor-cache.json` と、その `records[].dataPath` の重み、字句の表（どれもモデルの URL の下）。
  * - `webllm/config`: `mlc-chat-config.json`。`webllm/wasm`: モデルの実行部分（`lib`）。
- * 保存済み = 重みがすべてと実行部分がそろっている。消すときは、モデルの URL の下と実行部分を消す（ダウンロードの途中で
+ * 保存済み = 重みがすべて・字句の表（`tokenizer.json`）・設定・実行部分がそろっている（どれかが欠けると、オフラインでは読み込めない）。消すときは、モデルの URL の下と実行部分を消す（ダウンロードの途中で
  * 止めたものも同じ。半端なものを保存済みに見せない）。
  */
 import type { GpuModel } from './models';
@@ -26,6 +26,8 @@ export async function gpuStored(caches: CacheHost, m: GpuModel): Promise<boolean
     const p = (r as { dataPath?: unknown } | null)?.dataPath;
     if (typeof p !== 'string' || !(await model.match(new URL(p, m.url).href))) return false;
   }
+  if (!(await model.match(new URL('tokenizer.json', m.url).href))) return false;
+  if (!(await caches.has(CONFIG)) || !(await (await caches.open(CONFIG)).match(new URL('mlc-chat-config.json', m.url).href))) return false;
   return !!(await (await caches.open(WASM)).match(m.lib));
 }
 

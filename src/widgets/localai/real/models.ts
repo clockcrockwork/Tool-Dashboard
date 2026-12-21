@@ -33,6 +33,10 @@ export type GpuModel = Readonly<{
   bytes: number;
   vramMB: number;
 }>;
+/**
+ * `sha256` is not checked in the browser (see above): it is the record of which file the fixed URL serves, for checking by hand when
+ * the versions are raised (and the unit test keeps its shape).
+ */
 export type CpuModel = Readonly<{ url: string; bytes: number; sha256: string }>;
 export type ModelSpec = Readonly<{ name: string; gpu: GpuModel; cpu: CpuModel }>;
 
