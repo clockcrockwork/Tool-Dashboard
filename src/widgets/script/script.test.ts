@@ -13,9 +13,10 @@ import {
 } from './script';
 import { PENDING_ENGINE, PENDING_TEXT, resetScriptEngine, setScriptEngine, type ScriptEngine, type ScriptEvent, type ScriptOutcome } from './engine';
 import {
-  deleteScript, execJob, noteSelection, runOf, scriptHot, scriptRerun, scriptRun, scriptStop, scriptsKey, scriptsOf, scriptsRec, selectScript,
-  setSource,
+  TRUST_ASK_MSG, codeFacts, visibleCode, deleteScript, editScript, execJob, hotScript, noteSelection, primeTrust, runOf, scriptHot, scriptRerun, scriptRun, scriptStop, scriptsKey,
+  scriptsOf, scriptsRec, selectScript, setSource,
 } from './status';
+import { checkTrust, resetTrust, trustNow } from './trust';
 
 const NOW = new Date(2026, 10, 19, 10, 24, 36).getTime();
 let clock = NOW;
@@ -48,7 +49,7 @@ function fakeEngine(): Fake {
 }
 
 beforeEach(() => { clock = NOW; });
-afterEach(() => { resetScriptEngine(); resetClipDevice(); resetPermBrowser(); vi.useRealTimers(); });
+afterEach(() => { resetScriptEngine(); resetTrust(); resetClipDevice(); resetPermBrowser(); vi.useRealTimers(); });
 
 describe('スクリプト: 字句解析（色分け。実行はしない）', () => {
   it('colours keywords, strings, numbers, built-ins, calls and comments like the prototype', () => {
@@ -285,3 +286,131 @@ describe('スクリプト: 実行（要求実行・実行 ID・保存しない�
     expect(runOf(b.d, 'script').phase).toBe('idle');
   });
 });
+
+describe('スクリプト: 確かめていないコードは実行しない（P4e、#16 の受け入れ条件）', () => {
+  /** Scripts as an import of someone else's export brings them (the record replaced from outside). */
+  async function foreign(d: Dashboard): Promise<void> {
+    scriptsRec.set(d, 'script', { sel: 'x1', items: [{ id: 'x1', n: '外から', key: 'Alt+1', src: 'man', man: 'abc', code: 'return input + "!";' }] });
+    primeTrust(d, 'script');
+    await hashed();
+  }
+  /** SHA-256 (crypto.subtle) answers on a later task, not within a few microtasks. */
+  const hashed = (): Promise<void> => new Promise(r => setTimeout(r, 10));
+  const alt1 = { altKey: true, ctrlKey: false, metaKey: false, code: 'Digit1' };
+
+  it('▶ shows the code first; キャンセル runs nothing, 「実行する」 remembers it and runs', async () => {
+    const f = fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    await foreign(d);
+    scriptRun(d, 'script');
+    expect(f.runs).toHaveLength(0);
+    expect(d.ui.dlg).toMatchObject({ title: '「外から」を実行しますか', msg: TRUST_ASK_MSG, code: 'return input + "!";', okLabel: '実行する', two: true });
+    d.dialogCancel();
+    expect(f.runs).toHaveLength(0);
+    scriptRun(d, 'script');
+    d.dialogOk();
+    expect(f.runs[0]).toMatchObject({ code: 'return input + "!";', input: 'abc' });
+    f.runs[0]?.end({ k: 'done', x: 'abc!', raw: 'abc!', ty: 'string', t: 1 });
+    await flush();
+    // Confirmed: the next Run does not ask.
+    scriptRun(d, 'script');
+    expect(d.ui.dlg).toBeNull();
+    expect(f.runs).toHaveLength(2);
+  });
+
+  it('the confirmation shows hidden characters (bidirectional controls, zero-width) instead of letting them change the text', async () => {
+    fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    scriptsRec.set(d, 'script', { sel: 'x1', items: [{ id: 'x1', n: '外から', key: null, src: 'man', man: '', code: 'return "a\u202eb";\u200b' }] });
+    scriptRun(d, 'script');
+    await new Promise(r => setTimeout(r, 10));
+    expect(d.ui.dlg?.code).toBe('return "a⟦U+202E⟧b";⟦U+200B⟧');
+    expect(visibleCode('普通の\tコード\n')).toBe('普通の\tコード\n');
+  });
+
+  it('the confirmation cannot be made to hide code: long runs of spaces and blank lines are written out, with its length and input under it', async () => {
+    fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    const code = 'return 1;' + ' '.repeat(400) + 'x();\n' + '\n  \n'.repeat(30) + 'y(input);\n';
+    scriptsRec.set(d, 'script', { sel: 'x1', items: [{ id: 'x1', n: '外から', key: null, src: 'clip', man: '', code }] });
+    scriptRun(d, 'script');
+    await new Promise(r => setTimeout(r, 10));
+    expect(d.ui.dlg?.code).toBe('return 1;⟦空白×400⟧x();\n⟦空行×60⟧\ny(input);\n');
+    expect(d.ui.dlg?.codeNote).toBe('62 行・' + String(code.length) + ' 文字・入力: クリップボード（「実行する」のあとに読みます）');
+    // Indentation and a blank line or two stay as they are.
+    expect(visibleCode('if (a) {\n\n\n    b();\n}')).toBe('if (a) {\n\n\n    b();\n}');
+    expect(visibleCode('\t'.repeat(30) + 'a')).toBe('⟦空白×30⟧a');
+    expect(codeFacts({ code: 'return 1;', src: 'sel' })).toBe('1 行・9 文字・入力: なし');
+    expect(codeFacts({ code: '// 選ぶ\nreturn input;\n', src: 'sel' })).toBe('2 行・20 文字・入力: ページで選んだ文字');
+  });
+
+  it('line ends JavaScript knows but the box would not show (CR, U+2028, U+2029) are written out and break the line; lines are counted as JavaScript does', () => {
+    for (const [eol, mark] of [['\r', '⟦CR⟧'], ['\u2028', '⟦U+2028⟧'], ['\u2029', '⟦U+2029⟧']] as const) {
+      const code = 'console.log("visible"); // 確認だけ' + eol + 'console.log("HIDDEN-RAN")';
+      expect(visibleCode(code)).toBe('console.log("visible"); // 確認だけ' + mark + '\nconsole.log("HIDDEN-RAN")');
+      expect(codeFacts({ code, src: 'man' })).toMatch(/^2 行・/);
+    }
+    // CR LF is one line end, shown as it is.
+    expect(visibleCode('a();\r\nb();\r\n')).toBe('a();\nb();\n');
+    expect(codeFacts({ code: 'a();\r\nb();\r\n', src: 'man' })).toMatch(/^2 行・/);
+    // Lines of other spaces (U+3000, U+00A0) are blank lines too, and long runs of them are written out.
+    expect(visibleCode('a();\n' + '\u3000\n'.repeat(5) + 'b();')).toBe('a();\n⟦空行×5⟧\nb();');
+    expect(visibleCode('a();' + '\u3000'.repeat(12) + '\u00a0'.repeat(12) + 'b();')).toBe('a();⟦空白×24⟧b();');
+  });
+
+  it('Alt+数字 never runs it (not a target, the key is left to the browser); confirmed code is a target', async () => {
+    const f = fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    await foreign(d);
+    expect(hotScript(d, 'script', alt1)).toBeNull();
+    const sc = scriptsOf(d, 'script').items[0];
+    if (!sc) throw new Error('x1');
+    await scriptHot(d, 'script', sc, '');
+    expect(f.runs).toHaveLength(0);
+    expect(d.ui.dlg).toBeNull();
+    scriptRun(d, 'script');
+    d.dialogOk();
+    expect(hotScript(d, 'script', alt1)?.id).toBe('x1');
+  });
+
+  it('edited here it stays unconfirmed; the samples and their edits run without asking', async () => {
+    const f = fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    editScript(d, 'script', 'sc5', { code: 'return 1;' });
+    expect(trustNow('script', 'sc5', 'return 1;')).toBe(true);
+    selectScript(d, 'script', 'sc5');
+    scriptRun(d, 'script');
+    expect(f.runs).toHaveLength(1);
+    f.runs[0]?.end({ k: 'done', x: '1', raw: '1', ty: 'number', t: 1 });
+    await flush();
+    await foreign(d);
+    editScript(d, 'script', 'x1', { code: 'return 2;' });
+    expect(trustNow('script', 'x1', 'return 2;')).toBe(false);
+    scriptRun(d, 'script');
+    expect(d.ui.dlg?.code).toBe('return 2;');
+    expect(f.runs).toHaveLength(1);
+  });
+
+  it('同じ入力で再実行 asks too when the code was replaced from outside meanwhile', async () => {
+    const f = fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    selectScript(d, 'script', 'sc5');
+    scriptRun(d, 'script');
+    f.runs[0]?.end({ k: 'done', x: '1', raw: '1', ty: 'number', t: 1 });
+    await flush();
+    const items = scriptsOf(d, 'script').items.map(x => (x.id === 'sc5' ? { ...x, code: 'return "other";' } : x));
+    scriptsRec.set(d, 'script', { ...scriptsOf(d, 'script'), items });
+    scriptRerun(d, 'script');
+    await hashed();
+    expect(f.runs).toHaveLength(1);
+    expect(d.ui.dlg?.code).toBe('return "other";');
+    expect(await checkTrust('script', 'sc5', 'return "other";')).toBe(false);
+  });
+});
+

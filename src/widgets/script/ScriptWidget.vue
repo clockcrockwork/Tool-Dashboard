@@ -4,21 +4,23 @@
  * 実行・強制停止・再実行・Alt+1〜9（仕様書 12章）.
  * Prototype: Main.dc.html section data-w="script" (markup 1461–1521); `js` in `renderVals()`, `jsKey()`, `scrBtn()`, `scrHot()`.
  *
- * **コードはこのページの中で実行しない**（`engine.ts`。実行環境は #16・P4）。P2 は ▶ で「スクリプトの実行は準備中です」になる。
+ * **コードはこのページの中で実行しない**（`engine.ts` の境界の向こう。アプリは別の realm の `sandbox.ts`、P4e）。この端末で書いた・確かめた
+ * コードだけをそのまま実行し、それ以外は ▶ で中身を見せて確かめる（`trust.ts`）。Alt+数字は確かめたものだけ。
  * 記録（スクリプトの並び）は非同期の記録の保存先、実行の結果は保存しない（`status.ts`）。人前では隠すの既定はオン（登録の `priv`）。
  * Alt+数字と選んだ文字の覚えは、この部品が描かれている間だけ（プロトタイプはページ全体で常に。docs/lgd/deferred.md）。
  */
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import { BIG_D, SMALL_D, frontOnFocus, isBig, moreOpen, openMore, sizeNow, toggleBig } from '../shared/front';
 import { tempState } from '../shared/temp-state';
 import { useFaceClock } from '../shared/time';
-import { codeKey, current, inputNote, jsLines, lineRange, msF, resultMeta, scriptForKey, secJ, usesInput, type Edit, type ScriptSrc } from './script';
+import { codeKey, current, inputNote, jsLines, lineRange, msF, resultMeta, secJ, usesInput, type Edit, type ScriptSrc } from './script';
 import {
-  addNew, copyResult, cycleKey, deleteScript, editScript, noteSelection, runOf, scriptClear, scriptHot, scriptRerun, scriptRun, scriptsOf,
+  addNew, copyResult, cycleKey, deleteScript, editScript, hotScript, noteSelection, primeTrust, runOf, scriptClear, scriptHot, scriptRerun, scriptRun, scriptsOf,
   keyOwner, listenKeys, scriptsRec, selectScript, selectedText, setSource,
 } from './status';
+import { trustNow, trustSeen } from './trust';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -70,7 +72,15 @@ const st = computed(() => {
 });
 const canRe = computed(() => !!run.value.last && !!cur.value && run.value.last.id === cur.value.id && !['idle', 'noin'].includes(run.value.phase));
 const conEmpty = computed(() => !logs.value.length && !errOn.value && !res.value && !inBad.value);
-const emptyText = computed(() => (running.value ? '実行中…' : showEd.value ? 'console.log と return の値がここに出ます' : '▶ で実行すると、結果がここに出ます'));
+/** The current code was not written or confirmed on this device (false only once that is known). */
+const unsure = computed(() => {
+  void trustSeen.v;
+  const sc = cur.value;
+  return !!sc && trustNow(w.id, sc.id, sc.code) === false;
+});
+const emptyText = computed(() => (running.value
+  ? '実行中…'
+  : unsure.value ? '確かめていないコードです。▶ で中身を見てから実行します' : showEd.value ? 'console.log と return の値がここに出ます' : '▶ で実行すると、結果がここに出ます'));
 const ed = computed(() => edOpen.get(d, w.id) && !!cur.value);
 const bigNow = computed(() => isBig(d, w.id));
 const bigAl = computed(() => (showEd.value ? (bigNow.value ? '元の大きさに戻す' : '大きく表示') : 'コードを開く'));
@@ -156,7 +166,8 @@ function onSel(): void {
   noteSelection(d, selNow());
 }
 function onHotKey(e: KeyboardEvent): void {
-  const sc = scriptForKey(rec.value, e);
+  // Only code written or confirmed on this device; the key of other code is left to the browser (#16 (2)).
+  const sc = hotScript(d, w.id, e);
   if (!sc || e.defaultPrevented) return;
   // Two スクリプト with the same key: only one runs (P3e, `keyOwner`).
   if (keyOwner(d, e, document.activeElement) !== w.id) return;
@@ -164,6 +175,8 @@ function onHotKey(e: KeyboardEvent): void {
   e.stopPropagation();
   void scriptHot(d, w.id, sc, selNow());
 }
+// Whether the scripts may run is found out once their record is here (a shortcut must know at once).
+watch(() => rec.value.items, () => { primeTrust(d, w.id); }, { immediate: true });
 onMounted(() => {
   listenKeys(d, w.id, true);
   window.addEventListener('keydown', onHotKey, true);

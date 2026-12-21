@@ -3,7 +3,7 @@ import { REGISTRY } from '../src/app/registry/registry';
 
 /**
  * P2d-2 道具の後半の操作（機能・データのゲート）: 表・スクリプト・受け渡しの記録は非同期の記録の保存先（IndexedDB）に入り、再読み込みで
- * 残り、localStorage には入らない（書き出しには P3d から入る）。スクリプトは明示の Run だけで動き、**このページの中ではコードを実行しない**（P2 は「準備中」）、
+ * 残り、localStorage には入らない（書き出しには P3d から入る）。スクリプトは明示の Run だけで動き、**このページの中ではコードを実行しない**（別の realm、P4e。e2e/script-run.spec.ts）、
  * 結果は保存しない。画像変換は端末の中で変換し、一覧は保存しない。AVIF で書き出せないときは理由と「JPEGでもう一度」。受け渡しは送っても
  * 「未送信」で残し、送れたとは言わない。受信（表示テストの見本）は見えていなければ上部の帯で知らせる。人前では隠すの既定はオン（表・スクリプト・受け渡し）。
  */
@@ -126,7 +126,7 @@ test.describe('表', () => {
 });
 
 test.describe('スクリプト', () => {
-  test('▶ は明示したときだけ。P2 はコードを実行せず「実行は準備中です」。結果は保存せず、再読み込みで消える', async ({ page }) => {
+  test('▶ は明示したときだけ。コードはダッシュボードの外（別の realm）で動き、ページには届かない。結果は保存せず、再読み込みで消える', async ({ page }) => {
     await open(page);
     await toWidget(page, 'script');
     const s = w(page, 'script');
@@ -136,30 +136,32 @@ test.describe('スクリプト', () => {
     // The code field: in front (大きく表示; on a phone the widget is 2 columns wide and shows no code field, 「コードを開く」).
     await s.getByRole('button', { name: /^(大きく表示|コードを開く)$/ }).click();
     await expect(s).toHaveClass(/\bbig\b/);
-    // A script that would change the page if it ran: it must not run in this page.
+    // A script that would change the page if it ran here: there is no page where it runs.
     await page.evaluate(() => { document.title = 'before'; });
     await s.getByRole('button', { name: '名前とショートカット' }).click();
     await s.getByLabel('スクリプトの名前').fill('分解（改）');
     // The name row is closed again (at 3×3 in a small window the output would cover the strip).
     await s.getByRole('button', { name: '名前とショートカット' }).click();
     const code = s.locator('textarea.jsta');
-    await code.fill('document.title = "hacked";\nreturn input;');
+    await code.fill('console.log(typeof window, typeof localStorage);\ndocument.title = "hacked";\nreturn input;');
     await s.getByRole('button', { name: '実行' }).click();
-    await expect(s.locator('[role="status"]')).toHaveText('実行は準備中です');
-    await expect(s.locator('.jlg.err .x')).toHaveText('スクリプトの実行は準備中です（コードは実行していません）');
+    await expect(s.locator('[role="status"]')).toHaveText('2行目でエラー');
+    await expect(s.locator('.jlg.log .x')).toHaveText('undefined undefined');
+    await expect(s.locator('.jlg.err .x')).toContainText(/^2行目\u3000ReferenceError/);
     expect(await page.title()).toBe('before');
     // Ctrl+Enter in the code field runs too (explicit).
     await lo(page, 'script', '出力を消す');
     await expect(s.locator('[role="status"]')).toHaveText('');
     await expect(s.locator('.jlg')).toHaveCount(0);
+    await code.fill('return input.split("?")[0];');
     await code.click();
     await page.keyboard.press('Control+Enter');
-    await expect(s.locator('.jlg.err .x')).toBeVisible();
+    await expect(s.locator('.jlg.res .x')).toHaveText('https://example.com/search');
     expect(await page.title()).toBe('before');
     // The scripts are saved (IndexedDB), the result is not.
     await settled(page);
     expect(await localText(page)).not.toContain('分解（改）');
-    expect(await exported(page)).not.toContain('準備中');
+    expect(await exportedAll(page)).not.toContain('example.com/search"');
     await page.reload();
     await toWidget(page, 'script');
     const s2 = w(page, 'script');

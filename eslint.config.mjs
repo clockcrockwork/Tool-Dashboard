@@ -18,6 +18,24 @@ const S10_SYNTAX = [
   { selector: "CallExpression[callee.object.name='Object'][callee.property.name='assign'][arguments.0.property.name='style']", message: S10_FIX },
 ];
 
+/**
+ * G1（docs/lgd/rules.md）の実行環境の側（P4e）: 利用者のコードを動かす場所（Worker・iframe の srcdoc / sandbox）を作れるのは
+ * スクリプトの実エンジン `src/widgets/script/sandbox.ts` だけ（同じ realm で動かさない・通信を止める CSP を一か所で守る）。
+ * no-restricted-syntax は置き換えなので、S10_SYNTAX と同じく各ブロックに足す（`RESTRICTED_SYNTAX`）。
+ */
+const G1_FIX = 'G1: a place that runs code (Worker, iframe srcdoc/sandbox) is made only by src/widgets/script/sandbox.ts (engine.ts boundary, P4e).';
+const G1_SYNTAX = [
+  { selector: "NewExpression[callee.name=/^(Worker|SharedWorker)$/]", message: G1_FIX },
+  { selector: "AssignmentExpression > MemberExpression.left[property.name='srcdoc']", message: G1_FIX },
+  { selector: "CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(srcdoc|sandbox)$/]", message: G1_FIX },
+  { selector: "CallExpression[callee.property.name='createElement'][arguments.0.value='iframe']", message: G1_FIX },
+];
+const RESTRICTED_SYNTAX = [...S10_SYNTAX, ...G1_SYNTAX];
+const G5_SYNTAX = {
+  selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
+  message: 'Read the time through useShownNow / useShownBy(d, id, BY_MINUTE | BY_HOUR | BY_DAY) in src/widgets/shared/time.ts (docs/lgd/idle.md).',
+};
+
 export default withVueTs(
   { rootDir: import.meta.dirname },
   { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx', 'design/**', 'vrt/**', 'storybook-static/**'] },
@@ -40,7 +58,7 @@ export default withVueTs(
     // Kept before the blocks below that set their own no-restricted-syntax (they repeat S10_SYNTAX), since a later block replaces it.
     files: ['src/**/*.ts', 'src/**/*.vue'],
     ignores: ['**/*.test.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...S10_SYNTAX] },
+    rules: { 'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX] },
   },
   {
     files: ['src/core/**/*.ts', 'src/tools/**/*.ts'],
@@ -48,7 +66,7 @@ export default withVueTs(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
       'no-restricted-globals': ['error', ...['window', 'document', 'localStorage', 'sessionStorage', 'indexedDB', 'navigator', 'globalThis', 'self'].map(name => ({ name, message: 'Inject a narrow host-independent port instead.' }))],
-      'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Core dependencies must be statically reviewable.' }, ...S10_SYNTAX],
+      'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Core dependencies must be statically reviewable.' }, ...RESTRICTED_SYNTAX],
       'no-restricted-imports': ['error', { paths: builtinModules, patterns: [
         { group: ['vue', 'vue/**', '@vue/**', 'vite', 'hono', 'hono/**', '@cloudflare/*', 'cloudflare:*', 'node:*', '**/*.vue', '**/web/**', '**/board/**'], message: 'Core must be platform independent.' },
       ] }],
@@ -109,11 +127,13 @@ export default withVueTs(
     files: ['src/widgets/**/*.ts', 'src/widgets/**/*.vue'],
     ignores: ['**/*.test.ts', 'src/widgets/shared/time.ts', 'src/widgets/clock/ClockFullScreen.vue', 'src/widgets/slides/status.ts'],
     rules: {
-      'no-restricted-syntax': ['error', {
-        selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
-        message: 'Read the time through useShownNow / useShownBy(d, id, BY_MINUTE | BY_HOUR | BY_DAY) in src/widgets/shared/time.ts (docs/lgd/idle.md).',
-      }, ...S10_SYNTAX],
+      'no-restricted-syntax': ['error', G5_SYNTAX, ...RESTRICTED_SYNTAX],
     },
+  },
+  {
+    // G1 (P4e): the one place that makes the sandbox (a hidden iframe with scripts only and a Worker in it).
+    files: ['src/widgets/script/sandbox.ts'],
+    rules: { 'no-restricted-syntax': ['error', G5_SYNTAX, ...S10_SYNTAX] },
   },
   {
     // Device seams that legitimately touch the browser API (each is the single owner for its widget).

@@ -15,7 +15,7 @@ export type ShareState = 'sample' | 'empty' | 'unread' | 'request' | 'unsent';
 const job = { id: 'sc5', input: 'https://example.com/search?q=liquid+glass&lang=ja', inSrc: '手入力', via: 'btn' as const };
 const info = { k: 'info' as const, x: '入力: 手入力（49文字）', t: 0 };
 /**
- * 状態の見本（実行はしない。結果・エラーは見本の値を状態に入れて描くだけ）。実行環境は #16・P4 で、P2 の ▶ は「準備中」（`pending`）になる。
+ * 状態の見本（実行はしない。結果・エラーは見本の値を状態に入れて描くだけ）。アプリの ▶ は別の realm で実行する（`sandbox.ts`、P4e）。`pending` は実行環境が無いとき（`PENDING_ENGINE`）の見本。
  */
 export const SCRIPT_STATES: Readonly<Record<ScriptState, Partial<ScriptRunState>>> = {
   idle: {},
