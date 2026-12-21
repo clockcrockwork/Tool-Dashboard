@@ -69,26 +69,37 @@ const put = (d: Dashboard, id: string, r: ScriptsRec): void => { scriptsRec.set(
 export const TRUST_ASK_MSG = 'この端末で書いたものではないコードです（読み込んだデータなど）。中身を確かめてから実行してください。'
   + '「実行する」を押すと、この端末で確かめたコードとして覚え、次からはそのまま実行します。';
 
+/** What JavaScript ends a line with (a `//` comment stops there): CR LF, CR, LF, U+2028, U+2029. */
+const JS_EOL = /\r\n?|\n|\u2028|\u2029/;
+
 /**
  * The code as the confirmation shows it, so what is read is what runs:
  * - characters that change how the text looks without being seen (bidirectional controls, zero-width ones, the BOM;
  *   "Trojan Source") are written out as ⟦U+202E⟧;
- * - a long run of blank lines (3 or more) becomes one line ⟦空行×60⟧, and a long run of spaces or tabs (24 or more)
- *   ⟦空白×400⟧, so code cannot be pushed out of the box (below or to the right) without it showing.
+ * - line ends that JavaScript knows but the box does not show as one (a lone CR, U+2028, U+2029) are written out as ⟦CR⟧
+ *   and really break the line there (else the rest of a line could look like part of a `//` comment and still run);
+ * - a long run of blank lines (3 or more) becomes one line ⟦空行×60⟧, and a long run of spaces (any kind but line ends:
+ *   tabs, U+3000, U+00A0…; 24 or more) ⟦空白×400⟧, so code cannot be pushed out of the box (below or to the right) without
+ *   it showing.
  */
 export function visibleCode(code: string): string {
   return code
+    .replace(/\r\n/g, '\n')
     .replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, c => '⟦U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '⟧')
-    .replace(/\n(?:[ \t]*\n){3,}/g, m => '\n⟦空行×' + String(m.split('\n').length - 2) + '⟧\n')
-    .replace(/[ \t]{24,}/g, m => '⟦空白×' + String(m.length) + '⟧');
+    .replace(/[\r\u2028\u2029]/g, c => (c === '\r' ? '⟦CR⟧' : c === '\u2028' ? '⟦U+2028⟧' : '⟦U+2029⟧') + '\n')
+    .replace(/\n(?:[^\S\n]*\n){3,}/g, m => '\n⟦空行×' + String(m.split('\n').length - 2) + '⟧\n')
+    .replace(/[^\S\n]{24,}/g, m => '⟦空白×' + String(m.length) + '⟧');
 }
 
 const SRC_NOTE: Readonly<Record<ScriptSrc, string>> = {
   clip: 'クリップボード（「実行する」のあとに読みます）', sel: 'ページで選んだ文字', man: '手で入れた文字',
 };
-/** Under the code in the confirmation: how long it is and what it is given (「12 行・830 文字・入力: クリップボード（…）」). */
+/**
+ * Under the code in the confirmation: how long it is (lines as JavaScript counts them) and what it is given
+ * (「12 行・830 文字・入力: クリップボード（…）」).
+ */
 export function codeFacts(sc: Pick<ScriptItem, 'code' | 'src'>): string {
-  const lines = sc.code.replace(/\n$/, '').split('\n').length;
+  const lines = sc.code.replace(new RegExp('(?:' + JS_EOL.source + ')$'), '').split(JS_EOL).length;
   return String(lines) + ' 行・' + String(Array.from(sc.code).length) + ' 文字・入力: ' + (usesInput(sc.code) ? SRC_NOTE[sc.src] : 'なし');
 }
 

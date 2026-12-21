@@ -192,7 +192,8 @@ const browserHost: SandboxHost = {
 
 function runIn(host: SandboxHost, req: ScriptRequest, on: (e: ScriptEvent) => void): ScriptRun {
   const started = host.now();
-  const lines = req.code.split('\n').length;
+  // As JavaScript counts lines (an error's line can be after a CR, U+2028 or U+2029).
+  const lines = req.code.split(/\r\n?|\n|\u2028|\u2029/).length;
   let frame: HTMLIFrameElement | null = null;
   let port: MessagePort | null = null;
   let boot: ReturnType<typeof setTimeout> | null = null;

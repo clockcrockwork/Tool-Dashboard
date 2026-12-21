@@ -347,6 +347,20 @@ describe('スクリプト: 確かめていないコードは実行しない（P4
     expect(codeFacts({ code: '// 選ぶ\nreturn input;\n', src: 'sel' })).toBe('2 行・20 文字・入力: ページで選んだ文字');
   });
 
+  it('line ends JavaScript knows but the box would not show (CR, U+2028, U+2029) are written out and break the line; lines are counted as JavaScript does', () => {
+    for (const [eol, mark] of [['\r', '⟦CR⟧'], ['\u2028', '⟦U+2028⟧'], ['\u2029', '⟦U+2029⟧']] as const) {
+      const code = 'console.log("visible"); // 確認だけ' + eol + 'console.log("HIDDEN-RAN")';
+      expect(visibleCode(code)).toBe('console.log("visible"); // 確認だけ' + mark + '\nconsole.log("HIDDEN-RAN")');
+      expect(codeFacts({ code, src: 'man' })).toMatch(/^2 行・/);
+    }
+    // CR LF is one line end, shown as it is.
+    expect(visibleCode('a();\r\nb();\r\n')).toBe('a();\nb();\n');
+    expect(codeFacts({ code: 'a();\r\nb();\r\n', src: 'man' })).toMatch(/^2 行・/);
+    // Lines of other spaces (U+3000, U+00A0) are blank lines too, and long runs of them are written out.
+    expect(visibleCode('a();\n' + '\u3000\n'.repeat(5) + 'b();')).toBe('a();\n⟦空行×5⟧\nb();');
+    expect(visibleCode('a();' + '\u3000'.repeat(12) + '\u00a0'.repeat(12) + 'b();')).toBe('a();⟦空白×24⟧b();');
+  });
+
   it('Alt+数字 never runs it (not a target, the key is left to the browser); confirmed code is a target', async () => {
     const f = fakeEngine();
     const { d } = dash();

@@ -179,18 +179,20 @@ test.describe('スクリプトの実行環境（P4e）', () => {
     expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lgd.rt:scr') ?? '{}') as object).length)).toBeGreaterThan(0);
   });
 
-  test('確かめる画面では、長い空白や空行の向こう・枠の下にコードを隠せない', async ({ page }) => {
+  test('確かめる画面では、長い空白や空行の向こう・見えない改行のあと・枠の下にコードを隠せない', async ({ page }) => {
     await open(page);
     await importScripts(page, [
-      { id: 'x1', n: '外から', key: null, src: 'clip', man: '', code: 'return 1;' + ' '.repeat(400) + 'console.log("hidden");\n' + '\n'.repeat(60) + 'console.log(input);\n' + 'x();\n'.repeat(40) },
+      { id: 'x1', n: '外から', key: null, src: 'clip', man: '', code: 'return 1;' + ' '.repeat(400) + 'console.log("hidden");\n' + '\n'.repeat(60) + 'console.log(input);\n' + 'x();\n'.repeat(40) + 'a(); // c\u2028b(); // d\rc();' },
     ]);
     await expect(chip(page, '外から')).toBeVisible();
     await sw(page).getByRole('button', { name: '実行', exact: true }).click();
     const code = dlg(page).locator('.dlg-code');
     await expect(code).toContainText('return 1;⟦空白×400⟧console.log("hidden");\n⟦空行×60⟧\nconsole.log(input);');
+    // Line ends a `//` comment stops at, though the box would not show them as one (CR, U+2028), break the line here too.
+    await expect(code).toContainText('a(); // c⟦U+2028⟧\nb(); // d⟦CR⟧\nc();');
     // Nothing to the right (it wraps); what goes on below is said in words.
     expect(await code.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
-    await expect(dlg(page).locator('.dlg-note')).toHaveText(/^102 行・\d+ 文字・入力: クリップボード（「実行する」のあとに読みます）。枠の下にも続きがあります（スクロールで見られます）$/);
+    await expect(dlg(page).locator('.dlg-note')).toHaveText(/^105 行・\d+ 文字・入力: クリップボード（「実行する」のあとに読みます）。枠の下にも続きがあります（スクロールで見られます）$/);
     await dlg(page).getByRole('button', { name: 'キャンセル' }).click();
     await expect(st(page)).toHaveText('');
   });
