@@ -7,6 +7,9 @@ import { OWNER_KEY, browserLocks, webLockOwner } from './app/runtime/owner';
 import { FIRED_KEY, storageFiredLog } from './app/runtime/fired';
 import { setForecastCache, storageForecastCache } from './widgets/weather/adapter';
 import { setTokenStore, storageTokenStore } from './widgets/github/token';
+import { setScriptEngine } from './widgets/script/engine';
+import { SANDBOX_ENGINE } from './widgets/script/sandbox';
+import { setTrustStore, storageTrustStore } from './widgets/script/trust';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -79,6 +82,9 @@ const fired = storageFiredLog(window.localStorage);
 // 天気・傘の最後の予報（端末に残す。書き出し・読み込みの対象外、weather/adapter.ts）.
 setForecastCache(storageForecastCache(window.localStorage));
 setTokenStore(storageTokenStore(window.localStorage, window));
+// スクリプトの実行（P4e）: 別の realm（sandbox の iframe＋Worker、通信は止める）。確かめたコードの記録は端末だけ（trust.ts）.
+setScriptEngine(SANDBOX_ENGINE);
+setTrustStore(storageTrustStore(window.localStorage));
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.

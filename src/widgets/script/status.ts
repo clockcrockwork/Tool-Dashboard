@@ -8,7 +8,9 @@
  * - 実行 ID: Run のたびに `runtimeOf(d).set` で新しい ID を取り、状態の `run` に持つ。エンジンから遅れて届いたログ・結果は、今の `run` と
  *   違えば捨てる（強制停止・やり直しのあと）。
  * - 上限（設定「実行時間の上限」）は Dashboard の `Scheduler` の期限（`<配置ID>|limit`）。過ぎたらエンジンを止めて「時間切れ」。
- * - 実行は `engine.ts` の境界の向こう。P2 は実行環境が無い（#16）ので「準備中」になり、コードは実行しない。
+ * - 実行は `engine.ts` の境界の向こう（アプリは `sandbox.ts`、別の realm。P4e）。
+ * - **確かめていないコードは実行しない**（`trust.ts`、#16 の受け入れ条件）: ▶・再実行は中身を見せる確かめる画面を出し、「実行する」で
+ *   覚えてから実行する。Alt+数字は確かめたものだけが対象（確かめていないものはキーを奪わず、何もしない）。
  */
 import type { Dashboard } from '../../app/store/store';
 import { runtimeOf, type RequestPhase } from '../../app/runtime/runtime';
@@ -19,6 +21,7 @@ import { asyncRecord } from '../shared/record';
 import { tempState } from '../shared/temp-state';
 import { clipDevice } from '../clip/device';
 import { scriptEngine, type ScriptLog, type ScriptOutcome } from './engine';
+import { checkTrust, confirmCode, noteEdit, trustNow } from './trust';
 import {
   SCRIPTS_LOCKED, addScript, current, initialScripts, initialScriptsNoKeys, limitMs, nextKey, readScripts, scriptForKey, scriptsRecord, updateScript, usesInput,
   type ScriptItem, type ScriptKey, type ScriptsRec, type ScriptSrc,
@@ -50,11 +53,59 @@ export function listenKeys(d: Dashboard, id: string, on: boolean): void {
  * with the focus inside, else the first in board order. One key press runs one script.
  */
 export function keyOwner(d: Dashboard, e: Parameters<typeof scriptForKey>[1], focus: Element | null): string | null {
-  const ids = d.g.order.filter(x => keyed.get(d)?.has(x) && scriptForKey(scriptsOf(d, x), e));
+  const ids = d.g.order.filter(x => keyed.get(d)?.has(x) && hotScript(d, x, e));
   const inside = focus?.closest('[data-wid]')?.getAttribute('data-wid') ?? null;
   return inside !== null && ids.includes(inside) ? inside : ids[0] ?? null;
 }
+/** The script a shortcut runs in this placement: only code written or confirmed on this device (#16 (2)). */
+export function hotScript(d: Dashboard, id: string, e: Parameters<typeof scriptForKey>[1]): ScriptItem | null {
+  const sc = scriptForKey(scriptsOf(d, id), e);
+  return sc && trustNow(id, sc.id, sc.code) === true ? sc : null;
+}
 const put = (d: Dashboard, id: string, r: ScriptsRec): void => { scriptsRec.set(d, id, r); };
+
+// ---------------------------------------------------------------- 確かめる（P4e）
+
+export const TRUST_ASK_MSG = 'この端末で書いたものではないコードです（読み込んだデータなど）。中身を確かめてから実行してください。'
+  + '「実行する」を押すと、この端末で確かめたコードとして覚え、次からはそのまま実行します。';
+
+/**
+ * The code as the confirmation shows it: characters that change how the text looks without being seen (bidirectional
+ * controls, zero-width ones, the BOM; "Trojan Source") are written out as ⟦U+202E⟧, so what is read is what runs.
+ */
+export function visibleCode(code: string): string {
+  return code.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, c => '⟦U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '⟧');
+}
+
+/** Looks at the scripts' code once their record is here, so a shortcut knows at once whether it may run them. */
+export function primeTrust(d: Dashboard, id: string): void {
+  for (const x of scriptsOf(d, id).items) if (trustNow(id, x.id, x.code) === null) void checkTrust(id, x.id, x.code);
+}
+
+/**
+ * Runs `go` when `sc` may run without asking; otherwise shows its code first (「実行する」 remembers it as confirmed). When
+ * the code changed while this was being found out, nothing runs (the next Run looks again).
+ */
+function gate(d: Dashboard, id: string, sc: ScriptItem, go: () => void): void {
+  const same = (): boolean => scriptsOf(d, id).items.find(x => x.id === sc.id)?.code === sc.code;
+  const ask = (): void => {
+    d.confirm({
+      title: '「' + sc.n + '」を実行しますか', msg: TRUST_ASK_MSG, code: visibleCode(sc.code), two: true, okLabel: '実行する',
+      onOk: () => {
+        if (!same()) return;
+        confirmCode(id, sc.id, sc.code);
+        go();
+      },
+    });
+  };
+  const now = trustNow(id, sc.id, sc.code);
+  if (now === true) { go(); return; }
+  if (now === false) { ask(); return; }
+  void checkTrust(id, sc.id, sc.code).then((ok) => {
+    if (!same()) return;
+    if (ok) go(); else ask();
+  });
+}
 
 // ---------------------------------------------------------------- 実行状態（保存しない）
 
@@ -227,6 +278,10 @@ export function scriptRun(d: Dashboard, id: string): void {
   const sc = current(r);
   if (!sc) return;
   if (runOf(d, id).phase === 'run') { scriptStop(d, id); return; }
+  gate(d, id, sc, () => { runWithInput(d, id, sc); });
+}
+
+function runWithInput(d: Dashboard, id: string, sc: ScriptItem): void {
   const got = inputOf(sc, selectedText(d));
   if (got !== 'clip') {
     if (!got.ok) { noInput(d, id, sc.id, got.msg); return; }
@@ -256,6 +311,7 @@ export function scriptRun(d: Dashboard, id: string): void {
  * cannot be taken, the same text as a toast with 「開く」.
  */
 export async function scriptHot(d: Dashboard, id: string, sc: ScriptItem, sel: string): Promise<void> {
+  if (trustNow(id, sc.id, sc.code) !== true) return;
   let got = inputOf(sc, sel || selectedText(d));
   if (got === 'clip') got = await readClip();
   if (!got.ok) {
@@ -269,8 +325,9 @@ export async function scriptHot(d: Dashboard, id: string, sc: ScriptItem, sel: s
 /** 同じ入力で再実行 (prototype `scrRerun`). */
 export function scriptRerun(d: Dashboard, id: string): void {
   const j = runOf(d, id).last;
-  if (!j || !scriptsOf(d, id).items.some(x => x.id === j.id)) return;
-  execJob(d, id, { id: j.id, input: j.input, inSrc: j.inSrc ? j.inSrc + '・前回と同じ' : '', via: 'btn' }, limitOf(d, id));
+  const sc = j ? scriptsOf(d, id).items.find(x => x.id === j.id) : undefined;
+  if (!j || !sc) return;
+  gate(d, id, sc, () => { execJob(d, id, { id: j.id, input: j.input, inSrc: j.inSrc ? j.inSrc + '・前回と同じ' : '', via: 'btn' }, limitOf(d, id)); });
 }
 
 /** 出力を消す (the run goes on if running). */
@@ -290,7 +347,11 @@ export function addNew(d: Dashboard, id: string): string {
   return sid;
 }
 export function editScript(d: Dashboard, id: string, sid: string, o: Partial<Omit<ScriptItem, 'id'>>): void {
+  const prev = scriptsOf(d, id).items.find(x => x.id === sid)?.code;
   put(d, id, updateScript(scriptsOf(d, id), sid, o));
+  const next = scriptsOf(d, id).items.find(x => x.id === sid)?.code;
+  // Written on this device: trust follows from the code before (code from elsewhere stays unconfirmed until 「実行する」).
+  if (prev !== undefined && next !== undefined && prev !== next) noteEdit(id, sid, prev, next);
 }
 export function setSource(d: Dashboard, id: string, sid: string, src: ScriptSrc): void {
   editScript(d, id, sid, { src });

@@ -11,7 +11,7 @@ type Args = { w: number; h: number; script: string; state: State; ask: boolean; 
 /**
  * スクリプト（`script`）。標準 3×3、置かずに使うときは 5×4。切替チップ・コード欄（JavaScript の色分け）・入力の取り方（手入力・選んだ文字・
  * クリップボード）・出力（ログ・結果・エラー）・実行・強制停止・再実行・Alt+1〜9（仕様書 12章）。**このページの中ではコードを実行しない**
- * （実行環境は #16・P4。P2 の ▶ は「スクリプトの実行は準備中です」）。記録は非同期の記録の保存先、実行の結果は保存しない。
+ * （アプリの ▶ は別の realm の `sandbox.ts` で実行する。P4e。ここでは実行しない）。記録は非同期の記録の保存先、実行の結果は保存しない。
  * 人前では隠すの既定はオン。クリップボードを読む許可のお願いは共通の仕組み（`ask`）。
  */
 const meta = {
@@ -53,7 +53,7 @@ export const Done: Story = { name: '完了（見本の結果）', args: { state:
 export const Failed: Story = { name: 'エラー（4行目）', args: { state: 'fail' } };
 export const Stopped: Story = { name: '強制停止', args: { state: 'cancel' } };
 export const NoInput: Story = { name: '入力を取得できない', args: { state: 'noin' } };
-export const Pending: Story = { name: 'P2: 実行は準備中', args: { state: 'pending' } };
+export const Pending: Story = { name: '実行環境が無いとき（準備中）', args: { state: 'pending' } };
 export const Small: Story = { name: '小型 2×2（コード欄なし）', args: { w: 2, h: 2, state: 'done' } };
 export const Ask: Story = { name: 'クリップボードの許可のお願い', args: { script: 'sc2', ask: true } };
 export const Veil: Story = { name: '人前では隠す', args: { veil: true } };

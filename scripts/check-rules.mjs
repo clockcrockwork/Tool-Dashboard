@@ -18,6 +18,8 @@
  *     string of declarations, no property set to a fixed literal or switched between two, no script const of either).
  *     Code (.ts and .vue <script>) is checked by eslint (S10_SYNTAX in eslint.config.mjs). Fixed looks go to a class:
  *     a shared one in src/app/styles/parts.css (u-*) or one in the component's <style scoped>.
+ *  G1 (template side, P4e) no <iframe> in a template in src: the place that runs code is made only by
+ *     src/widgets/script/sandbox.ts (the code side is eslint's G1_SYNTAX).
  * S11 stacking uses the layer tokens (P3f-2): outside dashboard.css, a CSS file or a .vue <style> in src / .storybook
  *     sets z-index only to a layer token defined in overrides.css (`var(--z-sheet)`), `auto`, or a small local number
  *     (-1..5, stacking inside one part such as a table's fixed cells).
@@ -177,6 +179,8 @@ for (const f of tracked.filter(f => /^src\/.*\.vue$/.test(f) && existsSync(join(
   if (!desc.template?.ast) continue;
   const consts = topConsts(desc);
   walkTpl(desc.template.ast, (el) => {
+    // G1 (P4e): a place that runs code is made only by src/widgets/script/sandbox.ts (eslint G1_SYNTAX sees the code side).
+    if (el.tag === 'iframe') fail('G1', `${f}:${el.loc.start.line}`, '<iframe> in a template; a place that runs code is made only by src/widgets/script/sandbox.ts (engine.ts boundary)');
     for (const p of el.props) {
       const where = `${f}:${p.loc.start.line}`;
       if (p.type === 6) {
