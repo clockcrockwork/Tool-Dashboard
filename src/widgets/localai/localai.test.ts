@@ -45,10 +45,13 @@ describe('ローカルAI: 帯と全体設定の文（プロトタイプの計算
     expect(aiStatusLine(true, 'idle', false, '標準', 'GPU')).toBe('未準備・標準・GPU（WebLLM）');
     expect(aiStatusLine(true, 'idle', true, '軽量', 'CPU')).toBe('停止中・軽量・CPU（wllama）');
     expect(aiStatusLine(false, 'idle', false, '標準', 'CPU')).toBe('この版では使えません・標準・CPU（wllama）');
-    expect(aiModelNote('高品質', true)).toBe('約2.2GB。答えは丁寧になりますが、性能の高い端末が必要です。保存済み。');
+    expect(aiModelNote('高品質', true)).toBe('Qwen3 4B・約2.3GB。答えは丁寧になりますが、性能の高い端末が必要です。保存済み。');
+    // The CPU files (GGUF) are a little larger than the GPU ones (MLC).
+    expect(aiModelNote('標準', false, 'CPU')).toBe('Qwen3 1.7B・約1.1GB。翻訳と短い相談に向いた大きさです。');
     expect(aiEngineNote('自動', false, false)).toBe('CPUで動かします（wllama）。この端末ではGPUが使えないためです。単一スレッドで動くため遅くなります。');
     expect(aiEngineNote('GPU', false, true)).toBe('この端末ではGPUを使えません');
     expect(aiMainLabel('idle', false, '軽量')).toBe('準備する（約0.4GB）');
+    expect(aiMainLabel('idle', false, '高品質', 'CPU')).toBe('準備する（約2.5GB）');
     expect(aiMainLabel('ready', true, '標準')).toBe('停止してメモリを空ける');
     expect(aiMainLabel('dl', false, '標準')).toBe('ダウンロードを中止');
   });
@@ -79,7 +82,8 @@ describe('ローカルAI: 共有の状態（明示の操作だけで準備する
   it('stories and the gallery can draw the model axis as a sample without an engine; the actions still follow the engine', () => {
     const d = dash();
     showAi(d, { st: 'dl', pct: 0.45, sample: true });
-    expect(bandOf(d).text).toBe('モデルを保存中 45%（0.5 / 1.0GB）');
+    // No WebGPU here: 自動 runs on the CPU, whose 標準 file is about 1.1GB.
+    expect(bandOf(d).text).toBe('モデルを保存中 45%（0.5 / 1.1GB）');
     expect(aiCanDelete(d)).toBe(false);
   });
   it('nothing starts by itself: creating the Dashboard and reading the stored state never prepares', async () => {
@@ -185,7 +189,7 @@ describe('ローカルAI: 共有の状態（明示の操作だけで準備する
     expect(aiPhase(d)).toBe('idle');
     expect(toastTexts(d)).toContain('AIを停止しました');
     aiDeleteAsk(d);
-    expect(d.ui.dlg).toMatchObject({ title: '保存したモデルを削除しますか？', msg: '約1.0GBの空きができます。次にAIを使うときは、もう一度ダウンロードが必要です。', okLabel: '削除する', bad: true });
+    expect(d.ui.dlg).toMatchObject({ title: '保存したモデルを削除しますか？', msg: '約1.1GBの空きができます。次にAIを使うときは、もう一度ダウンロードが必要です。', okLabel: '削除する', bad: true });
     d.dialogOk();
     await flush();
     expect(f.removes).toHaveLength(1);

@@ -21,15 +21,18 @@ const S10_SYNTAX = [
 /**
  * G1（docs/lgd/rules.md）の実行環境の側（P4e）: 利用者のコードを動かす場所（Worker・iframe の srcdoc / sandbox）を作れるのは
  * スクリプトの実エンジン `src/widgets/script/sandbox.ts` だけ（同じ realm で動かさない・通信を止める CSP を一か所で守る）。
+ * 例外はローカルAIの推論の Worker（P4f）: 中身は同梱した WebLLM だけで利用者のコードは動かさない。作れるのは
+ * `src/widgets/localai/real/browser.ts` だけで、そこでも iframe・srcdoc は作れない（`G1_NO_FRAME`）。
  * no-restricted-syntax は置き換えなので、S10_SYNTAX と同じく各ブロックに足す（`RESTRICTED_SYNTAX`）。
  */
-const G1_FIX = 'G1: a place that runs code (Worker, iframe srcdoc/sandbox) is made only by src/widgets/script/sandbox.ts (engine.ts boundary, P4e).';
+const G1_FIX = 'G1: a place that runs code (Worker, iframe srcdoc/sandbox) is made only by src/widgets/script/sandbox.ts (engine.ts boundary, P4e); the local AI worker (bundled code only) only by src/widgets/localai/real/browser.ts (P4f).';
 const G1_SYNTAX = [
   { selector: "NewExpression[callee.name=/^(Worker|SharedWorker)$/]", message: G1_FIX },
   { selector: "AssignmentExpression > MemberExpression.left[property.name='srcdoc']", message: G1_FIX },
   { selector: "CallExpression[callee.property.name='setAttribute'][arguments.0.value=/^(srcdoc|sandbox)$/]", message: G1_FIX },
   { selector: "CallExpression[callee.property.name='createElement'][arguments.0.value='iframe']", message: G1_FIX },
 ];
+const G1_NO_FRAME = G1_SYNTAX.slice(1);
 const RESTRICTED_SYNTAX = [...S10_SYNTAX, ...G1_SYNTAX];
 const G5_SYNTAX = {
   selector: "MemberExpression[property.name='t'][object.type='MemberExpression'][object.property.name='ui']",
@@ -134,6 +137,12 @@ export default withVueTs(
     // G1 (P4e): the one place that makes the sandbox (a hidden iframe with scripts only and a Worker in it).
     files: ['src/widgets/script/sandbox.ts'],
     rules: { 'no-restricted-syntax': ['error', G5_SYNTAX, ...S10_SYNTAX] },
+  },
+  {
+    // G1 (P4f): the local AI's inference worker (WebLLM, bundled; never user code) and the device values it needs
+    // (navigator.storage for the free space and persist(), Cache Storage / OPFS through the drivers). Only this file.
+    files: ['src/widgets/localai/real/browser.ts'],
+    rules: { 'no-restricted-syntax': ['error', G5_SYNTAX, ...S10_SYNTAX, ...G1_NO_FRAME], 'no-restricted-properties': 'off' },
   },
   {
     // Device seams that legitimately touch the browser API (each is the single owner for its widget).

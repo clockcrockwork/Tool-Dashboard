@@ -87,6 +87,27 @@ test.describe('PWA', () => {
     await context.setOffline(false);
   });
 
+  test('ローカルAIの部品（約16MB）は先に取らず、使ったときに残す（P4f）', async ({ page }) => {
+    await openInstalled(page);
+    const state = (): Promise<{ app: string[]; ai: string[] }> => page.evaluate(async () => {
+      const names = (await caches.keys()).filter(k => k.startsWith('lgd-app-'));
+      const app = (await Promise.all(names.map(async n => (await (await caches.open(n)).keys()).map(r => r.url)))).flat();
+      const ai = (await caches.has('lgd-ai')) ? (await (await caches.open('lgd-ai')).keys()).map(r => r.url) : [];
+      return { app: app.map(u => new URL(u).pathname), ai: ai.map(u => new URL(u).pathname) };
+    });
+    const before = await state();
+    expect(before.app.some(p => p.endsWith('.js'))).toBe(true);
+    expect(before.app.filter(p => /\/assets\/ai-/.test(p))).toEqual([]);
+    expect(before.ai).toEqual([]);
+    // The worker's script is named in the sw.js list; asking for it (as preparing the AI does) keeps it.
+    const sw = await (await page.request.get(new URL('sw.js', PROD).href)).text();
+    const worker = /assets\/ai-gpu-worker-[\w-]+\.js/.exec(sw)?.[0];
+    expect(worker).toBeTruthy();
+    expect(sw).toMatch(/assets\/ai-wllama-[\w-]+\.wasm/);
+    await page.evaluate(async (u) => { await fetch(u); }, new URL(worker ?? '', PROD).href);
+    await expect.poll(async () => (await state()).ai).toEqual([new URL(worker ?? '', PROD).pathname]);
+  });
+
   test('新しい版: 帯で知らせ、勝手に再読み込みしない。「再読み込み」で入れ替え、「新しい版にしました」', async ({ page, context }) => {
     await openInstalled(page);
     await page.evaluate(() => { (window as Window & { lgdMark?: number }).lgdMark = 1; });

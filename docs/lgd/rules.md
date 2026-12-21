@@ -15,7 +15,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | ID | 対象 | 禁止 | 代わりに使う（持ち主） |
 | --- | --- | --- | --- |
 | G1 | `src/**` すべて | `eval`、`new Function`、文字列の `setTimeout` など | 使わない。スクリプトの実行は境界 `src/widgets/script/engine.ts` の向こう（schema v0 R17、#16） |
-| G1 | `src/**`（テストと `src/widgets/script/sandbox.ts` を除く） | `new Worker`・`new SharedWorker`、iframe の `srcdoc`・`sandbox`、`createElement('iframe')`、テンプレートの `<iframe>`（`npm run rules`） | コードを動かす場所を作るのは実エンジン `sandbox.ts` だけ（別の realm・通信を止める CSP を一か所で守る。P4e） |
+| G1 | `src/**`（テストと `src/widgets/script/sandbox.ts` を除く） | `new Worker`・`new SharedWorker`、iframe の `srcdoc`・`sandbox`、`createElement('iframe')`、テンプレートの `<iframe>`（`npm run rules`） | コードを動かす場所を作るのは実エンジン `sandbox.ts` だけ（別の realm・通信を止める CSP を一か所で守る。P4e）。例外はローカルAIの推論の Worker だけで、作れるのは `src/widgets/localai/real/browser.ts`（中身は同梱の WebLLM だけ。利用者のコードは動かさない。そこでも iframe・srcdoc は作れない。P4f） |
 | G2 | `src/widgets/**`、`src/app/shell/**`、`src/app/parts/**`（テストを除く） | `localStorage`・`sessionStorage`・`indexedDB` | 設定・記録は `useWidget(id)` の `cfg`/`data`（保存は `src/app/store/persist.ts`）。大きな記録は `src/widgets/shared/record.ts`（`asyncRecord`）→ `src/app/store/records.ts`。保存しない状態は `d.ui` か `runtimeOf(d)` |
 | G2 | 同上 | `Notification` | `notify()`・`askPerm()`（`src/app/runtime/notify.ts`・`permission.ts`） |
 | G2 | 同上 | `fetch`・`XMLHttpRequest`・`WebSocket`・`EventSource`・`navigator.sendBeacon`・`window.fetch` | 通信は `adapter.ts` の境界（P4）。見本のデータは `src/widgets/shared/source.ts` |

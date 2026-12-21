@@ -62,6 +62,12 @@ export type AiEngine = Readonly<{
   generate: (req: GenRequest, on: (text: string) => void) => AiJob<GenOutcome>;
   unload: () => void;
   remove: (t: AiTarget) => Promise<boolean>;
+  /**
+   * Whether the GPU way can run here (P4f: a WebGPU adapter with `shader-f16`, which the models need). Asked before anything is
+   * downloaded, so 「自動」 picks the CPU and 「GPU」 says it cannot (instead of downloading the model and failing to load it).
+   * No network. Left out (tests, the pending engine): WebGPU being there is enough.
+   */
+  gpu?: () => Promise<boolean>;
 }>;
 
 /** 翻訳・送信などを押したときの知らせ（実行部分が無い版）. Never a download, never an answer. */

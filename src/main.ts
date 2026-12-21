@@ -10,6 +10,8 @@ import { setTokenStore, storageTokenStore } from './widgets/github/token';
 import { setScriptEngine } from './widgets/script/engine';
 import { SANDBOX_ENGINE } from './widgets/script/sandbox';
 import { setTrustStore, storageTrustStore } from './widgets/script/trust';
+import { setAiEngine } from './widgets/localai/engine';
+import { browserAiEngine } from './widgets/localai/real/browser';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -85,6 +87,8 @@ setTokenStore(storageTokenStore(window.localStorage, window));
 // スクリプトの実行（P4e）: 別の realm（sandbox の iframe＋Worker、通信は止める）。確かめたコードの記録は端末だけ（trust.ts）.
 setScriptEngine(SANDBOX_ENGINE);
 setTrustStore(storageTrustStore(window.localStorage));
+// ローカルAI（P4f）: GPU は WebLLM（専用の Worker）、CPU は wllama。重い部品とモデルは「準備する」を押したときにだけ読む.
+setAiEngine(browserAiEngine());
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.

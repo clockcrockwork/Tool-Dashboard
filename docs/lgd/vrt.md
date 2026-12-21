@@ -345,12 +345,13 @@ order = sun, today, quote, github, rss
 | `p2e-chat-front` | スマホで AIチャットの入力欄に触れた前面表示（**mobile だけ**） | `.cin textarea` → 0.6 秒 | 同上 | なし |
 | `p2e-translate-settings` | 編集中に翻訳をタップした「ウィジェットの設定」 | 編集 → `.w[data-w="translate"]` | `.sheet.open[aria-label="ウィジェットの設定"]` | なし |
 | `p2e-chat-settings` | 編集中に AIチャットをタップした「ウィジェットの設定」 | 編集 → `.w[data-w="chat"]` | 同上 | なし |
-| `p2e-settings-ai` | 全体の設定の「ローカルAI」の節（seed `dsO: {look: false, layout: false, ai: true}`） | 全体の設定 | `button:has-text("準備する（約1.0GB）")` | なし |
+| `p2e-settings-ai` | 全体の設定の「ローカルAI」の節（seed `dsO: {look: false, layout: false, ai: true}`） | 全体の設定 | `button:has-text("準備する（約")` | desktop だけ、開いた節の中身とその下（P4f） |
 
 - **AIの帯の覆い（利用者の指摘 2026-11-30）**: この版には実行部分（エンジン）が無いので、本実装の帯は最初から「この版ではローカルAIを使えません」（ボタンなし）、プロトタイプは「端末内で動くAIです。初回のみ約1.0GB」［準備する］（`deferred.md`「利用者の指摘・決定で、P2e を変えたもの」1）。基準画像の考え方は変えず、合格ラインを割った画面だけ帯の範囲 `.w[data-w="translate"] .ais`・`.w[data-w="chat"] .ais` を両対象とも覆う: mobile の `p2e-board`・`p2e-translate-swap`・`p2e-chat-tool`（覆う前は SSIM 0.9456〜0.9459・差分率 1.85〜1.87% で不合格）。帯の文字だけでなく帯全体を覆うのは、プロトタイプの帯にはボタン［準備する］があり、文字の幅もボタンの有無で変わるため。基準画像はこの3シナリオの mobile だけプロトタイプから覆って撮り直した。desktop と、前面表示・設定シートの画面は覆わずに合格する（帯が小さく写る。数値は [vrt-results.md](./vrt-results.md)）。
+- **P4f（実エンジン）からの扱い**: 帯はプロトタイプと同じ「端末内で動くAIです。初回のみ約…GB」［準備する］になった。撮影のブラウザ（ヘッドレスの Chromium）は `navigator.gpu` はあるが GPU のアダプタが無いので、本実装は CPU（wllama）を選び「約1.1GB」と出す（プロトタイプは `navigator.gpu` があれば GPU で「約1.0GB」）。mobile の帯の覆いは基準画像に合わせてそのまま残す。`p2e-settings-ai` は、本実装がモデル名と取得先（「Qwen3 1.7B・約1.1GB。…」「Hugging Face から」）と CPU の長い説明を出して節が長くなり、desktop で合格ラインを割るので、desktop だけ開いた節の中身とその下（`.dsh:has(> .dsc[aria-expanded="true"]) ~ *`）を両対象とも覆う（基準画像はプロトタイプから覆って撮り直した）。
 - **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプはダウンロードと読み込みを時間と乱数で模擬し、見本の文を流す。本実装（P2）は何もダウンロード・生成しない（`deferred.md`「P2e」）。モデルの軸の帯（GPU で動かせない・読み込み失敗など）も実行部分が無いと出ないので撮らない（前の版の `p2e-nogpu`・`p2e-ai-err` は外し、基準画像も消した）。ダウンロード中・読み込み中・生成中・訳文・応答・モデルの軸の帯の見た目は Storybook の `TranslateWidget`・`ChatWidget`（見本の状態）とギャラリーの12章で確かめる。
-- `p2e-settings-ai` は、状態の行（本実装「この版では使えません・標準・…」、プロトタイプ「未準備・標準・…」）と「準備する（約1.0GB）」が押せない見た目が違うが、覆わずに合格する。
-- 帯の「GPU」かどうか（`navigator.gpu`）と全体設定の動かし方の文は、両対象とも同じ Chromium で撮るので揃う。
+- `p2e-settings-ai` の mobile は、状態の行（本実装「未準備・標準・CPU（wllama）」、プロトタイプ「未準備・標準・GPU（WebLLM）」）と説明の長さが違うが、覆わずに合格する。
+- 帯の「GPU」かどうかは、プロトタイプは `navigator.gpu` があるか、本実装（P4f）は GPU のアダプタに `shader-f16` があるかで決める。撮影のブラウザでは前者は GPU、後者は CPU になる（上の「P4f からの扱い」）。
 
 ### P2f のシナリオ（データ表示）
 

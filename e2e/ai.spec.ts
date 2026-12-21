@@ -4,8 +4,9 @@ import { REGISTRY } from '../src/app/registry/registry';
 /**
  * P2e ローカルAI（翻訳・AIチャット）の操作（機能・データのゲート）.
  *
- * - この版（P2）には実行部分（エンジン）が無い: 帯は最初から「この版ではローカルAIを使えません」（「準備する」は出ない）。「翻訳」「送信」は
- *   待つ状態を経ずに理由を知らせ、訳文・応答は出ない（見本の訳文・応答を流さない）。何もダウンロードせず、ページの外への通信も起きない。
+ * - P4f から実エンジン（GPU は WebLLM、CPU は wllama）が入る: 置いて開いただけでは何も取りに行かない（帯は「端末内で動くAIです」）。
+ *   「準備する」で版を固定した Hugging Face の URL からモデルを取りに行く（テストでは route で止める・断る。本物のモデルは落とさない）。
+ *   オフラインのとき・空き容量が足りないときは始めず、理由を出す。
  * - 実行の寿命（`run: 'request'`）: 明示の操作でだけ動く（置く・開く・前面表示・画面の移動で準備も生成もしない）。止めたあとに届いた文は
  *   捨てる（実行 ID）。生成は同時に1つだけ。ここだけは開発用のサーバーのモジュールからテスト用のエンジンに差し替えて確かめる
  *   （`/src/widgets/localai/engine.ts` の `setAiEngine`。何もダウンロード・生成せず、テストが文を渡す）。
@@ -98,43 +99,93 @@ const aiCount = (page: Page): Promise<{ preps: number; gens: number }> => page.e
 const stream = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.on(t as string); }, [i, text] as const);
 const finish = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.end({ k: 'done', x: t }); }, [i, text] as const);
 
-test.describe('P2: この版には実行部分が無い（何もダウンロード・生成しない）', () => {
-  test('帯は最初から「この版ではローカルAIを使えません」（準備するは出ない）。翻訳・送信は理由を知らせるだけで、訳文も応答も出ない。外への通信は無い', async ({ page }) => {
+/** The global settings' ローカルAI section. */
+async function aiSettings(page: Page) {
+  await page.locator('.nav button[aria-label="全体の設定"]').click();
+  const sh = page.locator('.sheet.open[aria-label="全体の設定"]');
+  await sh.locator('button.dsc', { hasText: 'ローカルAI' }).click();
+  return sh;
+}
+
+test.describe('P4f: 実エンジン（WebLLM・wllama）。明示の操作までは何も取りに行かない', () => {
+  test('置いて開いただけでは外へ通信しない。帯は「端末内で動くAIです」と大きさ。オフラインなら理由を出して準備できない', async ({ page, context }) => {
     const outside: string[] = [];
     page.on('request', (r) => { const u = new URL(r.url()); if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') outside.push(r.url()); });
     await open(page);
     await toWidget(page, 'translate');
-    const t = w(page, 'translate');
     await expect(band(page, 'translate')).toHaveClass(/\bshow\b/);
-    await expect(band(page, 'translate').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
-    await expect(band(page, 'translate').locator('button')).toHaveCount(0);
-    await t.getByRole('button', { name: '翻訳', exact: true }).click();
-    await expect(toast(page, 'この版にはローカルAIの実行部分が入っていないため使えません（モデルはダウンロードしていません）')).toBeVisible();
-    await expect(band(page, 'translate').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
-    await expect(band(page, 'translate').locator('.aip, .sp')).toHaveCount(0);
-    await expect(t.locator('.trout')).toHaveText('ここに訳文が出ます');
-    await expect(t.getByRole('button', { name: '翻訳', exact: true })).toBeVisible();
-    // The state is shared: the chat says the same.
+    await expect(band(page, 'translate').locator('.tx')).toHaveText(/^端末内で動くAIです。初回のみ約1\.[01]GB$/);
+    await expect(band(page, 'translate').getByRole('button', { name: '準備する' })).toBeVisible();
     await toWidget(page, 'chat');
-    await expect(band(page, 'chat').locator('.tx')).toHaveText('この版ではローカルAIを使えません');
-    const c = w(page, 'chat');
-    await c.getByRole('textbox', { name: 'AIへのメッセージ' }).fill('こんにちは');
-    await page.keyboard.press('Enter');
-    await expect(c.locator('.mu')).toHaveText(['こんにちは']);
-    await expect(c.locator('.ma')).toHaveCount(0);
-    // (On a phone touching the field opened it in front: Esc closes it.)
-    await page.keyboard.press('Escape');
-    // The global settings: 「この版では使えません」, prepare disabled, model and way of running still chosen and saved.
-    await page.locator('.nav button[aria-label="全体の設定"]').click();
-    const sh = page.locator('.sheet.open[aria-label="全体の設定"]');
-    await sh.locator('button.dsc', { hasText: 'ローカルAI' }).click();
-    await expect(sh.getByText(/^この版では使えません・標準・/)).toBeVisible();
-    await expect(sh.getByRole('button', { name: '準備する（約1.0GB）' })).toBeDisabled();
-    await expect(sh.getByRole('button', { name: 'モデルを削除' })).toBeDisabled();
+    await expect(band(page, 'chat').locator('.tx')).toHaveText(/^端末内で動くAIです。/);
+    // The global settings name the model and its size; the source is said.
+    const sh = await aiSettings(page);
+    await expect(sh.getByText(/^未準備・標準・(GPU（WebLLM）|CPU（wllama）)$/)).toBeVisible();
+    await expect(sh.getByText(/^Qwen3 1\.7B・約1\.[01]GB。/)).toBeVisible();
+    await expect(sh.getByRole('button', { name: /^準備する（約1\.[01]GB）$/ })).toBeEnabled();
+    await expect(sh.getByText('最初の準備でだけ、Hugging Face からモデルをダウンロードします。', { exact: false })).toBeVisible();
     await sh.locator('[aria-label="モデル"] button', { hasText: '軽量' }).click();
-    await expect(sh.getByText(/^この版では使えません・軽量・/)).toBeVisible();
+    await expect(sh.getByText(/^Qwen3 0\.6B・約0\.4GB。/)).toBeVisible();
     await expect.poll(() => localText(page)).toContain('"aiModel":"軽量"');
+    // Offline: nothing can be downloaded; the reason is shown and the button cannot be pressed.
+    await context.setOffline(true);
+    await expect(sh.getByRole('button', { name: /^準備する/ })).toBeDisabled();
+    await expect(sh.getByText('オフラインのため準備できません。つながってから準備してください')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(band(page, 'chat').locator('.tx')).toHaveText('オフラインのため準備できません。つながってから準備してください');
+    await expect(band(page, 'chat').locator('button')).toHaveCount(0);
+    await context.setOffline(false);
+    await expect(band(page, 'chat').locator('.tx')).toHaveText(/^端末内で動くAIです。初回のみ約0\.4GB$/);
     expect(outside).toEqual([]);
+  });
+
+  test('CPU（wllama）: 版を固定した Hugging Face の URL から取りに行く。取れなければ「ダウンロードできませんでした」、中止すると元に戻る', async ({ page }) => {
+    const asked: string[] = [];
+    let hold = true;
+    const held: (() => Promise<void>)[] = [];
+    await page.route('https://huggingface.co/**', async (route) => {
+      asked.push(route.request().url());
+      if (hold) { held.push(() => route.abort()); return; }
+      await route.fulfill({ status: 404, body: 'not found' });
+    });
+    await open(page, {}, {});
+    const sh = await aiSettings(page);
+    await sh.locator('[aria-label="動かし方"] button', { hasText: 'CPU' }).click();
+    await sh.locator('[aria-label="モデル"] button', { hasText: '軽量' }).click();
+    await page.keyboard.press('Escape');
+    await toWidget(page, 'translate');
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('端末内で動くAIです。初回のみ約0.4GB');
+    await band(page, 'translate').getByRole('button', { name: '準備する' }).click();
+    await expect(band(page, 'translate').locator('.tx')).toHaveText(/^モデルを保存中 0%（0\.0 \/ 0\.4GB）$/);
+    await expect.poll(() => asked.length).toBeGreaterThan(0);
+    // Only the model file at the fixed commit (wllama first reads its LFS pointer, `raw/`, for the file's sha256).
+    for (const u of asked) expect(u).toMatch(/^https:\/\/huggingface\.co\/unsloth\/Qwen3-0\.6B-GGUF\/(resolve|raw)\/50968a4468ef4233ed78cd7c3de230dd1d61a56b\/Qwen3-0\.6B-Q4_K_M\.gguf$/);
+    // 中止: back to 未準備 (what came is thrown away).
+    await band(page, 'translate').getByRole('button', { name: '中止' }).click();
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('端末内で動くAIです。初回のみ約0.4GB');
+    for (const f of held.splice(0)) await f().catch(() => undefined);
+    // The server refuses: the band says the download failed (not 「メモリ不足」).
+    hold = false;
+    await band(page, 'translate').getByRole('button', { name: '準備する' }).click();
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('ダウンロードできませんでした。通信を確かめて、もう一度お試しください');
+  });
+
+  test('空き容量が足りなければ、ダウンロードを始めずに「あと約…GB必要です」', async ({ page }) => {
+    const asked: string[] = [];
+    await page.route('https://huggingface.co/**', async (route) => { asked.push(route.request().url()); await route.abort(); });
+    await page.addInitScript(() => {
+      const st = navigator.storage as StorageManager & { estimate: () => Promise<StorageEstimate> };
+      st.estimate = () => Promise.resolve({ quota: 500_000_000, usage: 300_000_000 });
+    });
+    await open(page);
+    const sh = await aiSettings(page);
+    await sh.locator('[aria-label="動かし方"] button', { hasText: 'CPU' }).click();
+    await page.keyboard.press('Escape');
+    await toWidget(page, 'translate');
+    await band(page, 'translate').getByRole('button', { name: '準備する' }).click();
+    // 標準 on the CPU: 1.11 GB + 0.3 GB of room, 0.2 GB free.
+    await expect(band(page, 'translate').locator('.tx')).toHaveText('この端末の空き容量が足りません（あと約1.3GB必要です）');
+    expect(asked).toEqual([]);
   });
 });
 
