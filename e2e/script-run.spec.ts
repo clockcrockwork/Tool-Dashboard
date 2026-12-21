@@ -150,6 +150,7 @@ test.describe('スクリプトの実行環境（P4e）', () => {
     await expect(dlg(page)).toBeVisible();
     await expect(dlg(page).locator('h2')).toHaveText('「外から」を実行しますか');
     await expect(dlg(page).locator('.dlg-code')).toHaveText('// よそのコード\nreturn input + "!";\n');
+    await expect(dlg(page).locator('.dlg-note')).toHaveText('2 行・30 文字・入力: 手で入れた文字');
     await dlg(page).getByRole('button', { name: 'キャンセル' }).click();
     await expect(dlg(page)).toHaveCount(0);
     await expect(st(page)).toHaveText('');
@@ -176,6 +177,41 @@ test.describe('スクリプトの実行環境（P4e）', () => {
     const ex = await page.evaluate(async () => (await (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportAll())?.text ?? '');
     expect(ex).not.toContain('lgd.rt:scr');
     expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('lgd.rt:scr') ?? '{}') as object).length)).toBeGreaterThan(0);
+  });
+
+  test('確かめる画面では、長い空白や空行の向こう・枠の下にコードを隠せない', async ({ page }) => {
+    await open(page);
+    await importScripts(page, [
+      { id: 'x1', n: '外から', key: null, src: 'clip', man: '', code: 'return 1;' + ' '.repeat(400) + 'console.log("hidden");\n' + '\n'.repeat(60) + 'console.log(input);\n' + 'x();\n'.repeat(40) },
+    ]);
+    await expect(chip(page, '外から')).toBeVisible();
+    await sw(page).getByRole('button', { name: '実行', exact: true }).click();
+    const code = dlg(page).locator('.dlg-code');
+    await expect(code).toContainText('return 1;⟦空白×400⟧console.log("hidden");\n⟦空行×60⟧\nconsole.log(input);');
+    // Nothing to the right (it wraps); what goes on below is said in words.
+    expect(await code.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    await expect(dlg(page).locator('.dlg-note')).toHaveText(/^102 行・\d+ 文字・入力: クリップボード（「実行する」のあとに読みます）。枠の下にも続きがあります（スクロールで見られます）$/);
+    await dlg(page).getByRole('button', { name: 'キャンセル' }).click();
+    await expect(st(page)).toHaveText('');
+  });
+
+  test('利用者のコードは実行環境の口を使えない（偽の知らせで Worker を増やせない）', async ({ page }) => {
+    const workers: string[] = [];
+    page.on('worker', (w) => { workers.push(w.url()); });
+    await open(page);
+    await front(page);
+    await sw(page).locator('textarea.jsta').fill([
+      'const pr = Object.getPrototypeOf(self);',
+      'const out = [typeof postMessage, typeof self.postMessage, typeof (pr && pr.postMessage), typeof send, typeof emit, typeof end];',
+      'for (let i = 0; i < 40; i++) { try { pr.postMessage({ k: "syn", x: "x", ln: 0 }); } catch (e) { /* none */ } }',
+      'await sleep(300);',
+      'return out.join(" ");',
+    ].join('\n'));
+    await sw(page).getByRole('button', { name: '実行', exact: true }).click();
+    await expect(st(page)).toHaveText(/^完了 /);
+    await expect(sw(page).locator('.jlg.res .x')).toHaveText('undefined undefined undefined undefined undefined undefined');
+    // The prelude's worker only (some browsers do not report workers of a sandboxed frame at all).
+    expect(workers.length).toBeLessThanOrEqual(1);
   });
 
   test('この端末で書いたコード（＋ の新しいスクリプトとその書き換え）は確かめずに実行できる', async ({ page }) => {

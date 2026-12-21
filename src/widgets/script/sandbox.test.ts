@@ -106,6 +106,9 @@ describe('スクリプトの実エンジン（sandbox、P4e）', () => {
     const logs = readSandboxMessage({ k: 'logs', a: [{ k: 'warn', x: 'w'.repeat(5000), t: -1 }, { k: 'info', x: 'i', t: 1 }, 'x'] }, 3);
     expect(logs.events).toEqual([{ k: 'warn', x: 'w'.repeat(4000), t: 0 }]);
     expect(readSandboxMessage({ k: 'done', x: 1, raw: 2, ty: '', t: 'x' }, 3).end).toEqual({ k: 'done', x: '', raw: null, ty: 'undefined', t: 0 });
+    // The worker sends the value once (raw); it is also what is shown, cut to 1,000,000 characters.
+    expect(readSandboxMessage({ k: 'done', raw: 'abc', ty: 'string', t: 1 }, 3).end).toEqual({ k: 'done', x: 'abc', raw: 'abc', ty: 'string', t: 1 });
+    expect(readSandboxMessage({ k: 'done', raw: 'a'.repeat(1_000_005), ty: 'string', t: 1 }, 3).end).toMatchObject({ x: 'a'.repeat(1_000_000), raw: 'a'.repeat(1_000_000) });
     expect(readSandboxMessage({ k: 'fail', x: 'TypeError: x', ln: 2, t: 4 }, 3).end).toEqual({ k: 'fail', x: 'TypeError: x', ln: 2, t: 4 });
     // A line outside the code (the wrapper) is not shown as a line of the code.
     expect(readSandboxMessage({ k: 'fail', x: 'E', ln: 9, t: 4 }, 3).end).toMatchObject({ ln: 0 });

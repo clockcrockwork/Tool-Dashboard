@@ -18,13 +18,23 @@
  * `line`、Firefox の `lineNumber`）、無ければ同じ Blob をそのまま Worker で開いたときの `error` の `lineno`（Chromium）。
  * 実行中の例外は stack の中の利用者の Blob の行。
  *
+ * 口を使えるのは PRELUDE の閉じた関数だけ: 利用者のコードからは `postMessage` を取り上げてあり、起動の文も終わり（done・fail・syn）の
+ * あとは何も渡さず、書き方の誤りの行を探し直すのも 1 回だけ（偽の知らせで Worker を増やせない）。
+ *
  * 上限: 時間は Dashboard の期限（`status.ts`）で止める。メモリの上限は無い（ブラウザがそのタブを止めることがある。
  * docs/lgd/deferred.md「P4e」）。
  */
 import type { ScriptEngine, ScriptEvent, ScriptOutcome, ScriptRequest, ScriptRun } from './engine';
 
 /** Worker の中（利用者のコードと同じ realm）. 値の見せ方はプロトタイプ `scrMk` の `show` のまま. */
-const PRELUDE = `"use strict";
+const PRELUDE = `(() => {
+"use strict";
+// Only this closure can answer the frame: the user's code (same global, loaded by importScripts) gets no postMessage and
+// none of these names (a classic script's top-level const would be shared with it).
+const send = postMessage.bind(self);
+try { delete Object.getPrototypeOf(self).postMessage; } catch (e) { /* kept: the own property below still hides it */ }
+try { delete self.constructor.prototype.postMessage; } catch (e) { /* same */ }
+try { Object.defineProperty(self, "postMessage", { value: undefined, writable: false, configurable: false }); } catch (e) { /* same */ }
 const T0 = performance.now();
 const clock = () => Math.round(performance.now() - T0);
 const show = (v, d) => {
@@ -45,7 +55,6 @@ const show = (v, d) => {
     return "{" + ks.slice(0, 30).map((k) => k + ": " + show(v[k], d + 1)).join(", ") + (ks.length > 30 ? ", …" : "") + "}";
   } catch (e) { return "{…}"; }
 };
-const send = postMessage.bind(self);
 let q = [], last = 0, timer = 0, over = false;
 const flush = () => { if (timer) { clearTimeout(timer); timer = 0; } last = performance.now(); if (q.length) { send({ k: "logs", a: q }); q = []; } };
 const emit = (k, args) => {
@@ -85,10 +94,12 @@ self.onmessage = (ev) => {
   let p;
   try { p = fn.call(undefined, con, sleep, input); } catch (e) { end({ k: "fail", x: errText(e), ln: lineIn(e && e.stack, u), t: clock() }); return; }
   Promise.resolve(p).then((v) => {
-    const s = v === undefined ? null : typeof v === "string" ? v : show(v, 1);
-    end({ k: "done", t: clock(), ty: v === null ? "null" : Array.isArray(v) ? "array" : typeof v, x: s === null ? "" : s, raw: s });
+    // Cut here (the dashboard keeps 1,000,000 characters), so a huge value never reaches its main thread.
+    const s = v === undefined ? null : (typeof v === "string" ? v : show(v, 1)).slice(0, 1000000);
+    end({ k: "done", t: clock(), ty: v === null ? "null" : Array.isArray(v) ? "array" : typeof v, raw: s });
   }, (e) => { end({ k: "fail", x: errText(e), ln: lineIn(e && e.stack, u), t: clock() }); });
 };
+})();
 `;
 
 /** The line before the user's code in its Blob (so the code's line n is the Blob's line n + 1). */
@@ -107,8 +118,13 @@ onmessage = (ev) => {
   try {
     const u = mk(String(d.head) + String(d.code) + String(d.tail));
     w = new Worker(mk(String(d.prelude)));
+    // The worker ends once (done, fail or syn): nothing after that is passed on, and the line of a syntax error is looked
+    // for at most once (a second Worker on the same code), whatever the worker sends.
+    let ended = false;
     w.onmessage = (m) => {
+      if (ended) return;
       const x = m.data;
+      if (x && (x.k === "done" || x.k === "fail" || x.k === "syn")) ended = true;
       if (!x || x.k !== "syn" || x.ln) { port.postMessage(x); return; }
       let told = false;
       const tell = (ln) => { if (told) return; told = true; port.postMessage({ k: "fail", syn: true, x: x.x, ln: ln, t: 0 }); };
@@ -150,8 +166,9 @@ export function readSandboxMessage(m: unknown, lines: number): Readonly<{ events
     return { events, end: null };
   }
   if (m.k === 'done') {
+    // The worker sends the value once (`raw`; null: undefined); `x` is what is shown, the same text.
     const raw = typeof m.raw === 'string' ? m.raw.slice(0, RAW_MAX) : null;
-    return { events: [], end: { k: 'done', x: str(m.x, RAW_MAX), raw, ty: str(m.ty, 20) || 'undefined', t: ms(m.t) } };
+    return { events: [], end: { k: 'done', x: raw ?? str(m.x, RAW_MAX), raw, ty: str(m.ty, 20) || 'undefined', t: ms(m.t) } };
   }
   if (m.k === 'fail' || m.k === 'syn') {
     const syn = m.k === 'syn' || m.syn === true;

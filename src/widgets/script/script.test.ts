@@ -13,7 +13,7 @@ import {
 } from './script';
 import { PENDING_ENGINE, PENDING_TEXT, resetScriptEngine, setScriptEngine, type ScriptEngine, type ScriptEvent, type ScriptOutcome } from './engine';
 import {
-  TRUST_ASK_MSG, visibleCode, deleteScript, editScript, execJob, hotScript, noteSelection, primeTrust, runOf, scriptHot, scriptRerun, scriptRun, scriptStop, scriptsKey,
+  TRUST_ASK_MSG, codeFacts, visibleCode, deleteScript, editScript, execJob, hotScript, noteSelection, primeTrust, runOf, scriptHot, scriptRerun, scriptRun, scriptStop, scriptsKey,
   scriptsOf, scriptsRec, selectScript, setSource,
 } from './status';
 import { checkTrust, resetTrust, trustNow } from './trust';
@@ -328,6 +328,23 @@ describe('スクリプト: 確かめていないコードは実行しない（P4
     await new Promise(r => setTimeout(r, 10));
     expect(d.ui.dlg?.code).toBe('return "a⟦U+202E⟧b";⟦U+200B⟧');
     expect(visibleCode('普通の\tコード\n')).toBe('普通の\tコード\n');
+  });
+
+  it('the confirmation cannot be made to hide code: long runs of spaces and blank lines are written out, with its length and input under it', async () => {
+    fakeEngine();
+    const { d } = dash();
+    await ready(d);
+    const code = 'return 1;' + ' '.repeat(400) + 'x();\n' + '\n  \n'.repeat(30) + 'y(input);\n';
+    scriptsRec.set(d, 'script', { sel: 'x1', items: [{ id: 'x1', n: '外から', key: null, src: 'clip', man: '', code }] });
+    scriptRun(d, 'script');
+    await new Promise(r => setTimeout(r, 10));
+    expect(d.ui.dlg?.code).toBe('return 1;⟦空白×400⟧x();\n⟦空行×60⟧\ny(input);\n');
+    expect(d.ui.dlg?.codeNote).toBe('62 行・' + String(code.length) + ' 文字・入力: クリップボード（「実行する」のあとに読みます）');
+    // Indentation and a blank line or two stay as they are.
+    expect(visibleCode('if (a) {\n\n\n    b();\n}')).toBe('if (a) {\n\n\n    b();\n}');
+    expect(visibleCode('\t'.repeat(30) + 'a')).toBe('⟦空白×30⟧a');
+    expect(codeFacts({ code: 'return 1;', src: 'sel' })).toBe('1 行・9 文字・入力: なし');
+    expect(codeFacts({ code: '// 選ぶ\nreturn input;\n', src: 'sel' })).toBe('2 行・20 文字・入力: ページで選んだ文字');
   });
 
   it('Alt+数字 never runs it (not a target, the key is left to the browser); confirmed code is a target', async () => {

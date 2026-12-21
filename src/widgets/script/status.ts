@@ -70,11 +70,26 @@ export const TRUST_ASK_MSG = 'この端末で書いたものではないコー�
   + '「実行する」を押すと、この端末で確かめたコードとして覚え、次からはそのまま実行します。';
 
 /**
- * The code as the confirmation shows it: characters that change how the text looks without being seen (bidirectional
- * controls, zero-width ones, the BOM; "Trojan Source") are written out as ⟦U+202E⟧, so what is read is what runs.
+ * The code as the confirmation shows it, so what is read is what runs:
+ * - characters that change how the text looks without being seen (bidirectional controls, zero-width ones, the BOM;
+ *   "Trojan Source") are written out as ⟦U+202E⟧;
+ * - a long run of blank lines (3 or more) becomes one line ⟦空行×60⟧, and a long run of spaces or tabs (24 or more)
+ *   ⟦空白×400⟧, so code cannot be pushed out of the box (below or to the right) without it showing.
  */
 export function visibleCode(code: string): string {
-  return code.replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, c => '⟦U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '⟧');
+  return code
+    .replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, c => '⟦U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '⟧')
+    .replace(/\n(?:[ \t]*\n){3,}/g, m => '\n⟦空行×' + String(m.split('\n').length - 2) + '⟧\n')
+    .replace(/[ \t]{24,}/g, m => '⟦空白×' + String(m.length) + '⟧');
+}
+
+const SRC_NOTE: Readonly<Record<ScriptSrc, string>> = {
+  clip: 'クリップボード（「実行する」のあとに読みます）', sel: 'ページで選んだ文字', man: '手で入れた文字',
+};
+/** Under the code in the confirmation: how long it is and what it is given (「12 行・830 文字・入力: クリップボード（…）」). */
+export function codeFacts(sc: Pick<ScriptItem, 'code' | 'src'>): string {
+  const lines = sc.code.replace(/\n$/, '').split('\n').length;
+  return String(lines) + ' 行・' + String(Array.from(sc.code).length) + ' 文字・入力: ' + (usesInput(sc.code) ? SRC_NOTE[sc.src] : 'なし');
 }
 
 /** Looks at the scripts' code once their record is here, so a shortcut knows at once whether it may run them. */
@@ -90,7 +105,7 @@ function gate(d: Dashboard, id: string, sc: ScriptItem, go: () => void): void {
   const same = (): boolean => scriptsOf(d, id).items.find(x => x.id === sc.id)?.code === sc.code;
   const ask = (): void => {
     d.confirm({
-      title: '「' + sc.n + '」を実行しますか', msg: TRUST_ASK_MSG, code: visibleCode(sc.code), two: true, okLabel: '実行する',
+      title: '「' + sc.n + '」を実行しますか', msg: TRUST_ASK_MSG, code: visibleCode(sc.code), codeNote: codeFacts(sc), two: true, okLabel: '実行する',
       onOk: () => {
         if (!same()) return;
         confirmCode(id, sc.id, sc.code);

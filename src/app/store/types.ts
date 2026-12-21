@@ -95,6 +95,8 @@ export type DialogSpec = {
   onCancel?: () => void;
   /** Text shown as is under the message, in a scrolling box (the code of a script to confirm, P4e). */
   code?: string;
+  /** One line under `code` (its length and what it is given). */
+  codeNote?: string;
 };
 
 export type MenuSpec = {

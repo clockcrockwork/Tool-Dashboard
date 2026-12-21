@@ -16,6 +16,13 @@ const d = useDash();
 const el = ref<HTMLDialogElement | null>(null);
 const spec = computed(() => d.ui.dlg);
 const okCls = computed(() => (spec.value ? (spec.value.bad ? 'bad' : 'pri') : ''));
+const codeEl = ref<HTMLElement | null>(null);
+/** The code goes on past the box (below; it wraps, so not to the right): said in words, not only by a scroll bar. */
+const more = ref(false);
+function measure(): void {
+  const c = codeEl.value;
+  more.value = !!c && (c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1);
+}
 
 /** Shown in place (a sample open at mount) rather than modal. */
 let inPlace = false;
@@ -63,11 +70,13 @@ function shut(): void {
 watch(() => d.ui.dlg, (v, old) => {
   if (v && !old) open();
   else if (!v && old) shut();
+  measure();
 }, { flush: 'post' });
 onMounted(() => {
   if (!d.ui.dlg) return;
   inPlace = true;
   open();
+  measure();
 });
 onBeforeUnmount(() => {
   if (el.value?.open) el.value.close();
@@ -99,18 +108,23 @@ function onClick(e: MouseEvent): void {
   <dialog ref="el" class="dlg" :class="{ open: !!spec }" role="alertdialog" aria-labelledby="dlg-title" aria-describedby="dlg-msg" @keydown="onKey" @cancel="onCancel" @click="onClick">
     <h2 id="dlg-title">{{ spec?.title }}</h2>
     <p id="dlg-msg">{{ spec?.msg }}</p>
-    <pre v-if="spec?.code !== undefined" class="dlg-code" lang="en" translate="no" tabindex="0" aria-label="コードの中身">{{ spec.code }}</pre>
+    <pre v-if="spec?.code !== undefined" ref="codeEl" class="dlg-code" lang="en" translate="no" tabindex="0" aria-label="コードの中身" aria-describedby="dlg-code-note">{{ spec.code }}</pre>
+    <p v-if="spec?.code !== undefined" id="dlg-code-note" class="dlg-note">{{ spec.codeNote }}<template v-if="more">{{ spec.codeNote ? '。' : '' }}枠の下にも続きがあります（スクロールで見られます）</template></p>
     <div class="dla"><button v-if="spec?.two" class="chip" @click="d.dialogCancel()">{{ spec?.cancelLabel ?? 'キャンセル' }}</button><button class="chip" :class="okCls" @click="d.dialogOk()">{{ spec?.okLabel }}</button></div>
   </dialog>
 </template>
 
 <style scoped>
-/* The code of a script to confirm (P4e): as is (lang="en" for a Latin monospace font), scrolling inside, never wider than the dialog. */
+/*
+ * The code of a script to confirm (P4e): as is (lang="en" for a Latin monospace font), wrapped so nothing hides to the right,
+ * scrolling inside when long (the line under it says so), never wider than the dialog.
+ */
 .dlg:has(.dlg-code) { width: min(480px, calc(100% - 32px)); }
 .dlg-code {
-  max-height: min(40vh, 320px); margin: 0 0 18px; padding: 8px 10px; overflow: auto; border-radius: var(--r2);
-  background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); white-space: pre; tab-size: 2; overflow-wrap: normal;
+  max-height: min(40vh, 320px); margin: 0 0 6px; padding: 8px 10px; overflow: auto; border-radius: var(--r2);
+  background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); white-space: pre-wrap; tab-size: 2; overflow-wrap: anywhere;
   /* No Japanese monospace font for the code itself: some draw a backslash as ¥, and this box must show the code as it is. */
   font: 0.75rem/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 }
+.dlg .dlg-note { margin: 0 0 18px; font-size: var(--fs-s); }
 </style>

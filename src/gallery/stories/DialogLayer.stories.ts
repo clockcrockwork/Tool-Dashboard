@@ -4,7 +4,7 @@ import ToastStack from '../../app/shell/ToastStack.vue';
 import { useDash } from '../../app/context';
 import { DIALOG_SAMPLES } from '../../app/store/overlays';
 import type { LgdParams } from '../storybook';
-import { TRUST_ASK_MSG } from '../../widgets/script/status';
+import { TRUST_ASK_MSG, codeFacts, visibleCode } from '../../widgets/script/status';
 
 type Args = { kind: 'alert' | 'confirm' };
 
@@ -37,7 +37,7 @@ type Story = StoryObj<Args>;
 export const Confirm: Story = { name: '確認' };
 /** お知らせ（閉じる だけ）。 */
 export const Alert: Story = { name: 'お知らせ', args: { kind: 'alert' } };
-/** 中身を添えた確認（P4e: 確かめていないスクリプトを実行する前に、コードをそのまま見せる。長い行・多い行は箱の中でスクロール）。 */
+/** 中身を添えた確認（P4e: 確かめていないスクリプトを実行する前に、コードをそのまま見せる。長い行は折り返し、多い行は箱の中でスクロール。下に行数・文字数・入力）。 */
 export const WithCode: Story = {
   name: '中身つきの確認（スクリプト）',
   parameters: {
@@ -45,10 +45,11 @@ export const WithCode: Story = {
       layout: 'bar',
       height: 460,
       setup: (d) => {
-        d.ui.dlg = {
-          title: '「外から」を実行しますか', msg: TRUST_ASK_MSG, two: true, okLabel: '実行する',
+        const sc = {
+          src: 'clip' as const,
           code: '// 受け取ったコード\nconst words = input.split(/\\s+/);\nconsole.log(\'語の数\', words.length);\nreturn words.map((w) => w[0].toUpperCase() + w.slice(1)).join(\' \');\n',
         };
+        d.ui.dlg = { title: '「外から」を実行しますか', msg: TRUST_ASK_MSG, two: true, okLabel: '実行する', code: visibleCode(sc.code), codeNote: codeFacts(sc) };
       },
     } satisfies LgdParams,
   },
