@@ -16,7 +16,7 @@ const ports = process.argv.slice(2).map(Number);
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
-  '.woff2': 'font/woff2', '.woff': 'font/woff',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.wasm': 'application/wasm',
 };
 
 function serve(port) {

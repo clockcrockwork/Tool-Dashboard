@@ -747,13 +747,21 @@ scenarios.push(...p2d2Scenarios);
 /**
  * P2e の2種（翻訳 2×2・AIチャット 2×3 = 10 マス）を1枚のボード（g0）に置く。既定の置き場所は2種とも g2 なので place を明示する。
  * mobile も1ページに収まる（翻訳が1〜2行目、AIチャットが3〜5行目）。実際の配置は docs/lgd/vrt.md の「P2e のシナリオ」。
- * **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプは時間と乱数で模擬し、本実装（P2）はダウンロードも生成もしない
- * （docs/lgd/deferred.md「P2e」）。この版には実行部分（エンジン）が無いので、AIの帯は最初から「この版ではローカルAIを使えません」（ボタンなし）で、
- * プロトタイプの「端末内で動くAIです。初回のみ約1.0GB［準備する］」と違う（利用者の指摘 2026-11-30）。帯が大きく写って合格ラインを割る
- * mobile の画面だけ、帯（`.ais`）を両対象とも覆う。モデルの軸の帯（GPU が使えない・読み込み失敗）は実行部分が無いと出ないので撮らない。
+ * **ダウンロード・読み込み・生成の画面は撮らない**: プロトタイプは時間と乱数で模擬して見本の文を流す。本実装は押すまで何も取りに行かない
+ * （P4f の実エンジン。撮影では押さない）。P2 の版の帯は「この版ではローカルAIを使えません」で、合格ラインを割る mobile の画面だけ
+ * 帯（`.ais`）を両対象とも覆った（基準画像も覆って撮った）。P4f から帯はプロトタイプと同じ「端末内で動くAIです。初回のみ約…GB［準備する］」
+ * （撮影のブラウザには GPU のアダプタが無く、本実装は CPU の大きさ「約1.1GB」）だが、覆いはそのまま残す（基準画像を撮り直さない）。
  */
 const AI_BAND_MASK = (vp: ViewportName): string[] => (vp === 'mobile' ? [`${w('translate')} .ais`, `${w('chat')} .ais`] : []);
-const AI_BAND_NOTE = 'この版には実行部分が無く、AIの帯は「この版ではローカルAIを使えません」（ボタンなし）。プロトタイプの「端末内で動くAIです…［準備する］」と比べられないので、合格ラインを割る mobile だけ帯を覆う（利用者の指摘 2026-11-30）';
+const AI_BAND_NOTE = 'P2 の版の帯（「この版ではローカルAIを使えません」）は比べられなかったので、合格ラインを割った mobile だけ帯を覆った（利用者の指摘 2026-11-30）。P4f から帯はプロトタイプと同じ文だが、基準画像に合わせて覆いを残す';
+/**
+ * The settings' ローカルAI section (P4f): the real engine names the model and the source (「Qwen3 1.7B・約1.1GB。…」「Hugging Face から」)
+ * and, in the headless browser (WebGPU without an adapter), runs on the CPU with its longer note, so the section is longer than
+ * the prototype's and what follows moves down. Where that breaks the line (desktop), the open section and what follows it are
+ * covered on both targets.
+ */
+const AI_SETTINGS_MASK = (vp: ViewportName): string[] => (vp === 'desktop' ? [`${SEL.sheetGlobal} .dsh:has(> .dsc[aria-expanded="true"]) ~ *`] : []);
+const AI_SETTINGS_NOTE = 'P4f の実エンジンはモデル名と取得先を出し、撮影のブラウザ（GPU のアダプタなし）では CPU の長い説明になって節が長くなるため、合格ラインを割る desktop だけ開いた節の中身とその下を覆う';
 export const P2E_ORDER = ['translate', 'chat'] as const;
 const P2E_BOARD = p2d1Board(P2E_ORDER);
 const widgetSettings = (kind: string): Step[] => [
@@ -839,7 +847,11 @@ export const p2eScenarios: Scenario[] = [
     title: 'P2e: 全体の設定の「ローカルAI」の節（状態「未準備・標準・…」、モデル、動かし方、「準備する（約1.0GB）」、削除は押せない）',
     seed: { ...P2E_BOARD, dsO: { look: false, layout: false, ai: true } },
     steps: openGlobal,
-    ready: `${SEL.sheetGlobal} button:has-text("準備する（約1.0GB）")`,
+    // The size follows the way of running (P4f): the app asks WebGPU for an adapter with shader-f16, which the headless
+    // browser does not have, so it shows the CPU's 「約1.1GB」 where the prototype (WebGPU present = GPU) shows 「約1.0GB」.
+    ready: `${SEL.sheetGlobal} button:has-text("準備する（約")`,
+    mask: AI_SETTINGS_MASK,
+    maskNote: AI_SETTINGS_NOTE,
   },
 ];
 

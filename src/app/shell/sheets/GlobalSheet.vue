@@ -19,8 +19,8 @@ import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { shareTestDeliver } from '../../../widgets/share/status';
 import { openSel } from './selectMenu';
-import { aiAvailable, aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
-import { aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine } from '../../../widgets/localai/localai';
+import { aiAvailable, aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiRefresh, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
+import { OFFLINE_BAND, aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine } from '../../../widgets/localai/localai';
 
 defineProps<{ dock: string }>();
 const d = useDash();
@@ -36,9 +36,11 @@ const homeLabel = computed(() => (d.g.groups[homeBoardIndex(d)]?.n ?? selectLabe
 function setTheme(v: 'auto' | 'light' | 'dark'): void { d.setG('theme', v === 'auto' ? null : v); }
 
 // ローカルAI（仕様書 8章）: 状態はウィジェットと共有（`widgets/localai/status.ts`）。区分と動かし方は全体設定に保存する.
-// 実行部分（エンジン）は P4。P2 の版には入っていないので、状態は「この版では使えません」、準備のボタンは押せない（区分と動かし方は選べて保存する）.
+// 実行部分（エンジン）は P4f（GPU は WebLLM、CPU は wllama。`widgets/localai/real/`）。オフラインで未保存のときは準備のボタンを押せず、理由を出す.
 const MODELS = [['軽量', '軽量'], ['標準', '標準'], ['高品質', '高品質']] as const;
 const ENGINES = [['自動', '自動'], ['GPU', 'GPU'], ['CPU', 'CPU']] as const;
+// Whether the model is stored and whether this GPU can run it (no download; P4f).
+void aiRefresh(d);
 const ai = computed(() => {
   const t = targetOf(d);
   const have = aiHave(d);
@@ -46,10 +48,12 @@ const ai = computed(() => {
   const engine = aiAvailable();
   return {
     status: aiStatusLine(engine, st, have, t.model, t.backend),
-    modelNote: aiModelNote(t.model, have),
+    modelNote: aiModelNote(t.model, have, t.backend),
     engineNote: aiEngineNote(d.g.gs.aiEngine, hasGpu(d), isolated()),
-    main: aiMainLabel(st, have, t.model),
-    noMain: !engine,
+    main: aiMainLabel(st, have, t.model, t.backend),
+    // Offline with nothing stored: nothing can be downloaded (a stored model still loads).
+    offline: engine && !have && !d.ui.online && st !== 'dl' && st !== 'ready',
+    noMain: !engine || (!have && !d.ui.online && st !== 'dl' && st !== 'ready'),
     noDel: !aiCanDelete(d),
   };
 });
@@ -137,7 +141,8 @@ function pickFile(e: Event): void {
         <button class="chip" :disabled="ai.noMain" @click="aiMain(d)">{{ ai.main }}</button>
         <button class="chip" :disabled="ai.noDel" @click="aiDeleteAsk(d)">モデルを削除</button>
       </div>
-      <p class="cap u-m-t8">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけモデルをダウンロードします。</p>
+      <p v-if="ai.offline" class="cap u-m-t8">{{ OFFLINE_BAND }}</p>
+      <p class="cap u-m-t8">モデルと入力した内容は、この端末の中だけで扱います。最初の準備でだけ、Hugging Face からモデルをダウンロードします。</p>
     </CollapseSection>
 
     <CollapseSection v-if="DEV" title="表示テスト" :open="sectionOpen(d, 'test')" @toggle="toggleSection(d, 'test')">

@@ -131,6 +131,7 @@ export class Runtime {
   private readonly scopes = new Map<string, EffectScope>();
   private readonly disposers = new Map<string, Set<() => void>>();
   private readonly acts = shallowReactive<Record<string, Activity>>({});
+  private readonly held = shallowReactive<Record<string, string>>({});
 
   constructor(d: Dashboard) {
     this.d = d;
@@ -174,6 +175,19 @@ export class Runtime {
       const v = this.slots[id]?.v;
       return (run === 'continuous' && isRunning(v)) || (run === 'request' && isRequesting(v));
     });
+  }
+  /**
+   * Work that belongs to no placement but that a reload stops too (preparing the local AI from the global settings):
+   * `hold` while it runs, `release` when it ends. `heldLabels` are the words for the reload confirmation.
+   */
+  hold(key: string, label: string): void {
+    this.held[key] = label;
+  }
+  release(key: string): void {
+    if (key in this.held) delete this.held[key];
+  }
+  heldLabels(): string[] {
+    return Object.values(this.held);
   }
   /** The words for a busy placement in the reload confirmation: its run state's `label` (「スクリプトの実行」), else the kind name. */
   busyLabel(id: string): string | null {

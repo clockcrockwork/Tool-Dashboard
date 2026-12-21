@@ -378,11 +378,12 @@ export function updLater(d: Dashboard): void {
  * What a reload stops (prototype `updGo` `busy`): the running 継続実行 placements (録音、ポモドーロ、ストップウォッチ…) and the
  * 要求実行 placements with a run in progress (スクリプトの実行、画像の変換; 利用者の決定 2026-11-30), from the runtime
  * (`runtimeOf(d).busy()`), each once, in board order. A run state may name itself (`label`, 「スクリプトの実行」); otherwise the
- * kind name. Their run state is not saved (実装ガイド 6章).
+ * kind name. Work held outside a placement (preparing the local AI, P4f) is added by its label (`runtimeOf(d).hold`).
+ * Their run state is not saved (実装ガイド 6章).
  */
 export function reloadStops(d: Dashboard): string[] {
   const rt = runtimeOf(d);
-  return [...new Set(rt.busy().map(id => rt.busyLabel(id) ?? d.nameOf(id)))];
+  return [...new Set([...rt.busy().map(id => rt.busyLabel(id) ?? d.nameOf(id)), ...rt.heldLabels()])];
 }
 
 /** The confirmation of 「再読み込み」 while something runs (prototype `dlg: 'reload'`). */

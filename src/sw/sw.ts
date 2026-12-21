@@ -6,13 +6,16 @@
  *   page shows 「新しい版があります」 and only the user's 「再読み込み」 sends `skip-waiting` (勝手に再読み込みしない).
  * - Fetch: the page and the app's files come from the cache (the version stays whole, and it opens offline). The Japanese
  *   font has ~280 subsets (6.6 MB); they are not fetched ahead but kept when the page used them (`lgd-fonts`).
+ *   The local AI's parts (`assets/ai-*`: the WebLLM worker, wllama and its wasm, P4f) are only for who prepares the AI:
+ *   not fetched ahead either, kept when used (`lgd-ai`; the AI then also loads offline). The model files themselves are
+ *   kept by WebLLM / wllama (Cache Storage `webllm/*`, OPFS), not here.
  *   Other requests (the network-backed widgets, other origins) are left to the browser.
  * - Activate: keeps this version and the one before it (a tab still open on the old version may load its lazy parts), and
- *   drops fonts the new version no longer has.
+ *   drops fonts and AI parts the new version no longer has.
  *
  * No imports: the file is built as a classic script (`sw.js`).
  */
-type Manifest = { version: string; precache: string[]; fonts: string[] };
+type Manifest = { version: string; precache: string[]; fonts: string[]; lazy: string[] };
 declare const __LGD_SW__: Manifest;
 
 const sw = globalThis as unknown as ServiceWorkerGlobalScope;
@@ -20,6 +23,7 @@ const M: Manifest = __LGD_SW__;
 const PREFIX = 'lgd-app-';
 const CACHE = PREFIX + M.version;
 const FONTS = 'lgd-fonts';
+const AI = 'lgd-ai';
 /** The order the versions came in (`caches.keys()` is not in that order everywhere: WebKit lists them otherwise). */
 const META = 'lgd-meta';
 const ORDER_KEY = 'versions';
@@ -34,6 +38,8 @@ const scope = (): string => sw.registration.scope;
 const abs = (rel: string): string => new URL(rel, scope()).href;
 let fontUrls: Set<string> | null = null;
 const fontSet = (): Set<string> => (fontUrls ??= new Set(M.fonts.map(abs)));
+let aiUrls: Set<string> | null = null;
+const aiSet = (): Set<string> => (aiUrls ??= new Set(M.lazy.map(abs)));
 
 sw.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(M.precache.map(u => new Request(abs(u), { cache: 'reload' })))));
@@ -48,9 +54,10 @@ sw.addEventListener('activate', (e) => {
     const keep = new Set([CACHE, ...(before ? [before] : [])]);
     await Promise.all((await caches.keys()).filter(k => k.startsWith(PREFIX) && !keep.has(k)).map(k => caches.delete(k)));
     await meta.put(abs(ORDER_KEY), new Response(JSON.stringify([...keep].reverse())));
-    const fc = await caches.open(FONTS);
-    const own = fontSet();
-    await Promise.all((await fc.keys()).filter(r => !own.has(r.url)).map(r => fc.delete(r)));
+    for (const [name, own] of [[FONTS, fontSet()], [AI, aiSet()]] as const) {
+      const c = await caches.open(name);
+      await Promise.all((await c.keys()).filter(r => !own.has(r.url)).map(r => c.delete(r)));
+    }
     // The first install takes the open page at once (its lazy parts then come from the cache too).
     await sw.clients.claim();
   })());
@@ -91,8 +98,9 @@ async function page(req: Request): Promise<Response> {
   return hit ?? fetch(req);
 }
 
-async function font(req: Request): Promise<Response> {
-  const c = await caches.open(FONTS);
+/** A part that is not fetched ahead: from the cache when kept, else fetched and kept (fonts, the AI's parts). */
+async function kept(name: string, req: Request): Promise<Response> {
+  const c = await caches.open(name);
   const hit = await c.match(req, MATCH);
   if (hit) return hit;
   const res = await fetch(req);
@@ -113,6 +121,7 @@ sw.addEventListener('fetch', (e) => {
     return;
   }
   url.search = '';
-  if (fontSet().has(url.href)) { e.respondWith(font(req)); return; }
+  if (fontSet().has(url.href)) { e.respondWith(kept(FONTS, req)); return; }
+  if (aiSet().has(url.href)) { e.respondWith(kept(AI, req)); return; }
   e.respondWith(caches.match(req, MATCH).then(hit => hit ?? fetch(req)));
 });
