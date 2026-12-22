@@ -13,6 +13,7 @@ import { cacheSharedIn, offerSharedIn, sharedText, takeSharedIn, type SharedIn }
 import { devCountText, pairLink, peerStatus, qrOf, readPairLink, takePairLink } from './devices';
 import { resetNetDeps, setNetDeps, shareNet } from './hub';
 import { memoryConfStore, memoryPeerStore } from './store';
+import { PAIR_TEXT } from './pairing';
 
 const make = (): Dashboard => new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA });
 afterEach(() => { resetNetDeps(); vi.unstubAllGlobals(); });
@@ -30,18 +31,30 @@ describe('端末をつなぐ（devices.ts）', () => {
     expect(readPairLink('#pair=12345')).toBeNull();
     expect(readPairLink('#other')).toBeNull();
   });
-  it('QR から開いた: 端末をつなぐのコード入力へ。中継は空のときだけ入れる', () => {
+  it('QR から開いた: 端末をつなぐのコード入力へ。始める前に聞き、リンクの中継は保存しない（レビュー 2026-12-22）', () => {
     setNetDeps({ net: null, conf: memoryConfStore(), peers: memoryPeerStore(), channel: null, ua: '' });
     const d = make();
     expect(takePairLink(d, '#pair=123456&relay=https%3A%2F%2Frelay.example.dev')).toBe(true);
     expect(d.ui.panel).toBe('devices');
-    expect(shareNet(d).conf.relay).toBe('https://relay.example.dev');
-    expect(shareNet(d).pair.mode).toBe('enter');
-    // Already has a relay: kept.
+    expect(shareNet(d).pair).toMatchObject({ mode: 'enter', code: '123456', st: 'off' });
+    expect(d.ui.dlg?.title).toBe('中継サーバー「relay.example.dev」を使ってペアリングしますか？');
+    expect(d.ui.dlg?.msg).toContain('人から送られたリンクならキャンセルしてください');
+    // Not saved by opening the link, nor by cancelling.
+    expect(shareNet(d).conf.relay).toBe('');
+    d.dialogCancel();
+    expect(shareNet(d).conf.relay).toBe('');
+    // Already has a relay: its own is used and kept; still asked.
     setNetDeps({ net: null, conf: memoryConfStore({ relay: 'https://mine.example.dev' }), peers: memoryPeerStore(), channel: null, ua: '' });
     const d2 = make();
     takePairLink(d2, '#pair=123456&relay=https%3A%2F%2Frelay.example.dev');
+    expect(d2.ui.dlg?.title).toBe('コード「123 456」の端末とペアリングしますか？');
     expect(shareNet(d2).conf.relay).toBe('https://mine.example.dev');
+    // No relay anywhere: the code is filled in and the sheet says a relay is needed (nothing to ask).
+    setNetDeps({ net: null, conf: memoryConfStore(), peers: memoryPeerStore(), channel: null, ua: '' });
+    const d3 = make();
+    takePairLink(d3, '#pair=123456');
+    expect(d3.ui.dlg).toBeFalsy();
+    expect(shareNet(d3).pair.msg).toBe(PAIR_TEXT.noRelay);
     expect(takePairLink(make(), '#nothing')).toBe(false);
   });
   it('接続の文: 「N台とつながっています」「N台・オフライン」「未接続」、行の「接続中」「オフライン・3時間前」', () => {

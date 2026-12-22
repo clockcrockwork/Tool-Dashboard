@@ -209,7 +209,7 @@ test('絵文字が違えば「違う」でやめ、どちらにも保存しな�
   await B.ctx.close();
 });
 
-test('ペアリングの QR の URL で開くと、コードの入力から始まり、中継の欄も埋まる（アドレスから # を消す）', async ({ browser }) => {
+test('ペアリングの QR の URL で開くと、コードの入力から始まり、始める前に聞く。リンクの中継はつながったときだけ保存する（アドレスから # を消す）', async ({ browser }) => {
   const r = relay();
   const A = await device(browser, r, { name: 'MacBook', relay: RELAY });
   await openDevices(A.page);
@@ -221,9 +221,19 @@ test('ペアリングの QR の URL で開くと、コードの入力から始�
   const b = await ctx.newPage();
   await b.goto('/#pair=' + code + '&relay=' + encodeURIComponent(RELAY));
   await expect(sheet(b)).toBeVisible();
-  await expect(sheet(b).getByRole('textbox', { name: '中継サーバーのURL' })).toHaveValue(RELAY);
-  await expect(sheet(b).getByRole('img', { name: /^確認の絵文字 / })).toBeVisible();
   expect(new URL(b.url()).hash).toBe('');
+  // A link can come from someone else: asked first, and the relay is not kept yet (review 2026-12-22).
+  const dlg = b.locator('dialog.dlg.open');
+  await expect(dlg).toContainText('中継サーバー「relay.test」を使ってペアリングしますか？');
+  await expect(sheet(b).getByRole('textbox', { name: '中継サーバーのURL' })).toHaveValue('');
+  expect(await b.evaluate(() => localStorage.getItem('lgd.rt:share') ?? '')).not.toContain('relay.test');
+  await dlg.getByRole('button', { name: 'ペアリングする' }).click();
+  await expect(sheet(b).getByRole('img', { name: /^確認の絵文字 / })).toBeVisible();
+  await expect(sheet(b)).toContainText('相手の端末が手元に無いときは「違う」を押してください');
+  await sheet(A.page).getByRole('button', { name: '同じ' }).click();
+  await sheet(b).getByRole('button', { name: '同じ' }).click();
+  await expect(sheet(b).locator('.dev-list')).toContainText('MacBook');
+  await expect(sheet(b).getByRole('textbox', { name: '中継サーバーのURL' })).toHaveValue(RELAY);
   await A.ctx.close();
   await ctx.close();
 });

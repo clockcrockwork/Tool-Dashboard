@@ -9,7 +9,8 @@
 import { encode } from 'uqr';
 import type { Dashboard } from '../../../app/store/store';
 import { agoText } from '../../../app/store/sheets';
-import { forgetPeer, pairStart, setShareConf, shareNet, type PeerView } from './hub';
+import { forgetPeer, pairStart, shareNet, type PeerView } from './hub';
+import { PAIR_TEXT } from './pairing';
 import { relayBase } from './store';
 
 /** The QR of `text` as one SVG path (`size` × `size` modules, no border). */
@@ -37,18 +38,28 @@ export function readPairLink(hash: string): { code: string; relay: string } | nu
 }
 
 /**
- * Opened from a pairing QR: the devices sheet in 「コードを入力」 with the code, pairing at once. The relay from the link is used
- * only when this device has none. Returns whether it was a pairing link (the caller removes the `#…` from the address).
+ * Opened from a pairing link (the QR): the devices sheet in 「コードを入力」 with the code, and a question before pairing (a link
+ * can come in a message from someone else). The link's relay is used only when this device has none, and kept only when the
+ * pairing succeeds (review 2026-12-22). Returns whether it was a pairing link (the caller removes the `#…` from the address).
  */
 export function takePairLink(d: Dashboard, hash: string): boolean {
   const l = readPairLink(hash);
   if (!l) return false;
   const net = shareNet(d);
-  if (!relayBase(net.conf.relay) && l.relay) setShareConf(d, { relay: l.relay });
+  const own = relayBase(net.conf.relay);
   d.openPanel('devices', { devFrom: 'none', sel: null });
-  pairStart(d, 'enter', l.code);
+  Object.assign(net.pair, { mode: 'enter', st: 'off', code: l.code, sas: [], other: '', msg: '' });
+  if (!own && !l.relay) { net.pair.msg = PAIR_TEXT.noRelay; return true; }
+  const once = own ? undefined : l.relay;
+  d.confirm({
+    title: once ? '中継サーバー「' + new URL(once).host + '」を使ってペアリングしますか？' : 'コード「' + l.code.slice(0, 3) + ' ' + l.code.slice(3) + '」の端末とペアリングしますか？',
+    msg: PAIR_LINK_MSG + (once ? 'この中継サーバーは、つながったときだけこの端末に保存します。' : ''),
+    two: true, okLabel: 'ペアリングする',
+    onOk: () => { pairStart(d, 'enter', l.code, once); },
+  });
   return true;
 }
+export const PAIR_LINK_MSG = 'ペアリングのリンクから開きました。もう1台の自分の端末が手元にあり、そこにこのコードが出ているときだけ進めてください。人から送られたリンクならキャンセルしてください。';
 
 /** 「2台とつながっています」 (paired devices in the room now), 「2台・オフライン」, 「未接続」 (none paired). */
 export function devCountText(peers: readonly PeerView[]): string {
@@ -69,6 +80,12 @@ export function askUnpair(d: Dashboard, id: string): void {
     title: '「' + name + '」との接続を解除しますか？',
     msg: 'この端末とは送り合えなくなり、2台の鍵を消します。もう一度つなぐには、コードかQRでペアリングし直します。',
     two: true, okLabel: '解除する', bad: true,
-    onOk: () => { void forgetPeer(d, id).then((n) => { d.toast('「' + n + '」との接続を解除しました', 'info'); }); },
+    onOk: () => {
+      void forgetPeer(d, id).then(({ n, reached }) => {
+        // The other device did not get the notice (no relay, offline): it still shows this one until it is unpaired there.
+        if (reached) d.toast('「' + n + '」との接続を解除しました', 'info');
+        else d.toast('「' + n + '」との接続を解除しました。相手の端末には知らせられなかったので、相手の端末でも解除してください', 'warn');
+      });
+    },
   });
 }

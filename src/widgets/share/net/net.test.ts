@@ -105,9 +105,9 @@ describe('この端末の持ち物（store.ts）', () => {
 });
 
 type Side = { d: Dashboard; got: { text: string; dev: string; via: string }[]; gone: string[]; stop: () => void; peers: ReturnType<typeof memoryPeerStore> };
-function side(relay: FakeRelay, name: string, ua: string): Side {
+function side(relay: FakeRelay, name: string, ua: string, ownRelay = true): Side {
   const peers = memoryPeerStore();
-  setNetDeps({ net: relay.host(), conf: memoryConfStore({ name, relay: relay.base }), peers, channel: null, ua });
+  setNetDeps({ net: relay.host(), conf: memoryConfStore({ name, relay: ownRelay ? relay.base : '' }), peers, channel: null, ua });
   const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA });
   shareNet(d);
   const s: Side = { d, got: [], gone: [], stop: () => {}, peers };
@@ -177,6 +177,33 @@ describe('ペアリング（pairing.ts）と送受信（link.ts・hub.ts）', ()
     expect(shareNet(b.d).pair).toMatchObject({ st: 'fail', msg: PAIR_TEXT.differ });
     expect(shareNet(a.d).pair).toMatchObject({ st: 'fail', msg: PAIR_TEXT.theyDiffer });
     expect([a.peers.map.size, b.peers.map.size]).toEqual([0, 0]);
+    a.stop(); b.stop();
+  });
+
+  it('ペアリングのリンクの中継（中継の無い端末）: そのペアリングだけに使い、つながったときだけ保存する（レビュー 2026-12-22）', async () => {
+    const relay = fakeRelay();
+    const a = side(relay, 'MacBook', 'Macintosh');
+    const b = side(relay, 'iPhone', 'iPhone', false);
+    pairStart(a.d, 'show');
+    await settle();
+    pairStart(b.d, 'enter', shareNet(a.d).pair.code, relay.base);
+    await settle();
+    expect(shareNet(b.d).pair.st).toBe('sas');
+    expect(shareNet(b.d).conf.relay).toBe('');
+    pairDiffer(b.d);
+    await settle();
+    expect(shareNet(b.d).conf.relay).toBe('');
+    pairStart(a.d, 'show');
+    await settle();
+    pairStart(b.d, 'enter', shareNet(a.d).pair.code, relay.base);
+    await settle();
+    pairSame(a.d);
+    pairSame(b.d);
+    await settle();
+    expect(shareNet(b.d).pair.st).toBe('done');
+    expect(shareNet(b.d).conf.relay).toBe(relay.base);
+    await settle();
+    expect(shareNet(b.d).peers[0]?.on).toBe(true);
     a.stop(); b.stop();
   });
 
@@ -276,7 +303,7 @@ describe('ペアリング（pairing.ts）と送受信（link.ts・hub.ts）', ()
     expect(shareNet(a.d).peers.map(p => p.n)).toEqual(['iPhone', 'iPad']);
     const idB = shareNet(a.d).peers.find(p => p.n === 'iPhone')?.id ?? '';
     const roomC = [...a.peers.map.values()].find(p => p.n === 'iPad')?.room;
-    expect(await forgetPeer(a.d, idB)).toBe('iPhone');
+    expect(await forgetPeer(a.d, idB)).toEqual({ n: 'iPhone', reached: true });
     await settle();
     expect(shareNet(a.d).peers.map(p => p.n)).toEqual(['iPad']);
     expect([...a.peers.map.values()].map(p => p.room)).toEqual([roomC]);
@@ -287,6 +314,11 @@ describe('ペアリング（pairing.ts）と送受信（link.ts・hub.ts）', ()
     await netSend(a.d, { kind: 'text', text: 'まだ届く' }, [shareNet(a.d).peers[0]?.id ?? '']);
     await settle();
     expect(c.got.map(x => x.text)).toEqual(['まだ届く']);
+    // The notice cannot go (no relay here): said so, so the other device is unpaired there too (review 2026-12-22).
+    const idC = shareNet(a.d).peers[0]?.id ?? '';
+    setShareConf(a.d, { relay: '' });
+    await settle();
+    expect(await forgetPeer(a.d, idC)).toEqual({ n: 'iPad', reached: false });
     a.stop(); b.stop(); c.stop();
   });
 

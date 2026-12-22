@@ -64,6 +64,10 @@ describe('受け渡しの部屋', () => {
     await r.core.message(a, JSON.stringify({ t: 'msg', id: 'm1', c: 'secret' }));
     expect(b.got.at(-1)).toEqual({ t: 'msg', id: 'm1', c: 'secret' });
     expect(a.got.at(-1)).toEqual({ t: 'ok', id: 'm1', held: false });
+    // Kept until the other device says it has it.
+    expect(r.store.map.size).toBeGreaterThan(0);
+    await r.core.message(b, JSON.stringify({ t: 'ack', id: 'm1' }));
+    expect(r.store.map.size).toBe(0);
 
     r.remove(b);
     const big = 'x'.repeat(SHARE_LIMITS.part * 2 + 5);
@@ -77,6 +81,21 @@ describe('受け渡しの部屋', () => {
     const b2 = await r.add('bbbb');
     expect(b2.got.find(x => x.t === 'msg')).toEqual({ t: 'msg', id: 'm2', c: big, held: true });
     await r.core.message(b2, JSON.stringify({ t: 'ack', id: 'm2' }));
+    expect(r.store.map.size).toBe(0);
+  });
+
+  it('相手の窓口が半分切れていて取りこぼしても、つなぎ直したときに渡す（レビュー 2026-12-22）', async () => {
+    const r = room();
+    const a = await r.add('aaaa');
+    const b = await r.add('bbbb');
+    // The phone's screen went off: its socket takes nothing, and the relay does not know yet.
+    b.send = () => {};
+    await r.core.message(a, JSON.stringify({ t: 'msg', id: 'lost', c: 'secret' }));
+    expect(a.got.at(-1)).toEqual({ t: 'ok', id: 'lost', held: false });
+    r.remove(b);
+    const b2 = await r.add('bbbb');
+    expect(b2.got.find(x => x.t === 'msg')).toEqual({ t: 'msg', id: 'lost', c: 'secret', held: true });
+    await r.core.message(b2, JSON.stringify({ t: 'ack', id: 'lost' }));
     expect(r.store.map.size).toBe(0);
   });
 

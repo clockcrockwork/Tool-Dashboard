@@ -43,6 +43,8 @@ export function sharedText(x: SharedIn): string {
   return uniq.join('\n');
 }
 
+export const SHARED_IN_WARN = 'ほかのアプリの「共有」から自分で送ったものでなければ、キャンセルしてください。';
+
 /** Asks where the shared item goes. */
 export function offerSharedIn(d: Dashboard, x: SharedIn): void {
   const text = sharedText(x);
@@ -51,7 +53,9 @@ export function offerSharedIn(d: Dashboard, x: SharedIn): void {
   const what = img ? '画像「' + (x.name || '共有された画像') + '」' : '「' + (text.length > 40 ? text.slice(0, 40) + '…' : text) + '」';
   d.confirm({
     title: '共有されたものをどこに入れますか？',
-    msg: what + 'を、自分の別の端末へ送るか、メモの末尾に入れます。',
+    // Any page can make this POST (a form to ./share-target), not only the share sheet; the Service Worker cannot tell them
+    // apart (the Sec-Fetch-* headers are added after it). So the question says where it should have come from (review 2026-12-22).
+    msg: what + 'を、自分の別の端末へ送るか、メモの末尾に入れます。' + SHARED_IN_WARN,
     two: true, okLabel: '受け渡しで送る',
     ...(img && !text ? {} : { alt: { label: 'メモに入れる', fn: () => { appendToMemo(d, text); } } }),
     onOk: () => {

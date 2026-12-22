@@ -84,12 +84,14 @@ export class RoomCore {
     }
     if (this.kind !== 'link') return;
     if (o.t === 'msg' && typeof o.id === 'string' && ID.test(o.id) && typeof o.c === 'string') {
+      // Kept first, also when the other device is in the room: its socket may be half gone (a phone whose screen went off
+      // before TCP noticed), and what is sent there is lost. It stays until that device acknowledges it (`ack`), and is
+      // given again when it comes back (the device drops what it already has by the id). Review 2026-12-22.
+      const why = await this.hold(s.tag, o.id, o.c);
       const out = JSON.stringify({ t: 'msg', id: o.id, c: o.c });
       let n = 0;
       for (const x of this.socks()) if (x !== s && x.tag !== s.tag) { x.send(out); n++; }
-      if (n) { s.send(JSON.stringify({ t: 'ok', id: o.id, held: false })); return; }
-      const why = await this.hold(s.tag, o.id, o.c);
-      s.send(JSON.stringify(why ? { t: 'err', id: o.id, why } : { t: 'ok', id: o.id, held: true }));
+      s.send(JSON.stringify(why ? (n && why === 'full' ? { t: 'ok', id: o.id, held: false } : { t: 'err', id: o.id, why }) : { t: 'ok', id: o.id, held: !n }));
       return;
     }
     if (o.t === 'ack' && typeof o.id === 'string' && ID.test(o.id)) await this.drop(o.id);

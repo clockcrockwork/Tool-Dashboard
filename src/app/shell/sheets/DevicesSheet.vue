@@ -83,7 +83,7 @@ onUnmounted(() => { pairStop(d); });
     <div class="sl">自分の端末を追加</div>
     <SegChoice :options="PAIR_MODES" :model-value="pair.mode" label="追加のしかた" class="u-grid u-cols2" @update:model-value="setMode" />
     <div v-if="checking" class="sas" role="group" aria-label="確認の絵文字">
-      <p class="cap u-tc u-m0">「{{ pair.other }}」にも同じ絵文字が同じ順に出ていれば「同じ」を押してください。</p>
+      <p class="cap u-tc u-m0">「{{ pair.other }}」にも同じ絵文字が同じ順に出ていれば「同じ」を押してください。相手の端末が手元に無いときは「違う」を押してください。</p>
       <div class="sas-row" role="img" :aria-label="'確認の絵文字 ' + sas.map(x => x[1]).join('、')"><span v-for="(e, i) in sas" :key="i" class="sas-e" :title="e[1]" aria-hidden="true">{{ e[0] }}</span></div>
       <div class="u-grid u-cols2 u-g8">
         <button class="chip" @click="pairDiffer(d)">違う</button>

@@ -218,11 +218,18 @@ class Hub {
     }
   }
 
-  /** Removes a paired device here (its key goes); `told`: it unpaired us (else we tell it). */
-  async forget(id: string, told: boolean): Promise<string> {
+  /**
+   * Removes a paired device here (its key goes); `told`: it unpaired us (else we tell it). `reached`: the notice got to it or the
+   * relay keeps it for it (when not, it still shows this device as paired until it is unpaired there too).
+   */
+  async forget(id: string, told: boolean): Promise<{ n: string; reached: boolean }> {
     const p = this.keys.get(id);
     const name = p?.n ?? this.st.peers.find(x => x.id === id)?.n ?? '';
-    if (!told && p) await this.send('bye', [id]);
+    let reached = told;
+    if (!told && p) {
+      const r = await this.send('bye', [id]);
+      reached = r.direct + r.relay + r.held > 0;
+    }
     this.links.get(id)?.stop();
     this.links.delete(id);
     this.keys.delete(id);
@@ -230,15 +237,17 @@ class Hub {
     await this.x.peers.remove(id).catch(() => undefined);
     this.tell({ t: 'peers' });
     if (told) this.onGone?.(name);
-    return name;
+    return { n: name, reached };
   }
 
   // ---------------------------------------------------------------- pairing
 
-  pairStart(mode: 'show' | 'enter', code = ''): void {
+  /** `relayOnce`: a relay for this pairing only (from a pairing link, on a device with none); kept only when it pairs. */
+  pairStart(mode: 'show' | 'enter', code = '', relayOnce?: string): void {
     this.pairing?.stop();
     this.pairing = null;
-    const base = this.base;
+    const once = relayOnce && !this.base ? relayBase(relayOnce) : null;
+    const base = once ?? this.base;
     if (!base || !this.x.net) {
       Object.assign(this.st.pair, { mode, st: 'off', code: '', sas: [], other: '', msg: '' });
       return;
@@ -246,6 +255,7 @@ class Hub {
     const pg = new Pairing({
       host: this.x.net, base, self: { id: this.st.conf.id, name: this.st.conf.name, type: this.st.type }, view: this.st.pair,
       onDone: (peer) => {
+        if (once && !this.base) this.setConf({ relay: once });
         void (async () => {
           await this.x.peers.put(peer).catch(() => undefined);
           await this.load();
@@ -278,8 +288,8 @@ export const startShareNet = (d: Dashboard, owns: () => boolean, onOwner: (fn: (
   hubOf(d).start(owns, onOwner, onItem, onGone);
 export const netSend = (d: Dashboard, item: ItemIn, ids: readonly string[]): Promise<NetSent> => hubOf(d).send(item, ids);
 export const setShareConf = (d: Dashboard, patch: Partial<ShareConf>): void => { hubOf(d).setConf(patch); };
-export const forgetPeer = (d: Dashboard, id: string): Promise<string> => hubOf(d).forget(id, false);
-export const pairStart = (d: Dashboard, mode: 'show' | 'enter', code?: string): void => { hubOf(d).pairStart(mode, code); };
+export const forgetPeer = (d: Dashboard, id: string): Promise<{ n: string; reached: boolean }> => hubOf(d).forget(id, false);
+export const pairStart = (d: Dashboard, mode: 'show' | 'enter', code?: string, relayOnce?: string): void => { hubOf(d).pairStart(mode, code, relayOnce); };
 export const pairSame = (d: Dashboard): void => { hubOf(d).pairSame(); };
 export const pairDiffer = (d: Dashboard): void => { hubOf(d).pairDiffer(); };
 export const pairStop = (d: Dashboard): void => { hubOf(d).pairStop(); };
