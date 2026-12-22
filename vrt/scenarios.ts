@@ -116,13 +116,12 @@ export const scenarios: Scenario[] = [
   },
   {
     name: 'dialog',
-    title: '確認ダイアログ（全体の設定 → 端末をつなぐ → 解除）',
+    title: '確認ダイアログ（全体の設定 → 表示テスト → 削除の確認）',
     seed: DONE,
     steps: [
       ...openGlobal,
-      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("端末をつなぐ")` },
-      { do: 'waitFor', sel: SEL.sheetDevices },
-      { do: 'click', sel: `${SEL.sheetDevices} button:has-text("解除")`, note: '1台目（iPhone）の解除' },
+      { do: 'click', sel: `${SEL.sheetGlobal} button.dsc:has-text("表示テスト")`, note: '折りたたみの節「表示テスト」を開く' },
+      { do: 'click', sel: `${SEL.sheetGlobal} button:has-text("削除の確認")`, note: '「このボードを削除しますか？」（シートは閉じる）' },
       { do: 'waitFor', sel: SEL.dialog },
     ],
     ready: SEL.dialog,
