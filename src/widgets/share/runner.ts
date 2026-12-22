@@ -5,7 +5,8 @@
  *   **上部の帯**（`d.ui.rcv`）を一覧と「見えているか」から出す（利用者の決定 2026-11-30。再読み込みの前から残っている未読も、受け渡しを
  *   開く前に知らせる）。件数だけで中身は出さないので、人前では隠している間も件数は出る（帯は共通の枠が伏せずに出す。中身の文は
  *   `noticeOf` が作り、帯は `noticeQuiet` の間は出ない）。
- * - 受信（P4: `transport.ts` の `listen`）はここに入る。P2 は何も届かない。
+ * - 受信（P4g）: 中継へのつながり（`net/hub.ts`）をここで始める。担当のタブ（Web Locks の `share`）だけがつなぎ、届いたものを
+ *   一覧へ入れる（`deliver`）。相手が解除したら、その旨を知らせる。
  * - 止まったら（並びから消えた・Dashboard を止めた）件数を消す。
  */
 import { onScopeDispose, watch } from 'vue';
@@ -13,7 +14,8 @@ import type { Runner } from '../../app/runtime/runtime';
 import { setUnread } from '../../app/store/overlays';
 import { isShown } from '../../app/store/visibility';
 import { unreadCount } from './share';
-import { refreshNotice, shareRec } from './status';
+import { deliver, refreshNotice, shareRec } from './status';
+import { startShareNet } from './net/hub';
 
 export const shareRunner: Runner = {
   start: (ctx) => {
@@ -24,5 +26,9 @@ export const shareRunner: Runner = {
       if (!loading) refreshNotice(d, id);
     }, { immediate: true, flush: 'sync' });
     onScopeDispose(() => { setUnread(d, id, 0); });
+    const stopNet = startShareNet(d, () => ctx.owns('share'), ctx.onOwner, (it, dev, via) => { void deliver(d, id, { ...it, dev, via }); }, (name) => {
+      d.toast('「' + name + '」との接続が相手の端末で解除されました', 'info');
+    });
+    onScopeDispose(stopNet);
   },
 };

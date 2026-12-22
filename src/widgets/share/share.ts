@@ -160,16 +160,15 @@ export function targetsView(to: string, devices: readonly Device[], nearby: read
  * one. A chosen device that is no longer listed gives none (the prototype falls back to all): the send must never reach
  * more devices than the person chose (レビュー 2026-12-04 #28). The caller keeps the input and asks for a target again.
  */
-export function sendTargets(to: string, devices: readonly Device[], nearby: readonly Nearby[]): { n: string; on: boolean; near: boolean; tag: string }[] {
-  if (to === 'all') return devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '' }));
+export function sendTargets(to: string, devices: readonly Device[], nearby: readonly Nearby[]): { id: string; n: string; on: boolean; near: boolean; tag: string }[] {
+  if (to === 'all') return devices.map(x => ({ id: x.id, n: x.n, on: x.on, near: false, tag: '' }));
   const one = [...devices.map(x => ({ n: x.n, on: x.on, near: false, tag: '', id: x.id })), ...nearby.map(x => ({ n: x.n, on: true, near: true, tag: x.tag, id: x.id }))].find(x => x.id === to);
   return one ? [one] : [];
 }
 
 /** The text of the receive card / bar for a request (「Galaxy Tab（LocalSend）が画像を送ろうとしています」). */
-export function requestText(it: ShareItem, nearby: readonly Nearby[]): string {
-  const nb = nearby.find(x => x.n === it.dev);
-  return it.dev + (nb ? '（' + nb.tag + '）' : '') + 'が' + KIND_WORD[it.kind] + 'を送ろうとしています';
+export function requestText(it: ShareItem): string {
+  return it.dev + (it.via === 'LocalSend' ? '（LocalSend）' : '') + 'が' + KIND_WORD[it.kind] + 'を送ろうとしています';
 }
 
 /** Input height: one line 44px, +20px a line, at most 96px (prototype `shareH`). */

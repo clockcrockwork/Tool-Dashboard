@@ -110,7 +110,7 @@ function onClick(e: MouseEvent): void {
     <p id="dlg-msg">{{ spec?.msg }}</p>
     <pre v-if="spec?.code !== undefined" ref="codeEl" class="dlg-code" lang="en" translate="no" tabindex="0" aria-label="コードの中身" aria-describedby="dlg-code-note">{{ spec.code }}</pre>
     <p v-if="spec?.code !== undefined" id="dlg-code-note" class="dlg-note">{{ spec.codeNote }}<template v-if="more">{{ spec.codeNote ? '。' : '' }}枠の下にも続きがあります（スクロールで見られます）</template></p>
-    <div class="dla"><button v-if="spec?.two" class="chip" @click="d.dialogCancel()">{{ spec?.cancelLabel ?? 'キャンセル' }}</button><button class="chip" :class="okCls" @click="d.dialogOk()">{{ spec?.okLabel }}</button></div>
+    <div class="dla"><button v-if="spec?.two" class="chip" @click="d.dialogCancel()">{{ spec?.cancelLabel ?? 'キャンセル' }}</button><button v-if="spec?.alt" class="chip" @click="d.dialogAlt()">{{ spec.alt.label }}</button><button class="chip" :class="okCls" @click="d.dialogOk()">{{ spec?.okLabel }}</button></div>
   </dialog>
 </template>
 

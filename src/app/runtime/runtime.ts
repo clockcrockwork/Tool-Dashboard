@@ -16,7 +16,7 @@
  *   すぐ判定し直す。古い期限・古い callback を捨てるのは、期限を入れ直す（同じ key）か実行 ID を見比べて行う。
  * - **担当のタブ**: `OwnerLock`（P3a から Web Locks、`owner.ts`）。知らせ（音・通知）の前に `owns()` を見る。担当が変わったら期限を判定し直す。
  */
-import { effectScope, reactive, shallowReactive, watch, type EffectScope } from 'vue';
+import { effectScope, getCurrentScope, onScopeDispose, reactive, shallowReactive, watch, type EffectScope } from 'vue';
 import type { Dashboard } from '../store/store';
 import { defOf, kindOf } from '../registry/instances';
 import { Scheduler } from './scheduler';
@@ -47,6 +47,8 @@ export type RunCtx = Readonly<{
   cancel: (sub?: string) => void;
   /** This tab is in charge of `task` (P3a Web Locks). Prefer `fire`, which also waits for the charge. */
   owns: (task: string) => boolean;
+  /** Calls `fn` when the tab in charge of some task changes (read `owns` again). Returns the stop; also stopped with the scope. */
+  onOwner: (fn: () => void) => () => void;
   /**
    * A firing of a shared notice (アラーム・予定・カウントダウン, task `task`): notified once across the tabs, by the tab in
    * charge. In a tab not in charge it is kept waiting until `until` and notified if this tab takes the charge before then
@@ -333,6 +335,11 @@ export class Runtime {
       at: (at, fn, sub) => { this.sched.at(key(sub), at, fn); },
       cancel: (sub) => { this.sched.cancel(key(sub)); },
       owns: task => this.owner.owns(task),
+      onOwner: (fn) => {
+        const off = this.owner.onChange(fn);
+        if (getCurrentScope()) onScopeDispose(off);
+        return off;
+      },
       fire: (task, msg, until, opts) => { this.fire({ id, task, msg, until, ...(opts ? { opts } : {}) }); },
       notify: msg => notify(this.d, id, msg),
       active: (a) => { this.setActivity(id, a); },

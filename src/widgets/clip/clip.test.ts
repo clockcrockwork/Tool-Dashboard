@@ -11,6 +11,8 @@ import { CLIP_LEN, CLIP_MAX, clipData, initialClips, type ClipData, type ClipIte
 import { resetClipDevice, setClipDevice } from './device';
 import { CLIP_SECRET, clipAdd, clipCopy, clipSend, clipsOf } from './status';
 import { listOf } from '../share/status';
+import { reloadPeers, resetNetDeps } from '../share/net/hub';
+import { useTestPeers } from '../share/net/test-peers';
 import { pwOf, pwRegen } from '../pass/status';
 import { isSecret, rememberSecret, SCAN_MAX, SECRET_MAX, SUBSTR_MIN } from '../shared/secrets';
 
@@ -29,7 +31,7 @@ function fakeClip(): Fake {
   return f;
 }
 
-afterEach(() => { resetClipDevice(); resetPermBrowser(); vi.unstubAllGlobals(); });
+afterEach(() => { resetClipDevice(); resetNetDeps(); resetPermBrowser(); vi.unstubAllGlobals(); });
 
 describe('クリップボード履歴の記録', () => {
   it('initial rows are the prototype ones; registry: 人前では隠す on, clipboard permission', () => {
@@ -122,11 +124,17 @@ describe('クリップボード履歴の操作', () => {
     f.canWrite = false;
     expect(await clipCopy(d, 'x')).toBe(false);
     expect(toastTexts(d).at(-1)).toBe('コピーできませんでした');
-    // 受け渡しの送信は P4: the row goes to 受け渡し as 「未送信」 and nothing says it was sent.
-    expect(await clipSend(d, 'npm run dev')).toBe(true);
-    expect(toastTexts(d).at(-1)).toBe('受け渡しの送信は準備中です。一覧に「未送信」で残しました');
-    expect(toastTexts(d).join()).not.toContain('送りました');
-    expect(listOf(d, 'share')[0]).toMatchObject({ dir: 'out', kind: 'text', text: 'npm run dev', dev: '2台', via: '未送信' });
+    // No paired device: nothing is sent, and the toast says how to add one.
+    expect(await clipSend(d, 'npm run dev')).toBe(false);
+    expect(toastTexts(d).at(-1)).toBe('送り先の端末がありません（「端末をつなぐ」で追加）');
+    // Two paired devices, no transport (tests): the row goes to 受け渡し as 「未送信」 and nothing says it was sent.
+    useTestPeers(Date.now());
+    const d2 = make();
+    await reloadPeers(d2);
+    expect(await clipSend(d2, 'npm run dev')).toBe(true);
+    expect(toastTexts(d2).at(-1)).toBe('受け渡しの送信は準備中です。一覧に「未送信」で残しました');
+    expect(toastTexts(d2).join()).not.toContain('送りました');
+    expect(listOf(d2, 'share')[0]).toMatchObject({ dir: 'out', kind: 'text', text: 'npm run dev', dev: '2台', via: '未送信' });
   });
   it('saved and restored (round trip, 記録の版 dv 1)', async () => {
     const store = memoryStore();

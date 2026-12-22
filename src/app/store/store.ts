@@ -650,6 +650,11 @@ export class Dashboard {
     this.ui.dlg = null;
     d?.onOk?.();
   }
+  dialogAlt(): void {
+    const d = this.ui.dlg;
+    this.ui.dlg = null;
+    d?.alt?.fn();
+  }
   dialogCancel(): void {
     const d = this.ui.dlg;
     this.ui.dlg = null;

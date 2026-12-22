@@ -5,17 +5,18 @@
  * `renderVals()`; 仕様書 9章.
  * 行の見出しは `<b><span>…</span></b>`: プロトタイプの実行環境は差し込みの値を `<span class="sc-interp">` で包み、それに `.srow .cn span`
  * （小さい文字・薄い色）が効いた見た目が正本の画面なので、同じ入れ子にしてそろえる（docs/lgd/deferred.md「プロトタイプの差し込みの span」）。
- * 送受信は P4（`transport.ts`）。P2 は送っても「未送信」で一覧に残し、送れたとは言わない。人前では隠すの既定はオン（登録の `priv`）。
+ * 送受信は P4g（`transport.ts`・`net/`）。送り先はペアリングした端末（接続中の点つき）。人前では隠すの既定はオン（登録の `priv`）。
  */
 import { computed, onUnmounted, watch } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
-import { sheetState } from '../../app/store/sheets';
 import { isShown } from '../../app/store/visibility';
 import { BIG_D, SMALL_D, isBig, toggleBig } from '../shared/front';
 import { BY_MINUTE, useShownBy } from '../shared/time';
 import type { ShareData } from './data';
 import { inputHeight, requestText, rowView, targetsView } from './share';
+import { shareNet } from './net/hub';
+import { devCountText } from './net/devices';
 import {
   accept, decline, draft, itemAct, markSeen, pasteInto, refreshNotice, removeItem, sendDraft, sendImage, setTo, shareRec,
 } from './status';
@@ -23,18 +24,18 @@ import {
 const props = defineProps<{ id: string }>();
 const d = useDash();
 const w = useWidget(props.id);
-const st = sheetState(d);
+const net = shareNet(d);
 const slot = shareRec.ensure(d, w.id);
 
 const to = computed(() => w.data<ShareData>().to);
-const targets = computed(() => targetsView(to.value, st.devices, st.nearby, st.lsOn));
+const targets = computed(() => targetsView(to.value, net.peers, [], false));
 const items = computed(() => (slot.loading ? [] : slot.value.items));
 /** 「N分前」は分の単位（毎秒描き直さない、#30）. */
 const minute = useShownBy(d, w.id, BY_MINUTE);
 const rows = computed(() => items.value.filter(x => !x.pending).map(x => ({ x, ...rowView(x, minute.value) })));
-const reqs = computed(() => items.value.filter(x => x.pending).map(x => ({ x, text: requestText(x, st.nearby) })));
+const reqs = computed(() => items.value.filter(x => x.pending).map(x => ({ x, text: requestText(x) })));
 const input = computed(() => draft.get(d, w.id));
-const devCount = computed(() => (st.devices.length ? String(st.devices.length) + '台とつながっています' : '未接続'));
+const devCount = computed(() => devCountText(net.peers));
 const big = computed(() => isBig(d, w.id));
 const shown = computed(() => isShown(d, w.id) && !slot.loading);
 

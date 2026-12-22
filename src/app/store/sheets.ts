@@ -72,8 +72,6 @@ export function markSeen(d: Dashboard): void {
 // ---------------------------------------------------------------- per-dashboard sheet state (not persisted here)
 
 export type DeviceKind = 'phone' | 'pc' | 'tab';
-export type PairedDevice = { id: string; n: string; type: DeviceKind; on: boolean; last: number };
-export type NearbyDevice = { id: string; n: string; type: DeviceKind; tag: string };
 
 export type SheetState = {
   /** Last selected widget, kept while the widget sheet fades out. */
@@ -88,47 +86,20 @@ export type SheetState = {
   /** DEV display test: environment override for 操作ヒント. */
   simEnv: '' | EnvKind;
   demo: 'ok' | 'load' | 'stale' | 'empty' | 'err';
-  // 端末をつなぐ (見本。実通信は P4)
-  myName: string;
-  devices: PairedDevice[];
-  nearby: NearbyDevice[];
-  pairMode: 'show' | 'enter';
-  pairAt: number;
-  pairCode: string;
-  pairIn: string;
-  pairMsg: string;
-  recvAuto: boolean;
-  lsOn: boolean;
-  relay: string;
 };
 
 const states = new WeakMap<Dashboard, SheetState>();
 
-function newPairCode(): string {
-  return String(100000 + Math.floor(Math.random() * 900000));
-}
-
 /** Sample data = prototype initial state (Main.dc.html 2245–2269). */
-export function initialSheetState(now: number): SheetState {
+export function initialSheetState(): SheetState {
   return {
     lastSel: null, pick: null, touched: {}, draft: {}, bulkTx: '', simEnv: '', demo: 'ok',
-    myName: 'MacBook',
-    devices: [
-      { id: 'd1', n: 'iPhone', type: 'phone', on: true, last: now },
-      { id: 'd2', n: '仕事用PC', type: 'pc', on: false, last: now - 3 * 3600000 },
-    ],
-    nearby: [
-      { id: 'n1', n: 'Galaxy Tab', type: 'tab', tag: 'LocalSend' },
-      { id: 'n2', n: 'Chrome（Linux）', type: 'pc', tag: 'ブラウザ' },
-    ],
-    pairMode: 'show', pairAt: now, pairCode: newPairCode(), pairIn: '', pairMsg: '',
-    recvAuto: true, lsOn: true, relay: 'wss://relay.example.jp/v1',
   };
 }
 
 export function sheetState(d: Dashboard): SheetState {
   let s = states.get(d);
-  if (!s) { s = reactive<SheetState>(initialSheetState(d.now())); states.set(d, s); }
+  if (!s) { s = reactive<SheetState>(initialSheetState()); states.set(d, s); }
   return s;
 }
 
@@ -529,7 +500,7 @@ export function envGuide(d: Dashboard, kind: EnvKind, canInstall: boolean, insta
 
 export const STORE_NOTE = '記録はこの端末の、このブラウザ（アプリ）の中だけに保存します。ときどき「設定」の「ファイルに保存」で書き出してください。';
 
-// ---------------------------------------------------------------- devices (見本)
+// ---------------------------------------------------------------- devices (端末をつなぐ。状態は src/widgets/share/net/hub.ts)
 
 export const DEVICE_ICONS: Readonly<Record<DeviceKind, string>> = {
   phone: 'M8 3h8v18H8zM11 18h2',
@@ -540,56 +511,6 @@ export const DEVICE_ICONS: Readonly<Record<DeviceKind, string>> = {
 export function agoText(now: number, ts: number): string {
   const m = Math.round((now - ts) / 60000);
   return m < 1 ? 'たった今' : m < 60 ? String(m) + '分前' : m < 1440 ? String(Math.round(m / 60)) + '時間前' : String(Math.round(m / 1440)) + '日前';
-}
-
-/** Sample QR path (見た目だけで読み取れない). */
-export function qrPath(code: string): string {
-  const qn = 29, seed = Number(code) || 0;
-  const finder = (x: number, y: number): number => {
-    for (const [ox, oy] of [[0, 0], [qn - 7, 0], [0, qn - 7]] as const) {
-      const dx = x - ox, dy = y - oy;
-      if (dx >= -1 && dx <= 7 && dy >= -1 && dy <= 7) {
-        if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return 0;
-        return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4) ? 1 : 0;
-      }
-    }
-    return -1;
-  };
-  let out = '';
-  for (let y = 0; y < qn; y++) for (let x = 0; x < qn; x++) {
-    const f = finder(x, y);
-    const on = f >= 0 ? f === 1 : ((x * 7919 + y * 104729 + seed) ^ (x * y * 31 + seed * 7)) % 5 < 2;
-    if (on) out += 'M' + String(x) + ' ' + String(y) + 'h1v1h-1z';
-  }
-  return out;
-}
-
-export function setPairMode(d: Dashboard, m: 'show' | 'enter'): void {
-  Object.assign(sheetState(d), { pairMode: m, pairAt: d.now(), pairCode: newPairCode(), pairIn: '', pairMsg: '' });
-}
-
-export function setPairInput(d: Dashboard, raw: string): void {
-  const s = sheetState(d);
-  const v = raw.replace(/\D/g, '').slice(0, 6);
-  s.pairIn = v;
-  s.pairMsg = v.length === 6 ? '確認しています…' : '';
-  if (v.length === 6) setTimeout(() => {
-    s.devices = [...s.devices, { id: 'd' + String(d.now()), n: '新しい端末', type: 'phone', on: true, last: d.now() }];
-    s.pairIn = '';
-    s.pairMsg = '';
-    d.toast('新しい端末とつながりました', 'ok');
-  }, 900);
-}
-
-export function askUnpair(d: Dashboard, id: string): void {
-  const s = sheetState(d);
-  const name = s.devices.find(x => x.id === id)?.n ?? '';
-  d.confirm({
-    title: '「' + name + '」との接続を解除しますか？',
-    msg: 'この端末とは送り合えなくなります。残りの端末とは新しい鍵でつなぎ直すため、もう一度追加するにはコードかQRが必要です。',
-    two: true, okLabel: '解除する', bad: true,
-    onOk: () => { s.devices = s.devices.filter(x => x.id !== id); d.toast('「' + name + '」との接続を解除しました', 'info'); },
-  });
 }
 
 // ---------------------------------------------------------------- widget settings

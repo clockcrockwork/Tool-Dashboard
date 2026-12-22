@@ -1,4 +1,4 @@
-# RSS の中継（docs/lgd/p4.md「P4d RSS」、使い方は relay/README.md）.
+# 中継（RSS: docs/lgd/p4.md「P4d RSS」、受け渡し: 「P4g 受け渡し」。使い方は relay/README.md）.
 # デプロイ: npx wrangler deploy（relay/ で）。ALLOWED_ORIGINS に自分のダッシュボードのオリジンを入れる。
 name = "lgd-relay"
 main = "src/relay.ts"
@@ -7,3 +7,14 @@ compatibility_date = "2026-12-01"
 [vars]
 # 例: "https://dash.example.com, http://localhost:5173"。空なら何も取らない（誰でも使える中継にしない）。
 ALLOWED_ORIGINS = ""
+# 受け渡しで端末どうしを直接つなぐための STUN（`,` 区切り）。空なら Cloudflare の公開の STUN。
+ICE_SERVERS = ""
+
+# 受け渡しの部屋（部屋ごとに1つ。預かり中の暗号文を最大24時間持つ）.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "ShareRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ShareRoom"]

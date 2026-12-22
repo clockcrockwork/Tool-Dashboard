@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { seedPeer } from './support/share-peer';
 import { REGISTRY } from '../src/app/registry/registry';
 
 /**
@@ -230,8 +231,10 @@ test.describe('画像変換', () => {
 });
 
 test.describe('受け渡し', () => {
-  test('送っても送れたとは言わず「未送信」で一覧に残る（IndexedDB に保存、入力中の文字は保存しない）。消すは元に戻せる', async ({ page }) => {
+  test('中継サーバーが無ければ送れたとは言わず「未送信」で一覧に残る（IndexedDB に保存、入力中の文字は保存しない）。消すは元に戻せる', async ({ page }) => {
     await open(page);
+    // A paired device with no relay set (P4g; sending between two devices is e2e/share-net.spec.ts).
+    await seedPeer(page, 'iPhone');
     await toWidget(page, 'share');
     const s = w(page, 'share');
     // The first list is empty (利用者の決定 2026-11-30: no sample rows).
@@ -240,7 +243,7 @@ test.describe('受け渡し', () => {
     await s.getByRole('button', { name: 'iPhone' }).click();
     await s.getByLabel('送る文やURL').fill('駅の北口に着きました');
     await page.keyboard.press('Enter');
-    await expect(toast(page, '受け渡しの送信は準備中です。一覧に「未送信」で残しました')).toBeVisible();
+    await expect(toast(page, '送れませんでした。中継サーバーのURLと接続を確かめてください。一覧に「未送信」で残しました')).toBeVisible();
     await expect(page.locator('.toast').filter({ hasText: '送りました' })).toHaveCount(0);
     const row = s.locator('.srow').first();
     await expect(row.locator('.cn b')).toHaveText('駅の北口に着きました');
@@ -264,12 +267,13 @@ test.describe('受け渡し', () => {
 
   test('クリップボード履歴・メモの「別の端末へ送る」も受け渡しへ（未送信）', async ({ page }) => {
     await open(page);
+    await seedPeer(page, 'iPhone');
     await page.evaluate(() => {
       const d = (window as unknown as { __lgdDash?: { openWidget: (id: string) => void } }).__lgdDash;
       d?.openWidget('clip');
     });
     await page.locator('.w[data-wid="clip"]').getByRole('button', { name: 'npm run dev を別の端末へ送る' }).click();
-    await expect(toast(page, '受け渡しの送信は準備中です。一覧に「未送信」で残しました')).toBeVisible();
+    await expect(toast(page, '送れませんでした。中継サーバーのURLと接続を確かめてください。一覧に「未送信」で残しました')).toBeVisible();
     await page.keyboard.press('Escape');
     await toWidget(page, 'share');
     await expect(w(page, 'share').locator('.srow').first().locator('.cn b')).toHaveText('npm run dev');

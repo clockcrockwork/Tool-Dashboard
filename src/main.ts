@@ -12,6 +12,11 @@ import { SANDBOX_ENGINE } from './widgets/script/sandbox';
 import { setTrustStore, storageTrustStore } from './widgets/script/trust';
 import { setAiEngine } from './widgets/localai/engine';
 import { browserAiEngine } from './widgets/localai/real/browser';
+import { setNetDeps } from './widgets/share/net/hub';
+import { browserNetDeps } from './widgets/share/net/adapter';
+import { takePairLink } from './widgets/share/net/devices';
+import { NET_TRANSPORT, setShareTransport } from './widgets/share/transport';
+import { cacheSharedIn, takeSharedIn } from './widgets/share/target';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -70,6 +75,9 @@ const devPending = (): Set<string> => {
   try { return new Set((new URLSearchParams(window.location.search).get('lgd-pending') ?? '').split(',').filter(Boolean)); } catch { return new Set(); }
 };
 const pendingKinds = devPending();
+// 受け渡し（P4g）: ペアリングした端末へ直接か中継で送る。鍵と端末の一覧はこの端末だけ（書き出さない）。Dashboard より前に入れる.
+setNetDeps(browserNetDeps());
+setShareTransport(NET_TRANSPORT);
 const dash = new Dashboard({
   store: localStore(), dataDefs: WIDGET_DATA, implemented: Object.keys(WIDGETS).filter(k => !pendingKinds.has(k)), records, recordKinds: WIDGET_RECORDS,
 });
@@ -90,6 +98,12 @@ setTrustStore(storageTrustStore(window.localStorage));
 // ローカルAI（P4f）: GPU は WebLLM（専用の Worker）、CPU は wllama。重い部品とモデルは「準備する」を押したときにだけ読む.
 setAiEngine(browserAiEngine());
 createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mount('#app');
+
+// ペアリングの QR から開いた（`#pair=…`）: コードの入力へ進む。ほかのアプリの「共有」から来た（`?share-target=1`）: 入れ先を選ぶ.
+try {
+  if (takePairLink(dash, window.location.hash)) window.history.replaceState(null, '', window.location.pathname + window.location.search);
+} catch { /* not a pairing link */ }
+void takeSharedIn(dash, window.location, window.history, typeof caches === 'undefined' ? null : cacheSharedIn(caches, window.location.href));
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.
 const session = ((): Storage | null => { try { return window.sessionStorage; } catch { return null; } })();

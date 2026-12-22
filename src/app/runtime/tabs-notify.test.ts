@@ -8,6 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, watch } from 'vue';
 import { memoryStore, type SectionStore } from '../store/persist';
+import { Dashboard } from '../store/store';
+import { WIDGET_DATA } from '../../widgets/index';
 import { memoryFiredLog, type FiredLog } from './fired';
 import { resetNotifyApi } from './notify';
 import { webLockOwner, type LockManagerLike, type PageLike, type TabOwner } from './owner';
@@ -302,3 +304,33 @@ describe('知らせる文と、知らせた記録（レビュー 2026-12-08 #33�
   });
 });
 
+
+describe('担当が移ったことを見張りに知らせる（RunCtx.onOwner、P4g の受け渡し）', () => {
+  it('前の担当のタブを閉じると、次のタブの見張りが知らされ、owns が true になる', async () => {
+    const locks = fakeLocks();
+    const seen: boolean[] = [];
+    const open = async (hidden: boolean) => {
+      const t = tabDoc(hidden);
+      const owner = webLockOwner(locks, [], t.doc);
+      await owner.ready;
+      const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA });
+      let owns = (): boolean => false;
+      const stop = runtimeOf(d).start({ share: { start: (ctx) => {
+        owns = () => ctx.owns('share');
+        if (hidden) ctx.onOwner(() => { seen.push(ctx.owns('share')); });
+      } } }, { owner, page: t.page });
+      return { owns: () => owns(), close: () => { stop(); owner.stop(); } };
+    };
+    const a = await open(false);
+    const b = await open(true);
+    // `share` is asked for on first use.
+    expect([a.owns(), b.owns()]).toEqual([false, false]);
+    await flushMicro();
+    expect([a.owns(), b.owns()]).toEqual([true, false]);
+    a.close();
+    await flushMicro();
+    expect(b.owns()).toBe(true);
+    expect(seen.at(-1)).toBe(true);
+    b.close();
+  });
+});

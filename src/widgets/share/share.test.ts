@@ -4,7 +4,6 @@ import { memoryStore } from '../../app/store/persist';
 import { createRecords, memoryBackend } from '../../app/store/records';
 import { REGISTRY } from '../../app/registry/registry';
 import { noticeOpen } from '../../app/store/overlays';
-import { sheetState } from '../../app/store/sheets';
 import { permCover, resetPermBrowser } from '../../app/runtime/permission';
 import { fakePerms, toastTexts } from '../../app/runtime/test-fixtures';
 import { WIDGET_DATA } from '../index';
@@ -15,13 +14,16 @@ import {
   type ShareItem,
 } from './share';
 import { PENDING_TRANSPORT, resetShareTransport, setShareTransport } from './transport';
+import { reloadPeers, resetNetDeps, shareNet } from './net/hub';
+import { useTestPeers } from './net/test-peers';
 import {
   SHARE_PICK_AGAIN, accept, decline, deliver, draft, itemsKey, listOf, markSeen, noticeOf, pasteInto, removeItem, sendDraft, sendFromWidget, setTo, shareRec,
   shareTestDeliver,
 } from './status';
 
 const NOW = new Date(2026, 10, 19, 10, 24, 36).getTime();
-function dash(backend = memoryBackend()) {
+function dash(backend = memoryBackend(), conf: Parameters<typeof useTestPeers>[1] = {}) {
+  useTestPeers(NOW, conf);
   const records = createRecords(backend);
   const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA, now: () => NOW, records, setTimeout: () => 0 });
   d.g.tourDone = true;
@@ -29,12 +31,13 @@ function dash(backend = memoryBackend()) {
   return { d, backend, records };
 }
 async function ready(d: Dashboard): Promise<void> {
+  await reloadPeers(d);
   shareRec.ensure(d, 'share');
   await shareRec.ready(d, 'share');
 }
 const it0 = (o: Partial<ShareItem>): ShareItem => ({ id: 1, dir: 'in', kind: 'text', text: 'a', dev: 'iPhone', via: '直接', t: NOW, seen: true, ...o });
 
-afterEach(() => { resetShareTransport(); resetClipDevice(); resetPermBrowser(); vi.unstubAllGlobals(); });
+afterEach(() => { resetShareTransport(); resetNetDeps(); resetClipDevice(); resetPermBrowser(); vi.unstubAllGlobals(); });
 
 describe('受け渡し: 計算', () => {
   it('registry: own network (no connection dot), clipboard permission, 人前では隠す on, receive is a watch (P4), one placement', () => {
@@ -59,7 +62,8 @@ describe('受け渡し: 計算', () => {
     expect(sendTargets('all', devs, near).map(x => x.n)).toEqual(['iPhone', '仕事用PC']);
     // A chosen device that left the list sends to none (never to all; レビュー 2026-12-04 #28).
     expect(sendTargets('gone', devs, near)).toEqual([]);
-    expect(requestText(it0({ kind: 'img', dev: 'Galaxy Tab' }), near)).toBe('Galaxy Tab（LocalSend）が画像を送ろうとしています');
+    expect(requestText(it0({ kind: 'img', dev: 'Galaxy Tab', via: 'LocalSend' }))).toBe('Galaxy Tab（LocalSend）が画像を送ろうとしています');
+    expect(requestText(it0({ kind: 'text', dev: 'iPhone', via: '中継' }))).toBe('iPhoneが文を送ろうとしています');
   });
   it('inputs: URL or text, http/https only, the input grows to 96px', () => {
     expect([kindOfInput('https://a.example/x'), kindOfInput('see https://a.example'), kindOfInput('hello')]).toEqual(['url', 'text', 'text']);
@@ -112,10 +116,10 @@ describe('受け渡し: 送る（P4 まで送らない）', () => {
     expect(draft.get(d, 'share')).toBe('');
     expect(toastTexts(d)).toEqual(['受け渡しの送信は準備中です。一覧に「未送信」で残しました']);
     expect(toastTexts(d).join()).not.toContain('送りました');
-    expect(await PENDING_TRANSPORT.send({ kind: 'text', text: 'x' }, ['iPhone'])).toEqual({ ok: false, reason: 'pending' });
+    expect(await PENDING_TRANSPORT.send(d, { kind: 'text', text: 'x' }, ['d1'])).toEqual({ ok: false, reason: 'pending' });
   });
   it('a real transport (P4) reports its own result', async () => {
-    setShareTransport({ name: 't', send: () => Promise.resolve({ ok: true, via: '直接', held: 1 }), listen: () => () => {} });
+    setShareTransport({ name: 't', send: () => Promise.resolve({ ok: true, via: '中継', held: 1, failed: 0 }) });
     const { d } = dash();
     await ready(d);
     await sendFromWidget(d, 'メモ');
@@ -124,19 +128,19 @@ describe('受け渡し: 送る（P4 まで送らない）', () => {
   it('no device to send to: a warning, the input is kept', async () => {
     const { d } = dash();
     await ready(d);
-    sheetState(d).devices = [];
+    shareNet(d).peers = [];
     draft.set(d, 'share', 'x');
     await sendDraft(d, 'share');
     expect(draft.get(d, 'share')).toBe('x');
     expect(toastTexts(d)).toEqual(['送り先の端末がありません（「端末をつなぐ」で追加）']);
   });
   it('the chosen device left the list: nothing is sent (never to all), the input stays, and 「選び直す」 opens the widget', async () => {
-    const send = vi.fn(() => Promise.resolve({ ok: true as const, via: '直接', held: 0 }));
-    setShareTransport({ name: 't', send, listen: () => () => {} });
+    const send = vi.fn(() => Promise.resolve({ ok: true as const, via: '直接', held: 0, failed: 0 }));
+    setShareTransport({ name: 't', send });
     const { d } = dash();
     await ready(d);
     setTo(d, 'share', 'd1');
-    sheetState(d).devices = sheetState(d).devices.filter(x => x.id !== 'd1');
+    shareNet(d).peers = shareNet(d).peers.filter(x => x.id !== 'd1');
     draft.set(d, 'share', '駅に着きました');
     await sendDraft(d, 'share');
     expect(send).not.toHaveBeenCalled();
