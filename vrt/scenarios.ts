@@ -726,16 +726,18 @@ export const p2d2Scenarios: Scenario[] = [
   },
   {
     name: 'p2d2-share-devices',
-    title: 'P2d-2: 受け渡しの帯の「2台とつながっています」から開いた「端末をつなぐ」シート',
+    title: 'P2d-2: 受け渡しの帯の「2台とつながっています」（本実装はペアリング前の「未接続」）から開いた「端末をつなぐ」シート',
     seed: P2D2_BOARD,
     steps: (vp) => [
       ...goPageOnMobile(vp, 3),
-      { do: 'click', sel: `${w('share')} button:has-text("2台とつながっています")` },
+      { do: 'click', sel: `${w('share')} button:has-text("2台とつながっています"), ${w('share')} button:has-text("未接続")` },
       { do: 'waitFor', sel: SEL.sheetDevices },
     ],
     ready: SEL.sheetDevices,
-    mask: (vp) => [`${SEL.sheetDevices} .qrb`, `${SEL.sheetDevices} .pcode`, ...(vp === 'mobile' ? SHARE_LIST_MASK : [])],
-    maskNote: '端末をつなぐの見本の QR と6桁のコードは乱数（Math.random）で作る。乱数を使う順番がプロトタイプと本実装で違うため、QR とコードの欄だけを覆う。mobile は受け渡しの一覧（利用者の決定で空）がシートの上に写るので、その範囲も覆う',
+    mask: (vp) => [SEL.sheetDevices, ...(vp === 'mobile' ? SHARE_LIST_MASK : [])],
+    maskNote: '端末をつなぐの中身は P4g で本物になった（プロトタイプは乱数の QR・コードと見本の4台、本実装は中継サーバーを入れたときだけ作る本物のコードと、ペアリングした端末だけの一覧。撮影では0台で、近くの端末は「準備中」の文）。'
+      + '一覧の高さが違うと下の行がすべてずれ、行ごとに覆っても行の間の隙間が合わないため、シート全体を覆い、開いたシートの位置と大きさ、後ろのボードを比べる。'
+      + 'シートの中身は Storybook（Sheets の「端末をつなぐ」）と e2e（e2e/share-net.spec.ts）で確かめる。mobile は受け渡しの一覧（利用者の決定で空）がシートの上に写るので、その範囲も覆う',
   },
 ];
 

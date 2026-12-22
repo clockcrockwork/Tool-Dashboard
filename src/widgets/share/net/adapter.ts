@@ -1,5 +1,5 @@
 /**
- * 受け渡しのつながりのブラウザの部分（P4g、`main.ts` が入れる）. WebSocket（中継の部屋）、WebRTC（直接）、中継が名指す STUN、
+ * 受け渡しのつながりのブラウザの部分（P4g の通信の境界 adapter.ts。`main.ts` が入れる）. WebSocket（中継の部屋）、WebRTC（直接）、中継が名指す STUN、
  * この端末の設定（localStorage `lgd.rt:share`）、ペアリングした端末（IndexedDB `lgd-share`）、タブ間の知らせ（BroadcastChannel）。
  */
 import type { ChannelLike, NetDeps } from './hub';

@@ -13,7 +13,7 @@ import { setTrustStore, storageTrustStore } from './widgets/script/trust';
 import { setAiEngine } from './widgets/localai/engine';
 import { browserAiEngine } from './widgets/localai/real/browser';
 import { setNetDeps } from './widgets/share/net/hub';
-import { browserNetDeps } from './widgets/share/net/browser';
+import { browserNetDeps } from './widgets/share/net/adapter';
 import { takePairLink } from './widgets/share/net/devices';
 import { NET_TRANSPORT, setShareTransport } from './widgets/share/transport';
 import { takeSharedIn } from './widgets/share/target';

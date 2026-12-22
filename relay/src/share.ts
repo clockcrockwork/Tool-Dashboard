@@ -123,7 +123,7 @@ export class RoomCore {
     for (const { m } of await this.metas()) {
       if (m.from === s.tag) continue;
       let c = '';
-      for (let i = 0; i < m.parts; i++) c += String(await this.store.get(partKey(m.id, i)) ?? '');
+      for (let i = 0; i < m.parts; i++) { const v = await this.store.get(partKey(m.id, i)); c += typeof v === 'string' ? v : ''; }
       s.send(JSON.stringify({ t: 'msg', id: m.id, c, held: true }));
     }
   }

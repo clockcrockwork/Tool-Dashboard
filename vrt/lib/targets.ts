@@ -44,6 +44,16 @@ export function protoStorage(seed: Seed | null | undefined): StorageEntries {
  * ウィジェットごとの区画 `lgd.v1:w:<配置ID>` の `{ v: 1, cfg }` に分けて入れる（記録 `data` は入れない＝既定の見本）。
  */
 export function appStorage(seed: Seed | null | undefined): StorageEntries {
+  return [...appSeed(seed), APP_SHARE_CONF];
+}
+
+/**
+ * 受け渡しのこの端末の設定（P4g、`lgd.rt:share`。保存データの区画とは別で、書き出さない）. この端末の名前はブラウザから
+ * 決まる（撮影の Chromium では「Linux」）ので、プロトタイプの見本と同じ「MacBook」を入れる。中継サーバーは空（撮影では通信しない）。
+ */
+export const APP_SHARE_CONF: [string, string] = ['lgd.rt:share', JSON.stringify({ id: '0'.repeat(32), name: 'MacBook', relay: '', recvAuto: true })];
+
+function appSeed(seed: Seed | null | undefined): StorageEntries {
   if (!seed) return seedEntries(APP_KEY, seed);
   const { cfg, ...global } = seed;
   const out = seedEntries(APP_KEY, { v: 1, ...global });

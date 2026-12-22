@@ -105,17 +105,17 @@ onUnmounted(() => { pairStop(d); });
       <p class="cap u-m-t8" role="status">もう一方の端末で「この端末に表示」を開き、出ているコードを入れてください。{{ pair.st === 'done' ? 'つながりました。' : pair.msg }}</p>
     </template>
     <div class="sl">自分の端末</div>
-    <div>
+    <div class="dev-list">
       <div v-for="dv in paired" :key="dv.id" class="drow"><Icon :d="dv.d" class="u-mut" /><div class="cn"><b>{{ dv.n }}</b><span class="ctag"><span class="pdot" :class="dv.on ? 'on' : ''" aria-hidden="true" />{{ dv.st }}</span></div><button class="chip u-fs-m u-bgnone dev-unpair" @click="askUnpair(d, dv.id)">解除</button></div>
       <p v-if="!paired.length" class="cap u-m-y8">まだありません。上の方法で追加すると、別のネットワークにいても届きます。</p>
     </div>
     <div class="sl">近くの端末</div>
-    <div>
+    <div class="dev-near">
       <p class="cap u-m-y8">同じネットワークの端末（LocalSend・ブラウザ）を探す機能は準備中です。自分の端末は上の方法で追加してください。</p>
     </div>
     <div class="sl">受け取り方</div>
     <FieldRow label="自分の端末から"><SegChoice :options="RECV" :model-value="net.conf.recvAuto" label="自分の端末からの受け取り方" @update:model-value="v => setShareConf(d, { recvAuto: v })" /></FieldRow>
-    <FieldRow label="中継サーバー"><input class="inp u-w100" type="url" aria-label="中継サーバーのURL" placeholder="https://lgd-relay.example.workers.dev" :value="net.conf.relay" @change="setRelay(val($event))" @keydown.stop></FieldRow>
+    <FieldRow label="中継サーバー"><input class="inp u-w100 dev-relay" type="url" aria-label="中継サーバーのURL" placeholder="https://lgd-relay.example.workers.dev" :value="net.conf.relay" @change="setRelay(val($event))" @keydown.stop></FieldRow>
     <p v-if="relayBad" class="cap u-m-t8 dev-bad" role="alert">使えないURLです。https で始まるURLを入れてください（この端末の中継だけ http://localhost も使えます）。</p>
     <p class="cap u-m-t8">送る内容は端末どうしで暗号化します。中継サーバーは中身を読めず、相手が閉じている間だけ最大24時間預かります。アカウントは不要です。中継サーバーの立て方は relay/README.md にあります。</p>
   </aside>

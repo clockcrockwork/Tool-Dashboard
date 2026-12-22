@@ -14,21 +14,16 @@ import {
   type ShareItem,
 } from './share';
 import { PENDING_TRANSPORT, resetShareTransport, setShareTransport } from './transport';
-import { reloadPeers, resetNetDeps, setNetDeps, shareNet } from './net/hub';
-import { memoryConfStore, memoryPeerStore, type Peer } from './net/store';
+import { reloadPeers, resetNetDeps, shareNet } from './net/hub';
+import { useTestPeers } from './net/test-peers';
 import {
   SHARE_PICK_AGAIN, accept, decline, deliver, draft, itemsKey, listOf, markSeen, noticeOf, pasteInto, removeItem, sendDraft, sendFromWidget, setTo, shareRec,
   shareTestDeliver,
 } from './status';
 
 const NOW = new Date(2026, 10, 19, 10, 24, 36).getTime();
-/** Two paired devices (the keys are not used: nothing is sent over a network here). */
-const PEERS: Peer[] = [
-  { id: 'd1', n: 'iPhone', type: 'phone', room: 'a'.repeat(64), key: {} as CryptoKey, at: 1, last: NOW },
-  { id: 'd2', n: '仕事用PC', type: 'pc', room: 'b'.repeat(64), key: {} as CryptoKey, at: 2, last: NOW - 3 * 3600000 },
-];
-function dash(backend = memoryBackend(), conf: Parameters<typeof memoryConfStore>[0] = {}) {
-  setNetDeps({ net: null, conf: memoryConfStore(conf), peers: memoryPeerStore(PEERS), channel: null, ua: '' });
+function dash(backend = memoryBackend(), conf: Parameters<typeof useTestPeers>[1] = {}) {
+  useTestPeers(NOW, conf);
   const records = createRecords(backend);
   const d = new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA, now: () => NOW, records, setTimeout: () => 0 });
   d.g.tourDone = true;
