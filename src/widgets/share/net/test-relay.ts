@@ -7,7 +7,7 @@ import type { NetHost, WsLike } from './link';
 
 type Room = { core: RoomCore; socks: Sock[] };
 
-function memStore(): RoomStore & { map: Map<string, unknown> } {
+export function memStore(): RoomStore & { map: Map<string, unknown> } {
   const map = new Map<string, unknown>();
   return {
     map,

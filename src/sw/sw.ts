@@ -120,10 +120,13 @@ async function sharedIn(req: Request): Promise<Response> {
   try {
     const fd = await req.formData();
     const f = fd.get('image');
-    const img = f instanceof File && /^image\//.test(f.type) && f.size <= SHARE_IMG_MAX ? f : null;
+    // Some browsers give the part as a Blob, or without its type: the name's extension tells it then.
+    const name = f instanceof Blob && 'name' in f && typeof f.name === 'string' ? f.name.slice(0, 120) : '';
+    const type = f instanceof Blob ? (f.type || (/\.(png|jpe?g|webp|gif|heic|avif)$/i.exec(name) ? 'image/' + (name.split('.').pop() ?? '').toLowerCase().replace('jpg', 'jpeg') : '')) : '';
+    const img = f instanceof Blob && /^image\//.test(type) && f.size > 0 && f.size <= SHARE_IMG_MAX ? f : null;
     const c = await caches.open(SHARE_IN);
-    await c.put(abs('__share-in/meta'), new Response(JSON.stringify({ title: field(fd, 'title'), text: field(fd, 'text'), url: field(fd, 'url'), name: img?.name.slice(0, 120) ?? '', img: !!img })));
-    if (img) await c.put(abs('__share-in/img'), new Response(img, { headers: { 'content-type': img.type } }));
+    await c.put(abs('__share-in/meta'), new Response(JSON.stringify({ title: field(fd, 'title'), text: field(fd, 'text'), url: field(fd, 'url'), name: img ? name : '', img: !!img })));
+    if (img) await c.put(abs('__share-in/img'), new Response(img, { headers: { 'content-type': type } }));
     else await c.delete(abs('__share-in/img'));
   } catch { /* nothing kept: the page opens as usual */ }
   return Response.redirect(abs('./?share-target=1'), 303);
