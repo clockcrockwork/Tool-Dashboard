@@ -124,7 +124,8 @@ onUnmounted(() => { pairStop(d); });
 <style scoped>
 .dev-code { margin-top: 10px; letter-spacing: .3em; }
 .dev-unpair { min-height: 38px; padding: 0 12px; }
-.dev-qr-empty { padding: 0 12px; }
+/* The QR box is white in both themes (prototype `.qrb`): its black text, not the theme's muted color. */
+.dev-qr-empty { padding: 0 12px; color: inherit; opacity: .62; }
 .dev-bad { color: var(--bad); }
 .sas { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
 .sas-row { display: flex; justify-content: center; gap: 14px; font-size: 40px; line-height: 1.2; }

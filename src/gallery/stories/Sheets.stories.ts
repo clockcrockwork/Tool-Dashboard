@@ -4,6 +4,7 @@ import OverlaysHost from '../../app/shell/overlays/OverlaysHost.vue';
 import ToastStack from '../../app/shell/ToastStack.vue';
 import type { Panel } from '../../app/store/types';
 import type { LgdParams } from '../storybook';
+import { showTestPeers } from '../../widgets/share/net/test-peers';
 
 type Args = { panel: Exclude<Panel, 'none'>; sel: string; narrow: boolean };
 
@@ -33,6 +34,8 @@ const meta = {
         d.env.width = a.narrow ? 390 : 1440;
         d.env.height = a.narrow ? 844 : 900;
         Object.assign(d.ui, { panel: a.panel, sel: a.panel === 'widget' ? String(a.sel) : null, edit: a.panel === 'widget' });
+        // 端末をつなぐ: the two sample devices (no network here; the relay is empty, so no code is shown).
+        showTestPeers(d);
       },
     } satisfies LgdParams,
   },
@@ -46,7 +49,7 @@ type Story = StoryObj<Args>;
 export const Global: Story = { name: '全体の設定' };
 /** 操作ヒント（キーと操作の一覧、使い始めの準備）。 */
 export const Help: Story = { name: '操作ヒント', args: { panel: 'help' } };
-/** 端末をつなぐ（受け渡しの相手）。 */
+/** 端末をつなぐ（受け渡しの相手）。見本の2台（iPhone は接続中、仕事用PC はオフライン）。中継サーバーが空なので、コードと QR の代わりに入れ方の文。 */
 export const Devices: Story = { name: '端末をつなぐ', args: { panel: 'devices' } };
 /** ウィジェット一覧（ボードごとの並び。名前を押すとその場所へ）。 */
 export const Index: Story = { name: 'ウィジェット一覧', args: { panel: 'index' } };

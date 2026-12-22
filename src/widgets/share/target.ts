@@ -62,15 +62,14 @@ export function offerSharedIn(d: Dashboard, x: SharedIn): void {
   });
 }
 
-/** At start: opened from the share sheet (`?share-target=1`), read what was kept, remove the query, then ask. */
-export async function takeSharedIn(d: Dashboard, loc: Pick<Location, 'search' | 'pathname' | 'hash' | 'href'>, hist: Pick<History, 'replaceState'>, src?: SharedInSource): Promise<boolean> {
+/** At start: opened from the share sheet (`?share-target=1`), read what was kept (`src`; the app: `cacheSharedIn`), remove the query, then ask. */
+export async function takeSharedIn(d: Dashboard, loc: Pick<Location, 'search' | 'pathname' | 'hash'>, hist: Pick<History, 'replaceState'>, src: SharedInSource | null): Promise<boolean> {
   const q = new URLSearchParams(loc.search);
   if (q.get('share-target') !== '1') return false;
   q.delete('share-target');
   const rest = q.toString();
   try { hist.replaceState(null, '', loc.pathname + (rest ? '?' + rest : '') + loc.hash); } catch { /* keep the address */ }
-  const source = src ?? (typeof caches === 'undefined' ? null : cacheSharedIn(caches, loc.href));
-  const x = source ? await source.take() : null;
+  const x = src ? await src.take() : null;
   if (!x) { d.toast('共有されたものを読めませんでした', 'warn'); return true; }
   offerSharedIn(d, x);
   return true;

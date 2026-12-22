@@ -16,7 +16,7 @@ import { setNetDeps } from './widgets/share/net/hub';
 import { browserNetDeps } from './widgets/share/net/adapter';
 import { takePairLink } from './widgets/share/net/devices';
 import { NET_TRANSPORT, setShareTransport } from './widgets/share/transport';
-import { takeSharedIn } from './widgets/share/target';
+import { cacheSharedIn, takeSharedIn } from './widgets/share/target';
 import { localStore } from './app/store/persist';
 import { broadcastChannel, createRecords, idbBackend, toastRecordErrors } from './app/store/records';
 import { WIDGETS, WIDGET_DATA } from './widgets';
@@ -103,7 +103,7 @@ createApp(App, { dash }).provide(OWNER_KEY, owner).provide(FIRED_KEY, fired).mou
 try {
   if (takePairLink(dash, window.location.hash)) window.history.replaceState(null, '', window.location.pathname + window.location.search);
 } catch { /* not a pairing link */ }
-void takeSharedIn(dash, window.location, window.history);
+void takeSharedIn(dash, window.location, window.history, typeof caches === 'undefined' ? null : cacheSharedIn(caches, window.location.href));
 
 // PWA（P3c）: オフラインで開く・新しい版の帯・保存の永続化・アプリのバッジ。Service Worker は本番のビルドだけ（src/sw/sw.ts）.
 const session = ((): Storage | null => { try { return window.sessionStorage; } catch { return null; } })();

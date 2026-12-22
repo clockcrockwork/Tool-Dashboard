@@ -2,10 +2,11 @@
  * 受け渡しの一覧・送る・受け取る・上部の帯（部品とテストで同じもの）. 登録の `run: 'watch'`（受信は時刻・イベントの監視、P4）。
  *
  * - 一覧は非同期の記録の保存先 `<配置ID>:items`（`shared/record.ts`。最大50件、新しいものが上）。記録が無ければ空（利用者の決定 2026-11-30。プロトタイプの見本の2行は入れない）。
- * - 送る: `transport.ts` の境界。P2 は運ぶ仕組みが無いので、一覧に「未送信」の行を残して「受け渡しの送信は準備中です…」と知らせる。
- *   **送れたとは言わない**（プロトタイプは「iPhoneに送りました」。docs/lgd/deferred.md）。
- * - 受け取る: P4。表示テスト（開発用のビルド）の「受信: …」だけが見本を一覧に入れる（`shareTestDeliver`）。届いたものは未読（`seen: false`）、
- *   近くの端末からと「毎回確認」のときは確認待ち（`pending`）。
+ * - 送る: `transport.ts` の境界（アプリは `NET_TRANSPORT`: ペアリングした端末へ直接か中継で。docs/lgd/p4.md「P4g 受け渡し」）。
+ *   届いた・預けたときだけ「…に送りました」。送れなければ一覧に「未送信」の行を残して理由を知らせる（テスト・Storybook の
+ *   `PENDING_TRANSPORT` は「受け渡しの送信は準備中です…」）。
+ * - 受け取る: 見張り（`runner.ts`）が `net/hub.ts` から受けて `deliver` で一覧に入れる。表示テスト（開発用のビルド）の「受信: …」も同じ入口
+ *   （`shareTestDeliver`）。届いたものは未読（`seen: false`）、近くの端末からと「毎回確認」のときは確認待ち（`pending`）。
  * - 上部の帯（`d.ui.rcv`、共通の `TopBars`）: 受け渡しが今見えていなければ、確認待ちか未読を帯で知らせる（仕様書 9章「届いたときの知らせ方」）。
  *   見えている間は帯を出さず、2.6秒見えていたら既読にする（部品の側）。帯の×は帯を隠すだけで既読にしない。
  * - 主な操作: 文はコピー（共通のコピーの入口）、URL は http/https だけ新しいタブで開く、画像は保存（ダウンロード）。
@@ -66,7 +67,8 @@ const newId = (d: Dashboard): number => d.now() + (++seq % 1000) / 1000;
 // ---------------------------------------------------------------- 送る
 
 /**
- * Sends `kind`/`text`/`img` to the chosen target (prototype `shareSendTo`). P2: nothing is sent; the row stays as 「未送信」.
+ * Sends `kind`/`text`/`img` to the chosen target (prototype `shareSendTo`) through the transport; the row says how it went
+ * (直接・中継・保管中, or 「未送信」 when it could not be sent).
  * False when there is no device to send to (the input is kept).
  */
 export async function shareSend(d: Dashboard, id: string, kind: ShareKind, text: string, img?: string, name?: string): Promise<boolean> {
