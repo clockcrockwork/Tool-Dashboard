@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { seedPeer } from './support/share-peer';
 
 /**
  * ブラウザとスマホの「戻る」（P3b、仕様書 7章「重なりと戻り先」、実装ガイド 9章「画面の行き来」）と、確認ダイアログの
@@ -132,6 +133,9 @@ test('その他メニュー: 戻るで閉じ、フォーカスは開いたウィ
 test.describe('確認ダイアログ（<dialog> と showModal）', () => {
   async function openDialog(page: Page) {
     await open(page);
+    // A paired device (P4g: the list has only real pairs), for its 「解除」 confirmation.
+    await seedPeer(page, 'iPhone');
+    await expect(page.locator('.w[data-w="todo"]')).toBeVisible();
     await gear(page).click();
     await sheet(page, '全体の設定').getByRole('button', { name: '端末をつなぐ' }).click();
     const devices = sheet(page, '端末をつなぐ');
