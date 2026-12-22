@@ -73,8 +73,8 @@ describe('この端末の持ち物（store.ts）', () => {
     const map = new Map<string, string>();
     const ls = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); } };
     const hs: ((e: StorageEvent) => void)[] = [];
-    const ev = { addEventListener: (_: string, h: EventListener) => { hs.push(h as (e: StorageEvent) => void); }, removeEventListener: () => {} };
-    const st = storageConfStore(ls, 'Macintosh', ev as unknown as Pick<Window, 'addEventListener' | 'removeEventListener'>);
+    const ev = { addEventListener: (_: string, h: EventListener) => { hs.push(h); }, removeEventListener: () => {} };
+    const st = storageConfStore(ls, 'Macintosh', ev);
     const c = st.load();
     expect(JSON.parse(map.get(CONF_KEY) ?? '{}')).toMatchObject({ id: c.id, name: 'Mac' });
     st.save({ ...c, name: '仕事用Mac' });
