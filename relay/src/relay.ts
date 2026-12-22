@@ -1,5 +1,5 @@
 /**
- * RSS の中継（P4d、docs/lgd/p4.md「P4d RSS」、利用者の決定 2026-12-15: このリポジトリに同梱し、各自が Cloudflare Workers に
+ * 中継（P4d の RSS、P4g の受け渡し。受け渡しの部屋は `share.ts`）。以下は RSS の中継（P4d、docs/lgd/p4.md「P4d RSS」、利用者の決定 2026-12-15: このリポジトリに同梱し、各自が Cloudflare Workers に
  * デプロイする）. ブラウザから直接読めない（CORS の無い）フィードを、ダッシュボードの代わりに取って返す。
  *
  * `GET <中継>/feed?url=<フィードの URL>` → フィードの中身（XML）そのもの。読むのはダッシュボードの側（`src/widgets/rss/xml.ts`）。
@@ -13,7 +13,12 @@
  * 応答には必ず印 `x-lgd-relay` を付ける（ダッシュボードが、中継からの応答か、中継が断った理由を見分ける）.
  */
 
-export type Env = Readonly<{ ALLOWED_ORIGINS?: string }>;
+import { iceServersOf, roomOf, tagOk, type RoomNamespace } from './share';
+
+export { ShareRoom } from './share';
+
+/** `ROOMS`: the share rooms (Durable Objects, P4g); `ICE_SERVERS`: the STUN servers for direct connections. */
+export type Env = Readonly<{ ALLOWED_ORIGINS?: string; ROOMS?: RoomNamespace; ICE_SERVERS?: string }>;
 /** The upstream fetch (tests replace it). */
 export type Upstream = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -124,6 +129,20 @@ export async function handle(req: Request, env: Env, upstream: Upstream = (u, i)
   if (req.method === 'OPTIONS') return reply(204, 'ok', origin, null, { 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Max-Age': '86400' });
   if (req.method !== 'GET') return reply(405, 'method', origin, null, { Allow: 'GET, OPTIONS' });
   const url = new URL(req.url);
+  if (url.pathname.endsWith('/share/ice')) {
+    return reply(200, 'ok', origin, JSON.stringify({ iceServers: iceServersOf(env.ICE_SERVERS) }), { 'Content-Type': 'application/json' });
+  }
+  const room = roomOf(url.pathname);
+  if (room) {
+    // 受け渡しの部屋（WebSocket）: 部屋ごとの Durable Object へ渡す.
+    if (!env.ROOMS) return reply(501, 'share', origin);
+    if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return reply(426, 'upgrade', origin);
+    if (!tagOk(url.searchParams.get('d'))) return reply(400, 'tag', origin);
+    const inner = new URL('https://room/' + room.kind);
+    inner.searchParams.set('k', room.kind);
+    inner.searchParams.set('d', url.searchParams.get('d') ?? '');
+    return env.ROOMS.get(env.ROOMS.idFromName(room.kind + ':' + room.name)).fetch(new Request(inner, req));
+  }
   if (!url.pathname.endsWith('/feed')) return reply(404, 'path', origin);
   let target = targetOf(url.searchParams.get('url'));
   if (!target) return reply(400, 'url', origin);

@@ -1,30 +1,46 @@
 /**
- * 受け渡しの送受信の境界（P4: 中継サーバー・WebRTC・LocalSend、仕様書 9章）. P2 には運ぶ仕組みが無い。
+ * 受け渡しの送信の境界（仕様書 9章）. 受け渡し・クリップボード履歴・メモなどの「送る」はここを通る。
  *
- * - 送る（`send`）: P2 の `PENDING_TRANSPORT` は**何も送らず** `{ ok: false, reason: 'pending' }` を返す。部品は一覧に「未送信」の行を
- *   残し、「受け渡しの送信は準備中です」と知らせる。**送れたとは言わない**（開発フロー 4章「見本・模擬は実際の送信の成功に見せない」）。
- * - 受け取る（`listen`）: 登録の `run: 'watch'`（時刻・イベントの監視）の境界。接続の設定（ペアリング済みの端末・中継）を見て
- *   つなぎ、届いたものを `on` で渡す。P4 で Dashboard の `Runner`（`WIDGET_RUNNERS`）として動かす（未配置でも受け取る）。P2 の
- *   `PENDING_TRANSPORT` は何も届けない（`Runner` も登録しない）。全体設定の「表示テスト」の「受信: …」（開発用のビルドだけ）は、
- *   この境界を通さずに見本を一覧に入れる（`status.ts` の `shareTestDeliver`）。
- * - 鍵（ペアリングの鍵）は保存も書き出しもしない（実装ガイド「受け渡し」）。
+ * - `PENDING_TRANSPORT`（テスト・Storybook の既定）: **何も送らず** `{ ok: false, reason: 'pending' }`。部品は一覧に「未送信」の行を
+ *   残し、送れたとは言わない（開発フロー 4章「見本・模擬は実際の送信の成功に見せない」）。
+ * - `NET_TRANSPORT`（P4g、アプリが `main.ts` で入れる）: ペアリングした端末へ、直接か中継で送る（`net/hub.ts`）。
+ * - 受け取りは担当のタブが中継につないで受ける（受け渡しの見張り `runner.ts` → `net/hub.ts`）。ここは送るだけ。
+ * - 鍵は保存も書き出しもしない（`net/store.ts`）。
  */
+import type { Dashboard } from '../../app/store/store';
 import type { ShareItem } from './share';
+import { netSend, type NetSent } from './net/hub';
 
 export type Incoming = Omit<ShareItem, 'id' | 'dir' | 't' | 'seen' | 'pending'>;
-export type SendResult = Readonly<{ ok: true; via: string; held: number }> | Readonly<{ ok: false; reason: 'pending' | 'failed' }>;
+/**
+ * `via`: how it went (直接・中継・保管中). `held`: devices that get it when they open (the relay keeps it). `failed`: devices
+ * it did not reach. `full`: the relay could not keep it (its limits).
+ */
+export type SendResult = Readonly<{ ok: true; via: string; held: number; failed: number }> | Readonly<{ ok: false; reason: 'pending' | 'failed' | 'full' }>;
+export type OutItem = Readonly<{ kind: ShareItem['kind']; text: string; img?: string; name?: string }>;
 
 export type ShareTransport = Readonly<{
   name: string;
-  send: (item: Readonly<{ kind: ShareItem['kind']; text: string; img?: string }>, to: readonly string[]) => Promise<SendResult>;
-  /** Starts receiving; returns the stop. */
-  listen: (on: (it: Incoming) => void) => () => void;
+  /** Sends to the paired devices `to` (their IDs). */
+  send: (d: Dashboard, item: OutItem, to: readonly string[]) => Promise<SendResult>;
 }>;
 
 export const PENDING_TRANSPORT: ShareTransport = {
   name: 'pending',
   send: () => Promise.resolve({ ok: false, reason: 'pending' }),
-  listen: () => () => {},
+};
+
+/** What the row says after sending (one word for all the devices): 保管中 when every one is held, 中継 when any went through the relay. */
+export function resultOf(r: NetSent): SendResult {
+  const sent = r.direct + r.relay + r.held;
+  if (!sent) return { ok: false, reason: r.full ? 'full' : 'failed' };
+  const via = r.held === sent ? '保管中' : r.relay || r.held ? '中継' : '直接';
+  return { ok: true, via, held: r.held, failed: r.fail + r.full };
+}
+
+export const NET_TRANSPORT: ShareTransport = {
+  name: 'net',
+  send: async (d, item, to) => resultOf(await netSend(d, item, to)),
 };
 
 let transport: ShareTransport = PENDING_TRANSPORT;

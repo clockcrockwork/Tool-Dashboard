@@ -108,8 +108,30 @@ async function kept(name: string, req: Request): Promise<Response> {
   return res;
 }
 
+/**
+ * 共有の受け口（Web Share Target、P4g、manifest の `share_target`）: ほかのアプリの「共有」で届いた題・文・URL と画像1枚を
+ * `lgd-share-in` に置き、ページを `?share-target=1` で開き直す。ページが読んだら消す（`src/widgets/share/target.ts`）。
+ * どこにも送らない。画像は 20MB まで（受け渡しで送るときに長辺480pxに縮める）。
+ */
+const SHARE_IN = 'lgd-share-in';
+const SHARE_IMG_MAX = 20 * 1024 * 1024;
+async function sharedIn(req: Request): Promise<Response> {
+  const field = (fd: FormData, k: string): string => { const v = fd.get(k); return typeof v === 'string' ? v.slice(0, 4000) : ''; };
+  try {
+    const fd = await req.formData();
+    const f = fd.get('image');
+    const img = f instanceof File && /^image\//.test(f.type) && f.size <= SHARE_IMG_MAX ? f : null;
+    const c = await caches.open(SHARE_IN);
+    await c.put(abs('__share-in/meta'), new Response(JSON.stringify({ title: field(fd, 'title'), text: field(fd, 'text'), url: field(fd, 'url'), name: img?.name.slice(0, 120) ?? '', img: !!img })));
+    if (img) await c.put(abs('__share-in/img'), new Response(img, { headers: { 'content-type': img.type } }));
+    else await c.delete(abs('__share-in/img'));
+  } catch { /* nothing kept: the page opens as usual */ }
+  return Response.redirect(abs('./?share-target=1'), 303);
+}
+
 sw.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (req.method === 'POST' && req.url.split('?')[0] === abs('share-target')) { e.respondWith(sharedIn(req)); return; }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== sw.location.origin || !req.url.startsWith(scope())) return;

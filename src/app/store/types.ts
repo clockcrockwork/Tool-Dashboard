@@ -93,6 +93,8 @@ export type DialogSpec = {
   cancelLabel?: string;
   /** Called on キャンセル (button, Esc, the scrim) instead of the 「キャンセルしました」 toast. */
   onCancel?: () => void;
+  /** A third choice between キャンセル and OK (the share target's 「メモに入れる」, P4g). Closes the dialog, then calls `fn`. */
+  alt?: { label: string; fn: () => void };
   /** Text shown as is under the message, in a scrolling box (the code of a script to confirm, P4e). */
   code?: string;
   /** One line under `code` (its length and what it is given). */

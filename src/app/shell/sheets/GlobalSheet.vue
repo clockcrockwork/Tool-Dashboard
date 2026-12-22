@@ -18,6 +18,8 @@ import SelectButton from '../../parts/SelectButton.vue';
 import SwitchToggle from '../../parts/SwitchToggle.vue';
 import { SI } from './sheetIcons';
 import { shareTestDeliver } from '../../../widgets/share/status';
+import { shareNet } from '../../../widgets/share/net/hub';
+import { devCountText } from '../../../widgets/share/net/devices';
 import { openSel } from './selectMenu';
 import { aiAvailable, aiCanDelete, aiDeleteAsk, aiHave, aiMain, aiOf, aiPhase, aiRefresh, aiSetEngine, aiSetModel, aiSim, hasGpu, isolated, targetOf } from '../../../widgets/localai/status';
 import { OFFLINE_BAND, aiEngineNote, aiMainLabel, aiModelNote, aiStatusLine } from '../../../widgets/localai/localai';
@@ -30,8 +32,8 @@ const DEV = import.meta.env.DEV;
 const theme = computed(() => d.g.gs.theme ?? 'auto');
 const THEMES = [['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']] as const;
 const DENS = [[0, '小'], [1, '中'], [2, '大']] as const;
-const devCount = computed(() => st.devices.length);
-const devCountLabel = computed(() => (devCount.value ? String(devCount.value) + '台とつながっています' : '未接続'));
+const net = shareNet(d);
+const devCountLabel = computed(() => devCountText(net.peers));
 const homeLabel = computed(() => (d.g.groups[homeBoardIndex(d)]?.n ?? selectLabel(d, 'home')));
 function setTheme(v: 'auto' | 'light' | 'dark'): void { d.setG('theme', v === 'auto' ? null : v); }
 

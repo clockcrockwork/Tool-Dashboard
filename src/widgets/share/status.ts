@@ -18,7 +18,6 @@ import { copyText } from '../../app/store/copy';
 import { askPerm } from '../../app/runtime/permission';
 import { isShown } from '../../app/store/visibility';
 import { showNotice } from '../../app/store/overlays';
-import { sheetState } from '../../app/store/sheets';
 import { asyncRecord } from '../shared/record';
 import { tempState } from '../shared/temp-state';
 import { clipDevice } from '../clip/device';
@@ -28,6 +27,7 @@ import {
   requestText, safeUrl, sendTargets, shareRecord, type ShareItem, type ShareKind, type ShareList,
 } from './share';
 import { shareTransport, type Incoming } from './transport';
+import { shareNet } from './net/hub';
 
 /** The share placement other widgets send to (受け渡しは1つだけ置ける、`multi: false`). */
 export const SHARE_ID = 'share';
@@ -54,6 +54,9 @@ export function setTo(d: Dashboard, id: string, to: string): void {
   d.setData<ShareData>(id, { to });
 }
 
+export const SEND_FAILED = '送れませんでした。中継サーバーのURLと接続を確かめてください。一覧に「未送信」で残しました';
+export const SEND_FULL = '中継サーバーの預かりがいっぱいか、大きすぎるため送れませんでした。一覧に「未送信」で残しました';
+
 /** The chosen device left the list: nothing is sent, the input stays, and the person picks a target again. */
 export const SHARE_PICK_AGAIN = '選んでいた送り先が一覧にありません。送り先を選び直してください';
 
@@ -67,9 +70,8 @@ const newId = (d: Dashboard): number => d.now() + (++seq % 1000) / 1000;
  * False when there is no device to send to (the input is kept).
  */
 export async function shareSend(d: Dashboard, id: string, kind: ShareKind, text: string, img?: string, name?: string): Promise<boolean> {
-  const st = sheetState(d);
   const to = toOf(d, id);
-  const targets = sendTargets(to, st.devices, st.nearby);
+  const targets = sendTargets(to, shareNet(d).peers, []);
   if (!targets.length) {
     if (to === 'all') d.toast('送り先の端末がありません（「端末をつなぐ」で追加）', 'warn');
     else d.toast(SHARE_PICK_AGAIN, 'warn', { label: '選び直す', fn: () => { d.openWidget(id); } });
@@ -77,7 +79,7 @@ export async function shareSend(d: Dashboard, id: string, kind: ShareKind, text:
   }
   const ensure = shareRec.ensure(d, id);
   if (ensure.loading) await shareRec.ready(d, id);
-  const r = await shareTransport().send({ kind, text, ...(img ? { img } : {}) }, targets.map(x => x.n));
+  const r = await shareTransport().send(d, { kind, text, ...(img ? { img } : {}), ...(name ? { name } : {}) }, targets.map(x => x.id));
   const dev = targets.length === 1 ? targets[0]?.n ?? '' : String(targets.length) + '台';
   const it: ShareItem = {
     id: newId(d), dir: 'out', kind, text: text.slice(0, SHARE_TEXT_LEN), ...(img ? { img } : {}), ...(name ? { name } : {}),
@@ -85,10 +87,14 @@ export async function shareSend(d: Dashboard, id: string, kind: ShareKind, text:
   };
   putList(d, id, [it, ...listOf(d, id)]);
   if (r.ok) {
-    const who = targets.length === 1 ? (targets[0]?.n ?? '') + 'に' : String(targets.length) + '台に';
-    d.toast(who + '送りました' + (r.held ? '（' + String(r.held) + '台は相手が開いたら届きます）' : ''), 'ok');
+    const one = targets.length === 1;
+    const who = one ? (targets[0]?.n ?? '') + 'に' : String(targets.length - r.failed) + '台に';
+    const held = !r.held ? '' : one ? '（相手が開いたら届きます）' : '（' + String(r.held) + '台は相手が開いたら届きます）';
+    const failed = r.failed ? '。' + String(r.failed) + '台には送れませんでした' : '';
+    d.toast(who + '送りました' + held + failed, failed ? 'warn' : 'ok');
   } else if (r.reason === 'pending') d.toast(UNSENT_TOAST, 'info');
-  else d.toast('送れませんでした', 'warn');
+  else if (r.reason === 'full') d.toast(SEND_FULL, 'warn');
+  else d.toast(SEND_FAILED, 'warn');
   return true;
 }
 
@@ -196,10 +202,10 @@ export function markSeen(d: Dashboard, id: string): void {
 
 /** A delivered item (prototype `shareDeliver`): unread; asks first for nearby devices and when 「毎回確認」. */
 export async function deliver(d: Dashboard, id: string, x: Incoming): Promise<void> {
-  const st = sheetState(d);
   const slot = shareRec.ensure(d, id);
   if (slot.loading) await shareRec.ready(d, id);
-  const ask = st.nearby.some(n => n.n === x.dev) || !st.recvAuto;
+  // 近くの端末（毎回確認）は P4g では無い（表示テストの「受信: 近くの端末」だけ）.
+  const ask = x.via === 'LocalSend' || !shareNet(d).conf.recvAuto;
   const it: ShareItem = { ...x, id: newId(d), dir: 'in', t: d.now(), seen: false, ...(ask ? { pending: true } : {}) };
   d.ui.rcvHide = 0;
   putList(d, id, [it, ...listOf(d, id)]);
@@ -231,10 +237,9 @@ export function noticeOf(d: Dashboard, id: string): NoticeBar | null {
   if (isShown(d, id)) return null;
   const items = listOf(d, id);
   const reqs = items.filter(x => x.pending);
-  const st = sheetState(d);
   const r0 = reqs[0];
   if (r0) {
-    return { d: KIND_IC.text, text: reqs.length > 1 ? String(reqs.length) + '件の受け取り確認があります' : requestText(r0, st.nearby), al: '確認', act: () => { openShare(d, id); }, t: r0.t };
+    return { d: KIND_IC.text, text: reqs.length > 1 ? String(reqs.length) + '件の受け取り確認があります' : requestText(r0), al: '確認', act: () => { openShare(d, id); }, t: r0.t };
   }
   const unread = items.filter(x => x.dir === 'in' && !x.seen && !x.pending);
   const u0 = unread[0];
