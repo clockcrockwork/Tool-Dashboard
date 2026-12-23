@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Mount point for the overlay layers: ページ読み込みの帯, 一時利用の帯, ダイアログ, ツールチップ, 最初の案内,
- * 上部の帯, その他メニュー・選択メニュー, and the selection ring inside `.pages`.
+ * 知らせの帯, その他メニュー・選択メニュー, and the selection ring inside `.pages`.
  * Root listeners (tooltip, widget menu, notices) attach to the `.dash` element on mount, so DashboardRoot
  * needs no changes. Ported from Main.dc.html (markup 689–698, 1700–1709, 1772–1783, 1975–1984;
  * componentDidMount `_tl` / `mnL`, componentDidUpdate `--tw` `--th` and dialog focus).

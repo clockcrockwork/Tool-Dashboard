@@ -124,7 +124,7 @@ export type MenuAnchor = {
   al: string;
 };
 
-/** 上部の帯 `.rcv` (受け渡しの知らせ). The share widget fills this in P2. */
+/** 知らせの帯 `.rcv` (受け渡しの知らせ). The share widget fills this in P2. */
 export type NoticeBar = {
   /** icon path */
   d: string;

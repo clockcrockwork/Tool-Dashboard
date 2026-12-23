@@ -60,7 +60,7 @@ const goOffline: DashSetup = d => { d.ui.online = false; };
         <figure class="smp wd"><div class="box"><DashScope :prepare="upd"><TopBars /></DashScope></div><figcaption>新しい版</figcaption></figure>
         <figure class="smp wd"><div class="box"><DashScope :prepare="received"><TopBars /></DashScope></div><figcaption>受け取り</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>重ね方</dt><dd>2本出るときは縦に重ねる。最初の案内の間は出さない。</dd></div><div><dt>読み上げ</dt><dd><code>role="status"</code>。</dd></div></dl>
+      <dl class="beh"><div><dt>置き場所</dt><dd>広い画面は上の端の中央。スマホ（幅720px未満）は下部バーの上で、実行中の表示があればその上。</dd></div><div><dt>重ね方</dt><dd>2本出るときは縦に重ねる（広い画面は下へ、スマホは上へ）。最初の案内の間は出さない。</dd></div><div><dt>読み上げ</dt><dd><code>role="status"</code>。</dd></div></dl>
     </PatternSection>
     <PatternSection id="n-pill" title="状態の帯" code=".epill / .offp" kind="mix">
       <template #use>今の状態を示すだけの帯。押せない。</template>
@@ -79,7 +79,7 @@ const goOffline: DashSetup = d => { d.ui.online = false; };
         <figure class="smp"><div class="box"><div class="g-w220"><span class="prg" role="progressbar" aria-valuenow="64"><i class="ex-prog" /></span></div></div><figcaption>進捗バー（量が分かる）</figcaption></figure>
         <figure class="smp"><div class="box"><div class="pgbx"><div /></div></div><figcaption>読み込みの帯（ページ全体）</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>使い分け</dt><dd>中身の形が分かる最初の読み込み → スケルトン。前の内容を見せたまま新しくする → スピナー。量が分かる → 進捗バー。画面全体の切替 → 読み込みの帯。</dd></div><div><dt>動きを減らす</dt><dd>明滅、回転、横移動を止め、文字（「読み込み中」）で伝える。</dd></div></dl>
+      <dl class="beh"><div><dt>使い分け</dt><dd>中身の形が分かる最初の読み込み → スケルトン。前の内容を見せたまま新しくする → スピナー。量が分かる → 進捗バー。画面全体の切替 → 読み込みの帯。</dd></div><div><dt>色</dt><dd>進み具合は文字色（<code>--text</code>）。青は「押せる・オン」に使う。</dd></div><div><dt>動きを減らす</dt><dd>明滅、回転、横移動を止め、文字（「読み込み中」）で伝える。</dd></div></dl>
     </PatternSection>
     <PatternSection id="n-mark" title="印" code=".cdot / .dtag / .newdot" kind="markup">
       <template #use>状態を小さく添える。必ず読み上げ用の文字と組にする。</template>

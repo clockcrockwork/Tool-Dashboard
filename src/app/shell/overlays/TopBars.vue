@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 上部の帯 `.rcv`: 受け渡しの知らせ (data from the share widget in P2) and 新しい版の帯.
+ * 知らせの帯 `.rcv`（広い画面は上の端、スマホは下部バーの上。P5b、overrides.css）: 受け渡しの知らせ (data from the share widget in P2) and 新しい版の帯.
  * Markup: Main.dc.html 1772–1783. The two bars are adjacent siblings so `.rcv.open+.rcv.open` stacks them.
  */
 import { computed } from 'vue';

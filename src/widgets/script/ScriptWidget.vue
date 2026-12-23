@@ -231,11 +231,11 @@ onUnmounted(() => {
       </div>
       <div class="ab show">
         <button class="abb" :aria-label="running ? '強制停止' : '実行'" @click="scriptRun(d, w.id)"><svg class="i u-solid" aria-hidden="true" viewBox="0 0 24 24"><path :d="running ? 'M7 7h10v10H7z' : 'M8 5.5v13l11-6.5z'" /></svg></button>
-        <button v-if="canRe" class="abb" aria-label="同じ入力で再実行" @click="scriptRerun(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg></button>
+        <button v-if="canRe" class="abb lo" aria-label="同じ入力で再実行" @click="scriptRerun(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5" /></svg></button>
         <span :id="stId" class="cap num u-ell u-minw0 js-st" role="status">{{ st }}</span>
         <span class="abs" />
         <button v-if="res && res.raw !== null" class="abb" aria-label="結果をコピー" @click="copyResult(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 9h10v10H9zM5 15V5h10" /></svg></button>
-        <button v-if="showEd" class="abb lo" aria-label="出力を消す" @click="scriptClear(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l5-6h11v12H9zM12 9.5l5 5M17 9.5l-5 5" /></svg></button>
+        <button v-if="showEd" class="abb mo" aria-label="出力を消す" @click="scriptClear(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12l5-6h11v12H9zM12 9.5l5 5M17 9.5l-5 5" /></svg></button>
         <button class="abb" :aria-label="bigAl" @click="toggleBig(d, w.id)"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="bigD" /></svg></button><button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @click="openMore(d, w.id, $event)"><svg class="i js-thick" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
       </div>
     </div>

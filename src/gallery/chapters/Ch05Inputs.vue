@@ -58,7 +58,7 @@ const openSelect = (d: Dashboard): void => {
       <dl class="beh"><div><dt>文字</dt><dd>スマホでは16px以上（入力時の拡大を防ぐ）。</dd></div><div><dt>名前</dt><dd>見える文言が無いときも <code>aria-label</code> を必ず付ける。プレースホルダーを名前の代わりにしない。</dd></div></dl>
     </PatternSection>
     <PatternSection id="i-seg" title="選択の並び" code=".seg / .sg" kind="vue">
-      <template #use>同じ画面の見せ方を2〜4個から1つ選ぶ。5個以上や、利用者が作る項目は切替チップ（下）か選択メニュー（下）。</template>
+      <template #use>同じ画面の見せ方を2〜4個から1つ選ぶ。5個以上のときや、シートの幅に入らないとき、利用者が作る項目は、切替チップ（下）か選択メニュー（下）。</template>
       <ThemeStages>
         <figure class="smp"><div class="box"><SegChoice v-model="seg3" class="g-hov3" :options="SEG3" label="検索の種類" /></div><figcaption>3択</figcaption></figure>
         <figure class="smp"><div class="box"><SegChoice v-model="seg2" class="g-foc2" :options="SEG2" label="表示" /></div><figcaption>フォーカス</figcaption></figure>
@@ -120,7 +120,7 @@ const openSelect = (d: Dashboard): void => {
       <dl class="beh"><div><dt>読み上げ</dt><dd>行全体をボタンにし、<code>aria-pressed</code> で完了を伝える。</dd></div></dl>
     </PatternSection>
     <PatternSection id="n-select" title="選択メニュー" code=".sel + .mnu[role=listbox]" kind="vue">
-      <template #use>選ぶものが5個以上あるとき（日の出・日の入りの場所、ボードが5つ以上のときの「ホーム」「追加先」「置くボード」）。4個までは選択の並びのまま。ホームは常にこれ。</template>
+      <template #use>選ぶものが5個以上あるとき（日の出・日の入りの場所、ボードが5つ以上のときの「ホーム」「追加先」「置くボード」）と、4個までで並びがシートの幅に入らないとき（検索の「検索先」）。ほかは選択の並びのまま。ホームは常にこれ。</template>
       <ThemeStages>
         <figure class="smp"><div class="box"><SelectButton label="場所" value="大阪" :expanded="false" @open="noop" /></div><figcaption>閉じている</figcaption></figure>
         <figure class="smp"><div class="box"><DashScope :prepare="openSelect"><div class="u-grid u-g6 ex-start"><SelectButton class="is-focus" label="場所" value="大阪" expanded @open="noop" /><MenuLayer /></div></DashScope></div><figcaption>開いている</figcaption></figure>

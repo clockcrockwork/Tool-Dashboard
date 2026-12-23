@@ -155,7 +155,7 @@ export const WIDGET_RUNNERS: Readonly<Record<string, Runner>> = {
   agenda: agendaRunner,
   // 当日の知らせ（利用者の決定 2026-11-29、docs/lgd/p2a-followup.md 7章）.
   countdown: countdownRunner,
-  // 受け渡しの未読の件数と上部の帯（利用者の決定 2026-11-30）。受信（P4）もここに入る.
+  // 受け渡しの未読の件数と知らせの帯（利用者の決定 2026-11-30）。受信（P4）もここに入る.
   share: shareRunner,
 };
 

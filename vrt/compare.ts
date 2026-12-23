@@ -40,6 +40,8 @@ async function main(): Promise<number> {
     const row: ResultRow = { id: s.id, scenario: s.scenario.name, title: s.scenario.title, viewport: s.viewport, theme: s.theme, status: 'error', images: {} };
     const mask = typeof s.scenario.mask === 'function' ? s.scenario.mask(s.viewport) : (s.scenario.mask ?? []);
     if (mask.length) row.masked = mask;
+    const cover = s.scenario.cover?.(s.viewport) ?? [];
+    if (cover.length) row.covered = cover.map((r) => r.join(','));
     try {
       baselines.set(s.id, await readFile(join(dirs.baselines, `${s.id}.png`)));
       row.images.baseline = `baselines/${s.id}.png`;
@@ -78,7 +80,7 @@ async function main(): Promise<number> {
           row.unstable = !o.stable;
           const base = baselines.get(o.shot.id);
           if (!base) return; // no-baseline のまま
-          const r = compareImages(base, o.png);
+          const r = compareImages(base, o.png, o.shot.scenario.cover?.(o.shot.viewport));
           await writeFile(join(dirs.diff, `${o.shot.id}.png`), r.diffPng);
           row.images.diff = `diff/${o.shot.id}.png`;
           Object.assign(row, { ssim: r.ssim, diffRatio: r.diffRatio, diffPixels: r.diffPixels, sizeMismatch: r.sizeMismatch });

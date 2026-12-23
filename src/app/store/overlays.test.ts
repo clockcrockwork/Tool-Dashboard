@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './store';
 import { memoryStore } from './persist';
 import {
   closeMenu, collapse, menuGeometry, menuHeight, menuKeyTarget, noticeOpen, placeTemp, selectMenuItems, tempSize, tipFor,
   reloadStops, setUnread, tabTitle, unreadOf, unreadTotal, badgeText, tourEnd, tourNext, tourView, TOUR_STEPS, updGo, updLater, updOpen, widgetMenuItems,
 } from './overlays';
+import { widgetDef } from '../registry/registry';
 import { runtimeOf } from '../runtime/runtime';
 import type { MenuAnchor } from './types';
 
@@ -68,9 +69,21 @@ describe('widget menu', () => {
   it('lists settings, pin, size lock, veil and remove for a placed widget', () => {
     const d = dash();
     const it = widgetMenuItems(d, 'clock');
-    expect(it.map(x => x.l)).toEqual(['設定', '位置を固定', '大きさを固定', '人前では隠す', 'ボードから外す']);
-    expect(it.map(x => x.kind)).toEqual(['cmd', 'chk', 'chk', 'chk', 'cmd']);
-    expect(it[4]).toMatchObject({ sep: true, bad: true });
+    expect(it.map(x => x.l)).toEqual(['設定', '位置を固定', '大きさを固定', '人前では隠す', '使い方', 'ボードから外す']);
+    expect(it.map(x => x.kind)).toEqual(['cmd', 'chk', 'chk', 'chk', 'cmd', 'cmd']);
+    expect(it[5]).toMatchObject({ sep: true, bad: true });
+  });
+  it('使い方 (P5b) opens the kind\'s text in the shared dialog, also for a widget that is not placed', () => {
+    vi.useFakeTimers();
+    try {
+      const d = dash();
+      d.g.off = { ...d.g.off, dice: true };
+      const it = widgetMenuItems(d, 'dice');
+      expect(it.map(x => x.l)).toEqual(['使い方']);
+      it[0]?.tap();
+      vi.runAllTimers();
+      expect(d.ui.dlg).toMatchObject({ title: 'サイコロの使い方', msg: widgetDef('dice').help, two: false, okLabel: '閉じる' });
+    } finally { vi.useRealTimers(); }
   });
   it('offers 大きく表示 only for widgets that have it', () => {
     const d = dash();

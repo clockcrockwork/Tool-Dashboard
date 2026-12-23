@@ -8,13 +8,14 @@ import { computed, nextTick, ref } from 'vue';
 import { useDash, useWidget } from '../../app/context';
 import WidgetFrame from '../../app/shell/WidgetFrame.vue';
 import type { MemoData } from './data';
-import { MEMO_TOOLS, applyFormat, charCount, continueList, lineAt, mdLine, pvLine, toggleCheck, type Edit, type FormatKind } from './memo';
+import { MEMO_MORE, MEMO_TOOLS, applyFormat, charCount, continueList, lineAt, mdLine, pvLine, toggleCheck, type Edit, type FormatKind } from './memo';
 import { candidates, pickSuggestion, suggestionText, type LineCand } from './suggest';
 import type { TodoData } from '../todo/data';
 import { AGENDA_ID, type AgendaData } from '../agenda/data';
 import { addFromMemo, undoFromMemo, type MemoTargets } from './transfer';
 import { sendFromWidget } from '../share/status';
 import { BY_DAY, useShownBy } from '../shared/time';
+import { moreOpen, openMore } from '../shared/front';
 
 const props = defineProps<{ id: string }>();
 const d = useDash();
@@ -53,7 +54,9 @@ const sug = computed(() => pickSuggestion(cands.value, caret.value));
 const sugD = computed(() => (sug.value?.kind === 'ev' ? 'M5 6h14v13H5zM5 10h14M9 4v3M15 4v3' : 'M5 12.5l4.5 4.5L19 7.5'));
 const sugText = computed(() => (sug.value ? suggestionText(sug.value, now.value) : ''));
 const sugAct = computed(() => (sug.value ? (sug.value.kind === 'ev' ? '予定に追加' : 'TODOに追加') : ''));
-const tools = computed(() => ((w.cfg('bar') || isBig.value) && !view.value ? MEMO_TOOLS : []));
+const tools = computed(() => ((w.cfg('bar') || isBig.value) && !view.value ? MEMO_TOOLS.filter(t => !MEMO_MORE.includes(t[0])) : []));
+/** In 「…」 from the start. They put the focus back into the text themselves (`applyEdit`). */
+const moreTools = computed(() => (tools.value.length ? MEMO_TOOLS.filter(t => MEMO_MORE.includes(t[0])) : []));
 const count = computed(() => (w.cfg('count') ? String(charCount(memo.value.text)) + '字' : ''));
 const px = computed(() => Number(w.cfg('size')) || 14);
 
@@ -175,11 +178,13 @@ function send(): void {
       </div>
       <div class="ab show">
         <button v-for="mt in tools" :key="mt[0]" class="abb" :aria-label="mt[2]" @pointerdown.prevent @click="format(mt[0])">{{ mt[1] }}</button>
+        <button v-for="mt in moreTools" :key="mt[0]" class="abb mo" :aria-label="'書式：' + mt[2]" data-own-focus @click="format(mt[0])">{{ mt[1] }}</button>
         <span class="abs" />
-        <span class="cap num u-fn memo-count">{{ count }}</span>
-        <button class="abb" aria-label="メモを別の端末へ送る" @click="send"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button>
+        <span v-if="count" class="cap num u-fn memo-count">{{ count }}</span>
+        <button class="abb mo" aria-label="メモを別の端末へ送る" @click="send"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" /></svg></button>
         <button class="abb" :class="view ? 'on' : ''" :aria-label="view ? '編集に戻る' : 'プレビュー'" :aria-pressed="view" @click="view = !view"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path d="M2.5 12c1.8-3.8 5.3-6 9.5-6s7.7 2.2 9.5 6c-1.8 3.8-5.3 6-9.5 6s-7.7-2.2-9.5-6zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z" /></svg></button>
         <button class="abb" :aria-label="isBig ? '元の大きさに戻す' : '大きく表示'" @click="toggleBig"><svg class="i" aria-hidden="true" viewBox="0 0 24 24"><path :d="isBig ? 'M10 4v6H4M14 20v-6h6' : 'M4 10V4h6M20 14v6h-6'" /></svg></button>
+        <button class="abb more" aria-label="その他の操作" aria-haspopup="menu" :aria-expanded="moreOpen(d, w.id) ? 'true' : 'false'" @pointerdown.prevent @click="openMore(d, w.id, $event)"><svg class="i memo-dots" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h.1M12 12h.1M18 12h.1" /></svg></button>
       </div>
     </div>
   </WidgetFrame>
@@ -188,5 +193,6 @@ function send(): void {
 <style scoped>
 .in { padding: 14px 16px 8px; }
 .memo-thick { stroke-width: 2.6; }
+.memo-dots { stroke-width: 3; }
 .memo-count { padding: 0 6px; }
 </style>

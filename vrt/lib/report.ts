@@ -23,6 +23,8 @@ export interface ResultRow {
   error?: string;
   /** 覆い隠した範囲のセレクタ（両対象で同じ色に塗った。Scenario.mask） */
   masked?: string[];
+  /** 塗った矩形（x,y,幅,高さ。Scenario.cover） */
+  covered?: string[];
   /** vrt/ からの相対パス */
   images: { baseline?: string; actual?: string; diff?: string };
 }
@@ -86,6 +88,8 @@ export function renderHtml(s: Summary): string {
         r.diffPixels !== undefined ? ` · ${r.diffPixels.toLocaleString('ja-JP')} 画素` : ''
       }${r.sizeMismatch ? ' · <b class="ng">大きさが違う</b>' : ''}${r.unstable ? ' · 画面が安定しなかった' : ''}${
         r.masked?.length ? ` · 覆い隠し（両対象）: <code>${esc(r.masked.join(', '))}</code>` : ''
+      }${
+        r.covered?.length ? ` · 塗った矩形（両対象）: <code>${esc(r.covered.join(' / '))}</code>` : ''
       }</p>
 ${r.error ? `<pre class="err">${esc(r.error)}</pre>` : ''}
 <div class="tri ${r.viewport}"><figure>${img(r.images.baseline, '基準')}<figcaption>基準（プロトタイプ）</figcaption></figure><figure>${img(

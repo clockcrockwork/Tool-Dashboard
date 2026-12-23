@@ -248,7 +248,7 @@ watch(() => d.ui.page, showPage);
   <div
     ref="root"
     class="dash u-rel u-clip"
-    :class="{ edit: d.ui.edit }"
+    :class="{ edit: d.ui.edit, narrow: d.env.width < 720 }"
     :data-theme="theme"
     tabindex="0"
     :style="d.rootVars()"

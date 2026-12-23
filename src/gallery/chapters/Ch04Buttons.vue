@@ -40,7 +40,7 @@ import ThemeStages from '../parts/ThemeStages.vue';
         <figure class="smp"><div class="box"><button class="chip sm" disabled>見本で試す</button></div><figcaption>無効</figcaption></figure>
       </ThemeStages>
       <dl class="beh"><div><dt>大きさ</dt><dd>文字のボタンの「小」。高さ36px。</dd></div><div><dt>選択中</dt><dd>ほかの文字のボタンと同じく文字色で塗る。</dd></div></dl>
-      <p class="pnote">縁の線は <code>--fill2</code> で薄めです。3:1 にするなら <code>--line</code> に寄せます。</p>
+      <p class="pnote">縁の線は <code>--line</code>（背景に対して 3:1 以上）。選んでいるときは文字色の塗りだけで、縁は付けない。</p>
     </PatternSection>
     <PatternSection id="b-btn" title="丸いアイコンボタン" code=".btn" kind="markup">
       <template #use>ウィジェットの中の主な操作（再生、録音、TODOの追加）。塗りのある丸。</template>
@@ -72,7 +72,7 @@ import ThemeStages from '../parts/ThemeStages.vue';
       <ThemeStages>
         <figure class="smp wd"><div class="box"><div class="ab show u-m0"><button class="abb"><Icon :d="IC.play" class="u-solid" /></button><button class="abb is-hover"><Icon :d="IC.reload" /></button><button class="abb on"><Icon :d="IC.pen" /></button><span class="abs" /><button class="abb"><Icon :d="GIC.copy" /></button><button class="abb" disabled><Icon :d="GIC.trash" /></button></div></div><figcaption>並び</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>並べ方</dt><dd>左に主な操作と状態、右に補助の操作、右端に「大きく表示」。あふれたら「その他メニュー」（8章）にまとめる。</dd></div><div><dt>大きさ</dt><dd>幅44px以上、高さ44px、丸。</dd></div><div><dt>オン</dt><dd>ほかのアイコンボタンと同じく青（オンの機能）。</dd></div></dl>
+      <dl class="beh"><div><dt>並べ方</dt><dd>左に主な操作と状態、右に補助の操作、右端に「大きく表示」。優先度の低い操作は最初から「その他メニュー」（8章）に入れ、並べる数を増やさない。</dd></div><div><dt>大きさ</dt><dd>幅44px以上、高さ44px、丸。</dd></div><div><dt>オン</dt><dd>ほかのアイコンボタンと同じく青（オンの機能）。</dd></div></dl>
     </PatternSection>
     <PatternSection id="b-bk" title="戻る" code=".bk" kind="markup">
       <template #use>シートの左上。行き先の名前を添える（「‹ 設定」）。閉じるのではなく1つ前の層に戻る。</template>

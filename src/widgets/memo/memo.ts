@@ -74,6 +74,9 @@ export const MEMO_TOOLS: readonly (readonly [FormatKind, string, string])[] = [
   ['h', 'H', '見出し'], ['li', '•', '箇条書き'], ['ck', '☐', 'チェック項目'], ['b', 'B', '太字'], ['c', '`', 'コード'], ['q', '>', '引用'],
 ];
 
+/** The format buttons that are in 「…」 from the start (P5b: fewer icons in the strip): the less used コード and 引用. */
+export const MEMO_MORE: readonly FormatKind[] = ['c', 'q'];
+
 /** Format buttons: line prefixes toggle (見出しは # → ## → ### → なし); bold / code wrap the selection. */
 export function applyFormat(kind: FormatKind, value: string, a0: number, b0: number): Edit {
   let a = a0, b = b0;

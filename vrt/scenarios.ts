@@ -1,7 +1,7 @@
 // 再現度テストのシナリオ（状態）定義。
 // 操作手順はプロトタイプと本実装で共通のセレクタ（クラス名・aria-label・ボタンの文言）だけで書く。
 // 保存データ（seed）は対象に依存しない形で書き、対象ごとの localStorage への変換は lib/targets.ts が行う。
-import type { Scenario, Step, ViewportName } from './lib/types.ts';
+import type { Rect, Scenario, Step, ViewportName } from './lib/types.ts';
 
 /** よく使うセレクタ。本実装もこのクラス名・aria-label にそろえる */
 export const SEL = {
@@ -45,6 +45,12 @@ const openEdit: Step[] = [
   { do: 'waitFor', sel: SEL.editBar },
 ];
 
+/** P5b（利用者の決定 2026-12-23）: スマホの知らせの帯は、上の端から下部バーの上へ動いた。元の場所と新しい場所を塗る（影を含む）. */
+const RCV_MOVED = {
+  cover: (vp: ViewportName): readonly Rect[] => (vp === 'mobile' ? [[0, 8, 390, 70], [0, 712, 390, 72]] : []),
+  coverNote: '知らせの帯の置き場所を下部バーの上に変えた（P5b、利用者の決定 2026-12-23）。場所・積み方・重ならないことは e2e/p5b.spec.ts で確かめる',
+};
+
 export const scenarios: Scenario[] = [
   {
     name: 'home-tour',
@@ -63,6 +69,10 @@ export const scenarios: Scenario[] = [
     seed: DONE,
     steps: openMenu,
     ready: SEL.menu,
+    // desktop は1行増えただけで合格ラインに入るので、塗らずに比べる.
+    cover: (vp) => (vp === 'mobile' ? [[126, 544, 264, 282], [126, 247, 264, 326]] : []),
+    coverNote: 'P5b で「使い方」の1行が増え、mobile の TODO ではメニューが下に入らず、決まりどおり上に出る。元の場所と新しい場所を塗り、後ろのボードを比べる。'
+      + '中身と、入らなければ上に出る決まりは単体テスト（overlays.test.ts の widgetMenuItems・menuGeometry）で確かめる',
   },
   {
     name: 'settings',
@@ -657,6 +667,9 @@ export const p2d2Scenarios: Scenario[] = [
       { do: 'waitFor', sel: SEL.menu },
     ],
     ready: SEL.menu,
+    cover: () => [[465, 20, 276, 445]],
+    coverNote: 'メニューの中身を P5b で変えた（「使い方」を足し、表の低い優先度のボタンの名前に今の値を出し、保存も幅 560px 以下で「…」に入れた）。'
+      + 'メニューの範囲を塗り、後ろのボードを比べる。中身は単体テスト（overlays.test.ts）と e2e（e2e/p5b.spec.ts）で確かめる',
   },
   {
     name: 'p2d2-script-noin',
@@ -709,19 +722,21 @@ export const p2d2Scenarios: Scenario[] = [
   },
   {
     name: 'p2d2-share-request',
-    title: 'P2d-2: 表示テスト「受信: 近くの端末」で受け取りの確認が届いた状態（desktop は受け渡しの中のカード、mobile は1ページ目の上部の帯）',
+    title: 'P2d-2: 表示テスト「受信: 近くの端末」で受け取りの確認が届いた状態（desktop は受け渡しの中のカード、mobile は1ページ目の知らせの帯）',
     seed: P2D2_BOARD,
     steps: recvTest('受信: 近くの端末'),
     ready: (vp) => (vp === 'mobile' ? '.rcv.open' : `${w('share')} .sreq`),
+    ...RCV_MOVED,
   },
   {
     name: 'p2d2-share-notice',
-    title: 'P2d-2: 表示テスト「受信: 文」で文が届いた状態（受け渡しが見えていない mobile の1ページ目に上部の帯「iPhoneから文：…」）',
+    title: 'P2d-2: 表示テスト「受信: 文」で文が届いた状態（受け渡しが見えていない mobile の1ページ目に知らせの帯「iPhoneから文：…」）',
     seed: P2D2_BOARD,
     viewports: ['mobile'],
     skipNote: 'desktop は受け渡しが見えているので帯を出さず、行が塗られて 2.6 秒で既読になる（撮る時刻で変わる）ため撮らない',
     steps: recvTest('受信: 文'),
     ready: '.rcv.open',
+    ...RCV_MOVED,
   },
   {
     name: 'p2d2-share-devices',
