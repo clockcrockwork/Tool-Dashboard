@@ -58,7 +58,7 @@ async function geoAsks(page: Page, now = true): Promise<void> {
       ? Promise.resolve({ state: 'prompt', name: 'geolocation', onchange: null, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false } as PermissionStatus)
       : query(d);
     navigator.geolocation.getCurrentPosition = (_ok, ng) => {
-      setTimeout(() => ng?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError), 0);
+      setTimeout(() => ng?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }), 0);
     };
   }, now);
 }

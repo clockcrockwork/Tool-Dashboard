@@ -157,8 +157,8 @@ test('横向きの左右の切り欠きを避ける: ボードの面・ウィジ
   const inside = async (sel: string): Promise<void> => {
     await expect.poll(async () => {
       const boxes = await page.locator(sel).evaluateAll(els => els.map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.right > 0 && r.left < 753) // the next screen starts at 753
-        .map(r => [Math.round(r.left), Math.round(r.right)]));
-      return boxes.length > 0 && boxes.every(([l, r]) => l >= 47 && r <= 753);
+        .map(r => ({ l: Math.round(r.left), r: Math.round(r.right) })));
+      return boxes.length > 0 && boxes.every(({ l, r }) => l >= 47 && r <= 753);
     }, { message: sel }).toBe(true);
   };
   await expect.poll(() => page.locator('.pages').evaluate(e => [e.getBoundingClientRect().left, e.clientWidth])).toEqual([47, 706]);

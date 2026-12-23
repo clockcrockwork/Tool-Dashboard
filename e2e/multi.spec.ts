@@ -34,7 +34,7 @@ async function write(page: Page, id: string, text: string): Promise<void> {
   }
   await ta.blur();
 }
-const toast = (page: Page, text: string) => page.locator('.toast').filter({ hasText: text });
+const toast = (page: Page, text: string | RegExp) => page.locator('.toast').filter({ hasText: text });
 
 /** 一覧 → ウィジェットを追加. */
 async function addSheet(page: Page) {

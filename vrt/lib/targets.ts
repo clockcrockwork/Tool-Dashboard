@@ -143,14 +143,15 @@ export async function appTarget(url?: string): Promise<Target> {
   let log = '';
   child.stdout?.on('data', (d) => (log += String(d)));
   child.stderr?.on('data', (d) => (log += String(d)));
-  const kill = async (): Promise<void> => {
-    if (child.exitCode !== null) return;
+  const kill = (): Promise<void> => {
+    if (child.exitCode !== null) return Promise.resolve();
     try {
       if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGTERM');
       else child.kill('SIGTERM');
     } catch {
       /* 既に終了 */
     }
+    return Promise.resolve();
   };
   try {
     await waitHttp(devUrl, 60000, child);

@@ -260,7 +260,7 @@ for (const f of mds) {
 // ---- S8 ----
 const BANNED = [/claude-(opus|sonnet|haiku|fable)-\d/i, /[A-Za-z0-9._%+-]+@gmail\.com/i];
 for (const f of tracked) {
-  if (!/\.(ts|vue|md|mjs|json|yml|css|html)$/.test(f) || f.startsWith('design/') || f === 'package-lock.json') continue;
+  if (!/\.(ts|vue|md|mjs|js|json|yml|yaml|toml|webmanifest|css|html)$/.test(f) || f.startsWith('design/') || f === 'package-lock.json') continue;
   if (!existsSync(join(ROOT, f))) continue;
   const text = read(f);
   for (const re of BANNED) if (re.test(text)) fail('S8', f, `contains ${re} (no personal data or model identifiers in the repo)`);

@@ -1,5 +1,5 @@
 // 静的ファイル配信（依存なし）。プロトタイプ（Main.dc.html + support.js）を配るためだけに使う。
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 
@@ -23,7 +23,7 @@ export interface StaticServer {
 
 export async function serveDir(dir: string, port = 0): Promise<StaticServer> {
   const root = resolve(dir);
-  const server: Server = createServer(async (req, res) => {
+  const serve = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     try {
       const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
       let file = normalize(join(root, path));
@@ -39,7 +39,8 @@ export async function serveDir(dir: string, port = 0): Promise<StaticServer> {
     } catch {
       res.writeHead(404).end('not found');
     }
-  });
+  };
+  const server: Server = createServer((req, res) => void serve(req, res));
   await new Promise<void>((ok) => server.listen(port, '127.0.0.1', ok));
   const addr = server.address();
   const p = typeof addr === 'object' && addr ? addr.port : port;

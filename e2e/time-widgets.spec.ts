@@ -124,7 +124,8 @@ test('実行中の表示: 「止める」でポモドーロが止まり、名前
  */
 async function addRunning(page: Page, entries: [string, string][]): Promise<void> {
   await page.evaluate(async (list) => {
-    const mod = await import(/* @vite-ignore */ '/src/app/runtime/runtime.ts') as { runtimeOf: (d: unknown) => { setActivity: (id: string, a: { label: string; stop: () => void } | null) => void } };
+    const url = '/src/app/runtime/runtime.ts';
+    const mod = await import(/* @vite-ignore */ url) as { runtimeOf: (d: unknown) => { setActivity: (id: string, a: { label: string; stop: () => void } | null) => void } };
     const win = window as unknown as { __lgdDash?: unknown; __stopped?: string[] };
     win.__stopped = [];
     const rt = mod.runtimeOf(win.__lgdDash);

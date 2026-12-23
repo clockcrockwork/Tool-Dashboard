@@ -64,6 +64,8 @@ export function probeInit(): void {
     Wrapped.prototype = Orig.prototype;
     (window as unknown as Record<string, unknown>)[name] = Wrapped;
   }
+  // The originals are called later with .call(this, …) on each target, so they are kept unbound on purpose.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   const add = EventTarget.prototype.addEventListener; const rem = EventTarget.prototype.removeEventListener;
   const keyed = new WeakMap<object, Set<unknown>>();
   const isWD = (t: unknown) => t === window || t === document;
