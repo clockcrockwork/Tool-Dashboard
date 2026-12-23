@@ -41,7 +41,7 @@ const G5_SYNTAX = {
 
 export default withVueTs(
   { rootDir: import.meta.dirname },
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx', 'design/**', 'vrt/**', 'storybook-static/**'] },
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'prototype.jsx', 'design/**', 'vrt/.cache/**', 'vrt/actual/**', 'vrt/diff/**', 'vrt/report/**', 'vrt/baselines/**', 'storybook-static/**', 'test-results/**', 'pw-tmp.config.ts'] },
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommendedTypeChecked,
   {

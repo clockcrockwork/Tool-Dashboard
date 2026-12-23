@@ -34,18 +34,18 @@ export function parseCli(extra: Record<string, { type: 'string' | 'boolean' }> =
       ...extra,
     },
   });
-  const vps = split(values.viewport as string[] | undefined);
-  const ths = split(values.theme as string[] | undefined);
+  const vps = split(values.viewport);
+  const ths = split(values.theme);
   for (const v of vps) if (v !== 'desktop' && v !== 'mobile') throw new Error(`--viewport は desktop / mobile: ${v}`);
   for (const t of ths) if (t !== 'light' && t !== 'dark') throw new Error(`--theme は light / dark: ${t}`);
-  const names = split(values.scenario as string[] | undefined);
+  const names = split(values.scenario);
   // 位置引数もシナリオ名として受ける（npm run vrt -- menu settings）。URL らしいものは除く
   for (const p of positionals) if (!/^https?:\/\//.test(p)) names.push(...split(p));
   const known = new Set(scenarios.map((s) => s.name));
   for (const n of names) if (!known.has(n)) throw new Error(`知らないシナリオ: ${n}（${[...known].join(', ')}）`);
   return {
     filters: { scenarios: names, viewports: vps as ViewportName[], themes: ths as ThemeName[] },
-    values: values as Record<string, string | boolean | string[] | undefined>,
+    values: values,
     positionals,
   };
 }

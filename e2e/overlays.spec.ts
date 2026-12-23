@@ -11,8 +11,9 @@ test.use({ timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
 /** popover と anchor positioning が無いブラウザを真似る（読み込みの前に消す）。 */
 const NO_POPOVER = (): void => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover;
-  const sup = CSS.supports.bind(CSS) as (a: string, b?: string) => boolean;
-  CSS.supports = ((a: string, b?: string) => (/anchor|position-try/.test(a) ? false : b === undefined ? sup(a) : sup(a, b))) as typeof CSS.supports;
+  const orig = CSS.supports.bind(CSS);
+  const sup = (a: string, b?: string): boolean => (b === undefined ? orig(a) : orig(a, b));
+  CSS.supports = ((a: string, b?: string) => (/anchor|position-try/.test(a) ? false : b === undefined ? sup(a) : sup(a, b)));
 };
 
 async function open(page: Page, legacy = false): Promise<void> {
@@ -36,9 +37,9 @@ async function legacyPage(browser: Browser, page: Page): Promise<Page> {
   return p;
 }
 
-const box = (page: Page, sel: string): Promise<number[]> => page.locator(sel).evaluate(e => {
+const box = (page: Page, sel: string): Promise<[number, number, number, number]> => page.locator(sel).evaluate(e => {
   const r = e.getBoundingClientRect();
-  return [r.left, r.top, r.width, r.height].map(Math.round);
+  return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] as [number, number, number, number];
 });
 const popped = (page: Page, sel: string): Promise<boolean> => page.locator(sel).evaluate(e => e.matches(':popover-open'));
 

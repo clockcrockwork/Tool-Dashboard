@@ -32,7 +32,8 @@
     "src/**/*.ts",
     "src/**/*.vue",
     "contracts/**/*.ts",
-    "vite.config.ts"
+    "vite.config.ts",
+    "playwright.config.ts"
   ],
   "exclude": [
     "src/sw/**"

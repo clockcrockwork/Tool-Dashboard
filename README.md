@@ -7,7 +7,7 @@ Shared documentation lives in `docs/`. When deciding where processing should run
 Claude Design の「リキッドグラス・ツールダッシュボード」を Vue 3 + Vite + TypeScript で本実装しています。v0 の仮の画面（Stage 1b のローカルボード）は置き換えました。
 
 - デザインの正本: [`design/claude-design/`](./design/claude-design/)（仕様書 `Spec.dc.html`、実装ガイド `Impl.dc.html`、部品シート `Parts.dc.html`、プロトタイプ `Main.dc.html`、基準画像 `gallery/`）
-- **進め方（P0 土台 / P1 最初の7個 / P2 残り39個 / P3 仕上げ / P4 外部連携）、層の分担、合格ライン:** [docs/lgd/development-flow.md](./docs/lgd/development-flow.md)
+- **進め方（P0 土台 / P1 最初の7個 / P2 残り39個 / P3 仕上げ / P4 外部連携 / P5 α版の準備）、層の分担、合格ライン:** [docs/lgd/development-flow.md](./docs/lgd/development-flow.md)
 - 再現度テスト（プロトタイプとのスクリーンショット比較。SSIM ≥ 0.95 かつ差分画素率 ≤ 5%）: [docs/lgd/vrt.md](./docs/lgd/vrt.md)
 - Storybook と Design Pattern Gallery: [docs/lgd/gallery-and-storybook.md](./docs/lgd/gallery-and-storybook.md)
 - 見た目が変わるため今回は入れないもの: [docs/lgd/deferred.md](./docs/lgd/deferred.md)

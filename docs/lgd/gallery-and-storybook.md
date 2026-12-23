@@ -69,7 +69,7 @@
   （`@storybook/vue3-vite@11.0.4` の peer は `vite ^6.3 || ^7 || ^8`。10 → 11 は `npx storybook automigrate` で移行の必要なし、全ストーリーの描画も確認済み、2026-12-10）。build の「500 kB を超える塊」の警告は Storybook 本体の分で、無視してよい。
 - 既定の docgen（vue-docgen-api）は 10.x で非推奨の警告が出るため、`vue-component-meta`（`tsconfig.app.json` を読む）にしている。
 - `storybook dev` の最初の数回の読み込みで、Vite が依存を最適化し直してページが一度だけ読み直されることがある。自動で撮るときは build したものを配信して撮ると安定する。
-- `.storybook/*.ts` の型検査は `.storybook/tsconfig.json`（`npm run typecheck:storybook`）。`tsconfig.app.json` は変えていない。
+- `.storybook/*.ts` の型検査は `.storybook/tsconfig.json`（`npm run typecheck:storybook`。`npm run typecheck` からも呼ぶ）。`tsconfig.app.json` は変えていない。
 
 ## 3. Design Pattern Gallery
 

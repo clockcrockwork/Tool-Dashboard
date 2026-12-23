@@ -71,12 +71,12 @@ const allowClipboard = (context: BrowserContext): Promise<void> => context.grant
  * The browser reports reading the clipboard as not asked yet (`prompt`). The default differs between environments (some
  * start as refused), so a test that expects the request card says so (レビュー 2026-12-04 #28).
  */
-const clipAsks = (page: Page): Promise<void> => page.addInitScript(() => {
+const clipAsks = async (page: Page): Promise<void> => { await page.addInitScript(() => {
   const query = navigator.permissions.query.bind(navigator.permissions);
   navigator.permissions.query = (d: PermissionDescriptor) => (d.name as string) === 'clipboard-read'
     ? Promise.resolve({ state: 'prompt', name: 'clipboard-read', onchange: null, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false } as unknown as PermissionStatus)
     : query(d);
-});
+}); };
 /** A 2×2 PNG (red). */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4z8AARAwQCgAf7gP9i18U1AAAAABJRU5ErkJggg==', 'base64');
 

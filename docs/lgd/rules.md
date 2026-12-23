@@ -4,9 +4,11 @@
 
 ```bash
 npm run rules    # 構造チェック（S1〜S11）。数秒
-npm run lint     # ESLint（型つき）。下の G1〜G5 を含む
+npm run lint     # ESLint（型つき）。下の G1〜G5 を含む。src・contracts・relay・e2e・vrt・.storybook・scripts/check-rules.mjs・設定ファイルを見る
 npm run check    # rules → lint → typecheck → 単体 → 契約（全部）
 ```
+
+`npm run typecheck` は アプリ・コア・Service Worker・中継・再現度テスト・e2e（`e2e/tsconfig.json`、`playwright.config.ts` を含む）・Storybook の設定（`typecheck:storybook`）の型を見る。e2e と再現度テストの道具は P5a（2026-12-23）から lint と型検査に入れた（それまでは Playwright が型を見ずに動かしていた）。
 
 例外を足すときは、決まりを弱めずに**例外の一覧に理由つきで1行足す**（下の「例外の足し方」）。
 
@@ -19,6 +21,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | G2 | `src/widgets/**`、`src/app/shell/**`、`src/app/parts/**`（テストを除く） | `localStorage`・`sessionStorage`・`indexedDB` | 設定・記録は `useWidget(id)` の `cfg`/`data`（保存は `src/app/store/persist.ts`）。大きな記録は `src/widgets/shared/record.ts`（`asyncRecord`）→ `src/app/store/records.ts`。保存しない状態は `d.ui` か `runtimeOf(d)` |
 | G2 | 同上 | `Notification` | `notify()`・`askPerm()`（`src/app/runtime/notify.ts`・`permission.ts`） |
 | G2 | 同上 | `fetch`・`XMLHttpRequest`・`WebSocket`・`EventSource`・`navigator.sendBeacon`・`window.fetch` | 通信は `adapter.ts` の境界（P4）。見本のデータは `src/widgets/shared/source.ts` |
+| G2 | 同上 | `RTCPeerConnection`・`BroadcastChannel`・`caches`（P4g） | 端末どうしの通信とタブ間の連絡は `adapter.ts` の境界（`src/widgets/share/net/adapter.ts`）か `src/app/store/records.ts`。Cache Storage は Service Worker（`src/sw/sw.ts`）のもので、ページは入口（`src/main.ts`）から渡された口で読む |
 | G3 | 同上 | `navigator.clipboard` | 書き込みは `copyText()`（`src/app/store/copy.ts`。書けたときだけ成功と言う）。読み取りは `askPerm` ＋ 種類の `device.ts` |
 | G3 | 同上 | `navigator.getBattery`・`navigator.storage`・`navigator.deviceMemory`・`performance.memory`（端末の値） | フィード（`src/widgets/shared/feed.ts`）を種類の `device.ts` に置く（[data-feeds](./data-feeds.md)）。表示部品は取り先を知らない |
 | G3 | 同上 | `Math.random` | `crypto.getRandomValues`（開発フロー 4章「時刻・乱数」）。音・見た目のノイズは `device.ts` に置く |
@@ -40,7 +43,7 @@ npm run check    # rules → lint → typecheck → 単体 → 契約（全部�
 | S5 | `src` の `.vue` にグローバルな `<style>` を書かない（P3f で、ウィジェットだけからすべての部品に広げた） | `<style scoped>` か、共通の部品クラス `src/app/styles/parts.css` |
 | S6 | Markdown の表は、どの行もヘッダーと同じ列の数 | 列を足す・`\|` をエスケープする（過去に R15a で崩れた） |
 | S7 | Markdown の相対リンクの先が存在する | パスを直す |
-| S8 | 追跡しているファイルに個人のメールアドレスとモデルの識別子を書かない | 消す（コミットの文・PR の本文も同じ決まり） |
+| S8 | 追跡しているファイル（画像などのバイナリ・`design/`・ロックファイルを除く全部）に、メールアドレス（`example` のドメインと `noreply@` は除く）とモデルの識別子を書かない | 消す（コミットの文・PR の本文も同じ決まり） |
 | S10 | 見た目を直書きしない（P3f）。テンプレートに静的な `style="…"`（`btn-style="…"` のような style の文字列の props も）を書かない。`:style`（`v-bind="{ style }"` も）には変わる値だけを渡し、宣言の文字列（`'a: b'`）や、性質に決まった値（`{ height: '28%' }`・`{ zIndex: 1 }`）、決まった値 2 つの切り替え（`{ c: on ? '1' : '0' }`、`:class` で切り替える）、それらを入れた script の `const` を書かない。テンプレートは Vue のパーサー（`vue/compiler-sfc`）で読むので、引用符やバッククォートの違いで通らない。コード（`.ts` と `.vue` の `<script>`）は eslint の `no-restricted-syntax`（`eslint.config.mjs` の `S10_SYNTAX`）が見る: `style` に文字列や決まった値のオブジェクトを渡す（`h()` も）、`el.style.x =`・`.cssText =`・`style.setProperty('color', …)`・`setAttribute('style', …)`・`Object.assign(el.style, …)`。CSS の変数（`style.setProperty('--tw', …)`）は変わる値の渡し方として許す。片方が値なし（`undefined`・`null`）の切り替え（`k ? '1px' : undefined`）も、決まった値の切り替えとして落とす。性質の値が script の最上位の `const` の名前、または代入し直さない `let`（script でもテンプレートの `@click="x = …"` でも）の名前なら、その中身までたどる。限界: 代表的な書き方を落とす。computed や関数の戻り値、`el.style` の別名を通したものはレビューで見る | 決まった見た目はクラスへ。どの部品でも同じ意味のもの（並べ方・間・文字の大きさのトークン・アイコンの大きさ）は `src/app/styles/parts.css` の `u-*`、その部品だけのものは `<style scoped>` に役割の名前（`sun-head` のように種類の略＋役割）で。変わる値（位置・幅・色の計算結果）は `:style` に残す。詳しくは [development-flow](./development-flow.md)「見た目の正本としての CSS」 |
 | S11 | 重なりの順は層のトークンで書く（P3f-2、実装ガイド 3章「重なりの順」）。`dashboard.css` 以外の CSS と `.vue` の `<style>`（`src`・`.storybook`）の `z-index` は、`overrides.css` の `:root` にある層のトークン（`var(--z-sheet)` など）、`auto`、部品の中だけの重なりの小さな数（-1〜5、表の固定セルなど）のどれか。限界: `:style="{ zIndex: n }"` のような変わる値は S10 も通すので見ない（層を数字で置く抜け道になる。レビューで見る） | 新しい層は `overrides.css` の `:root` にトークンを足し、[development-flow](./development-flow.md)「重なりの順」の表にも書く |
 | S9 | 部品が作る大きな記録のキー（`id + ':<末尾>'`）は、すべて `WIDGET_RECORDS`（`src/widgets/records.ts`）にその種類で載っている（載っていないと書き出し・読み込みから黙って漏れる。P3d、レビュー 2026-12-10 #36 のあと） | `WIDGET_RECORDS` に末尾・種類・`clean` を足す |

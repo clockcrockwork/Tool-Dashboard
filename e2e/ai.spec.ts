@@ -72,7 +72,8 @@ async function toWidget(page: Page, kind: string): Promise<void> {
 /** Replaces the engine in the page by a test engine (the dev server shares the module with the app). Nothing is downloaded. */
 async function testEngine(page: Page): Promise<void> {
   await page.evaluate(async () => {
-    const m = await import('/src/widgets/localai/engine.ts' as string) as { setAiEngine: (e: unknown) => void };
+    const url = '/src/widgets/localai/engine.ts'; // served by the dev server, not resolved by tsc
+    const m = await import(/* @vite-ignore */ url) as { setAiEngine: (e: unknown) => void };
     let readyFn: () => void = () => {};
     const ai: TestAi = { preps: 0, gens: [], ready: () => { readyFn(); } };
     (window as Win).__ai = ai;
@@ -96,8 +97,8 @@ async function testEngine(page: Page): Promise<void> {
   });
 }
 const aiCount = (page: Page): Promise<{ preps: number; gens: number }> => page.evaluate(() => ({ preps: (window as Win).__ai?.preps ?? -1, gens: (window as Win).__ai?.gens.length ?? -1 }));
-const stream = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.on(t as string); }, [i, text] as const);
-const finish = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n as number]?.end({ k: 'done', x: t }); }, [i, text] as const);
+const stream = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n]?.on(t); }, [i, text] as const);
+const finish = (page: Page, i: number, text: string): Promise<void> => page.evaluate(([n, t]) => { (window as Win).__ai?.gens[n]?.end({ k: 'done', x: t }); }, [i, text] as const);
 
 /** The global settings' ローカルAI section. */
 async function aiSettings(page: Page) {
