@@ -258,11 +258,18 @@ for (const f of mds) {
 }
 
 // ---- S8 ----
-const BANNED = [/claude-(opus|sonnet|haiku|fable)-\d/i, /[A-Za-z0-9._%+-]+@gmail\.com/i];
+// Every tracked file is read (an allow list of extensions misses new kinds of files, e.g. `_headers` or .sh); only binary files,
+// design/ and the lockfile are left out. E-mail: any address but example domains (`example` as a label) and noreply@.
+const BANNED = [
+  /claude-(opus|sonnet|haiku|fable)-\d/i,
+  /claude-\d[\d.-]*-(opus|sonnet|haiku|instant)/i,
+  /(?<![A-Za-z0-9._%+-])(?!noreply@)[A-Za-z0-9._%+-]+@(?!(?:[A-Za-z0-9-]+\.)*example(?:\.|\b(?!-)))(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/i,
+];
 for (const f of tracked) {
-  if (!/\.(ts|vue|md|mjs|js|json|yml|yaml|toml|webmanifest|css|html)$/.test(f) || f.startsWith('design/') || f === 'package-lock.json') continue;
+  if (/\.(png|jpe?g|webp|gif|ico|woff2?)$/i.test(f) || f.startsWith('design/') || f === 'package-lock.json') continue;
   if (!existsSync(join(ROOT, f))) continue;
   const text = read(f);
+  if (text.includes('\0')) continue; // binary
   for (const re of BANNED) if (re.test(text)) fail('S8', f, `contains ${re} (no personal data or model identifiers in the repo)`);
 }
 
