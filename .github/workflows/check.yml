@@ -74,13 +74,16 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Production build
         run: npm run build
+      # Fetched (install scripts included) before the token is in sight; the next step takes it from the cache only.
+      - name: Fetch wrangler
+        run: npx --yes wrangler@4.175.0 --version
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
           WRANGLER_SEND_METRICS: 'false'
-        run: npx --yes wrangler@4.175.0 pages deploy dist --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA"
+        run: npx --yes --offline wrangler@4.175.0 pages deploy dist --project-name "$PROJECT" --branch main --commit-hash "$GITHUB_SHA"
       - name: Check the deployed site
         if: vars.CLOUDFLARE_PAGES_URL != ''
         env:

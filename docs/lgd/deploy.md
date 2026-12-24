@@ -23,6 +23,8 @@
    npm run check:deploy -- https://<名前>.pages.dev --wait 120
    ```
 
+`pages deploy` の最後に、その回だけの URL（`https://<英数字>.<名前>.pages.dev`）が出ます。**それは開かず、いつも `https://<名前>.pages.dev` を開きます。** オリジンが違うので、そこで書いた記録やホーム画面に置いたアプリは本来の URL に出ず、新しい版も届かず、中継にも断られます。
+
 ここまでで実機の確認を始められます。自動で置くのは次の 2 です。
 
 ## 2. main に入ったら自動で置く
@@ -85,4 +87,5 @@ npx wrangler@4.175.0 deploy --var "ALLOWED_ORIGINS:https://<名前>.pages.dev"
 | 配信のジョブが飛ばされる（Skipped） | 変数 `CLOUDFLARE_PAGES_PROJECT` が空か、main 以外で動いた |
 | 配信のジョブが認証で落ちる | トークンの権限（Cloudflare Pages / Edit）、アカウント ID、2つが環境 `alpha` に入っているか |
 | 前の版のまま変わらない | 帯の「再読み込み」を押す。「あとで」を選んだときは、このアプリのタブとウィンドウをすべて閉じて開き直す |
+| 書いた記録が出ない・新しい版が来ない | 開いているのが `https://<名前>.pages.dev` か（英数字が前に付いた URL は、その回だけのもの） |
 | 中継につながらない | 中継の `ALLOWED_ORIGINS` と、開いている URL が一字ずつ同じか（`https://`、最後の `/` なし） |

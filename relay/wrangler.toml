@@ -1,7 +1,7 @@
 # 中継（RSS: docs/lgd/p4.md「P4d RSS」、受け渡し: 「P4g 受け渡し」。使い方は relay/README.md）.
 # デプロイ: npx wrangler deploy（relay/ で）。ALLOWED_ORIGINS に自分のダッシュボードのオリジンを入れる。
 name = "lgd-relay"
-main = "src/relay.ts"
+main = "src/worker.ts"
 compatibility_date = "2026-12-01"
 
 [vars]
