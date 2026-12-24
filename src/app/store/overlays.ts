@@ -56,7 +56,8 @@ export type MenuReturn = HTMLElement | (() => HTMLElement | null) | null;
  * by `openWidgetMenu` / `openSelectMenu` (not drawn as a sample by the gallery), so it may go to the top layer; `anc`: the
  * button it opened from, which the menu is anchored to where CSS anchor positioning works (`shell/overlays/popover.ts`).
  */
-type StripButton = { l: string; el: HTMLElement };
+/** `late`: takes something away (`data-late` on the button), so it comes after the widget's own rows. */
+type StripButton = { l: string; el: HTMLElement; late: boolean };
 type MenuRuntime = { ret: MenuReturn; extra: StripButton[]; focus: boolean; live: boolean; anc: HTMLElement | null };
 const RT = new WeakMap<Dashboard, MenuRuntime>();
 export function menuRuntime(d: Dashboard): MenuRuntime {
@@ -130,13 +131,14 @@ function setMenu(d: Dashboard, kind: MenuSpec['kind'], id: string, at: MenuAncho
 
 /**
  * Low-priority strip buttons not shown now go to the top of the menu (prototype `mnHid`): `.lo` is hidden at narrow widths,
- * `.mo` always (P5b: fewer icons in the strip).
+ * `.mo` always (P5b: fewer icons in the strip). Those that take something away (削除・出力を消す, `data-late`) go to the end instead:
+ * the first row has the focus when the menu opens, and a second Enter must not delete anything.
  */
 function hiddenStripButtons(root: HTMLElement, id: string): StripButton[] {
   const w = root.querySelector('.w[data-wid="' + id + '"]');
   if (!w) return [];
   return Array.from(w.querySelectorAll<HTMLElement>('.ab .abb.lo, .ab .abb.mo')).filter(b => b.offsetParent === null)
-    .map(b => ({ l: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim(), el: b }));
+    .map(b => ({ l: (b.getAttribute('aria-label') ?? b.textContent ?? '').trim(), el: b, late: b.hasAttribute('data-late') }));
 }
 
 /** その他メニュー for a widget, opened at a point (right click / long press) or from a 「…」 button. */
@@ -175,11 +177,11 @@ export function focusBack(el: HTMLElement): boolean {
   return document.activeElement === el;
 }
 
-/** Close; with `ret` focus goes back to the button that opened it, or to the `ret` it was given (prototype `mnClose`). */
 /** `el`, or its widget while `el` itself is not shown (the memo's strip hides on a low widget once it loses the focus). */
 function shownOr(el: HTMLElement): HTMLElement {
   return el.offsetParent === null && el.closest('.abb') ? el.closest<HTMLElement>('.w') ?? el : el;
 }
+/** Close; with `ret` focus goes back to the button that opened it, or to the `ret` it was given (prototype `mnClose`). */
 export function closeMenu(d: Dashboard, ret: boolean): void {
   const r = menuRuntime(d);
   const to = r.ret;
@@ -197,11 +199,14 @@ export function widgetMenuItems(d: Dashboard, id: string): MenuItem[] {
   const L = d.layout.value;
   const placed = !d.g.off[id] && !!L.pos[id];
   const row = (y: Partial<MenuItem> & Pick<MenuItem, 'kind' | 'l' | 'tap'>): MenuItem => ({ d: '', on: false, sep: false, bad: false, ...y });
-  const out: MenuItem[] = menuRuntime(d).extra.map(y => row({ kind: 'cmd', l: y.l, tap: () => {
+  const strip = (late: boolean): MenuItem[] => menuRuntime(d).extra.filter(y => y.late === late).map(y => row({ kind: 'cmd', l: y.l, tap: () => {
     // `data-own-focus`: the button's action puts the focus somewhere itself (メモの書式 → the text field), so do not take it back.
     closeMenu(d, !y.el.hasAttribute('data-own-focus'));
     y.el.click();
   } }));
+  const out = strip(false);
+  const late = strip(true);
+  if (late[0]) late[0].sep = true;
   const own: MenuItem[] = [];
   // 「使い方」 (P5b): the kind's 1–2 sentences in the shared dialog. After the focus went back to where the menu was opened
   // from, so that closing the dialog returns it there too.
@@ -234,13 +239,13 @@ export function widgetMenuItems(d: Dashboard, id: string): MenuItem[] {
       closeMenu(d, true);
     } }));
     own.push(row({ kind: 'chk', l: '人前では隠す', d: MI.veil, on: d.veilOf(id), tap: () => { d.setCfg(id, 'veil', !d.veilOf(id)); closeMenu(d, true); } }));
-    own.push(help);
+    own.push(help, ...late);
     own.push(row({ kind: 'cmd', sep: true, bad: true, l: 'ボードから外す', d: MI.out, tap: () => {
       closeMenu(d, false);
       Object.assign(d.ui, { sel: null, panel: 'none' });
       d.unplace(id);
     } }));
-  } else own.push(help);
+  } else own.push(help, ...late);
   const first = own[0];
   if (out.length && first) first.sep = true;
   return out.concat(own);

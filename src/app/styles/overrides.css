@@ -119,7 +119,7 @@ dialog.dlg::backdrop{background:transparent}
  * 使えないブラウザでは popover 属性が付かないので、ここは効かず、今までどおり .dash の中で JS の位置に出る。
  * - ブラウザの [popover] の見た目（真ん中に置く inset:0・margin:auto、枠、色）を消す。:where で詳細度を 0 にして、
  *   プロトタイプの規則（.mnu.dock の right・bottom など）には負けるようにする。
- * - 位置は JS と同じ決まり: メニューはボタンの下 6px、下の端から 8px に入らなければ上 6px。横は左を合わせ、8px〜(幅−244px)。
+ * - 位置は JS と同じ決まり: メニューはボタンの下 6px、下の端から 8px に入らなければ上 6px、上にも入らなければ画面の中に収める。横は左を合わせ、8px〜(幅−244px)。
  *   ツールチップはボタンの上 36px（上の端から 52px 未満なら下 8px）、中心を合わせ、70px〜(幅−70px)。
  *   はみ出しの判定に余白（margin）を使う。margin-top は箱を下げるので、そのぶん top を上げてある。
  */
@@ -130,8 +130,10 @@ dialog.dlg::backdrop{background:transparent}
 [data-anc-tip]{anchor-name:--lgd-tip}
 [data-anc-mn][data-anc-tip]{anchor-name:--lgd-mn,--lgd-tip}
 .mnuw .mnu.anc{position-anchor:--lgd-mn;left:clamp(8px,anchor(left),100% - 244px);top:calc(anchor(bottom) + 6px);margin-bottom:8px;
-  position-try-fallbacks:--lgd-mn-up}
+  position-try-fallbacks:--lgd-mn-up,--lgd-mn-fit}
 @position-try --lgd-mn-up{top:auto;bottom:calc(anchor(top) + 6px);margin-bottom:0;margin-top:8px}
+/* 上にも下にも入らないとき（項目の多いメモ・表、低い画面）: 画面の下の端から 8px に置き、画面より高ければ中でスクロールする。 */
+@position-try --lgd-mn-fit{top:auto;bottom:calc(8px + var(--sab,0px));margin:0;max-height:min(420px,calc(100% - 16px - var(--sat,0px) - var(--sab,0px)))}
 .tip.anc{position-anchor:--lgd-tip;left:clamp(70px,anchor(center),100% - 70px);top:calc(anchor(top) - 52px);margin-top:16px;
   position-try-fallbacks:--lgd-tip-down}
 @position-try --lgd-tip-down{top:calc(anchor(bottom) + 8px);margin-top:0}

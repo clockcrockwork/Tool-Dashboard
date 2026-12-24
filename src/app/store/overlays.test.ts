@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Dashboard } from './store';
 import { memoryStore } from './persist';
 import {
-  closeMenu, collapse, menuGeometry, menuHeight, menuKeyTarget, noticeOpen, placeTemp, selectMenuItems, tempSize, tipFor,
+  closeMenu, collapse, menuGeometry, menuHeight, menuKeyTarget, menuRuntime, noticeOpen, placeTemp, selectMenuItems, tempSize, tipFor,
   reloadStops, setUnread, tabTitle, unreadOf, unreadTotal, badgeText, tourEnd, tourNext, tourView, TOUR_STEPS, updGo, updLater, updOpen, widgetMenuItems,
 } from './overlays';
 import { widgetDef } from '../registry/registry';
@@ -84,6 +84,17 @@ describe('widget menu', () => {
       vi.runAllTimers();
       expect(d.ui.dlg).toMatchObject({ title: 'サイコロの使い方', msg: widgetDef('dice').help, two: false, okLabel: '閉じる' });
     } finally { vi.useRealTimers(); }
+  });
+  it('puts strip buttons that take something away after the own rows: the first row has the focus when the menu opens', () => {
+    const d = dash();
+    const click = vi.fn();
+    const el = { hasAttribute: () => false, click } as unknown as HTMLElement;
+    menuRuntime(d).extra = [{ l: '最後の行を削除', el, late: true }, { l: '最後の列を削除', el, late: true }, { l: '書き出す形式：CSV', el, late: false }];
+    const it = widgetMenuItems(d, 'clock');
+    expect(it.map(x => x.l)).toEqual(['書き出す形式：CSV', '設定', '位置を固定', '大きさを固定', '人前では隠す', '使い方', '最後の行を削除', '最後の列を削除', 'ボードから外す']);
+    expect(it.filter(x => x.sep).map(x => x.l)).toEqual(['設定', '最後の行を削除', 'ボードから外す']);
+    it[6]?.tap();
+    expect(click).toHaveBeenCalledOnce();
   });
   it('offers 大きく表示 only for widgets that have it', () => {
     const d = dash();

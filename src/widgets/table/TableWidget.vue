@@ -83,8 +83,8 @@ function onInput(e: Event, r: number, c: number): void {
       <div class="ab show">
         <button class="abb" aria-label="下に行を追加" @click="focusCell(tableAddRow(d, w.id))"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg>行</span></button>
         <button class="abb" aria-label="右に列を追加" @click="focusCell(tableAddCol(d, w.id))"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12M12 6v12" /></svg>列</span></button>
-        <button class="abb mo" :aria-label="delRowAl" @click="tableDelRow(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>行</span></button>
-        <button class="abb mo" :aria-label="delColAl" @click="tableDelCol(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>列</span></button>
+        <button class="abb mo" data-late :aria-label="delRowAl" @click="tableDelRow(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>行</span></button>
+        <button class="abb mo" data-late :aria-label="delColAl" @click="tableDelCol(d, w.id)"><span class="u-flex u-ac u-g4 u-fs-m"><svg class="i u-i16" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h12" /></svg>列</span></button>
         <button class="abb mo u-fs-m" :aria-label="'固定する行の数：' + t.fixR" @click="tableCycFixR(d, w.id)">固定行 {{ t.fixR }}</button>
         <button class="abb mo u-fs-m" :aria-label="'固定する列の数：' + t.fixC" @click="tableCycFixC(d, w.id)">固定列 {{ t.fixC }}</button>
         <span class="abs" />

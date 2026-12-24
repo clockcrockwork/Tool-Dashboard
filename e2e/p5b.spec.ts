@@ -95,6 +95,46 @@ test('表・スクリプトの帯: 優先度の低いボタンは広くても「
   await expect(t.getByRole('button', { name: 'TSVでコピー' })).toBeVisible();
 });
 
+test('「…」のメニューは画面の中に収まり、最後の項目まで押せる。消す項目は先頭に来ない', async ({ page }) => {
+  await open(page, ['memo', 'table', 'script']);
+  for (const [width, height] of [[390, 844], [390, 664], [1280, 720], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const id of ['memo', 'table', 'script']) {
+      const at = id + ' ' + String(width) + 'x' + String(height);
+      // 大きく表示の帯から開く（帯が隠れる低い枠でも「…」がある）.
+      await setUi(page, { big: id });
+      await w(page, id).getByRole('button', { name: 'その他の操作' }).click();
+      const box = await menu(page).evaluate((e) => { const r = e.getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left, r: r.right }; });
+      expect(box.t, at).toBeGreaterThanOrEqual(0);
+      expect(box.b, at).toBeLessThanOrEqual(height);
+      expect(box.l, at).toBeGreaterThanOrEqual(0);
+      expect(box.r, at).toBeLessThanOrEqual(width);
+      const items = menu(page).locator('[data-mi]');
+      await expect(items.first(), at).toBeFocused();
+      await expect(items.first(), at).not.toHaveText(/削除|消す|外す/);
+      await expect(items.last(), at).toHaveText(/ボードから外す/);
+      await items.last().click({ trial: true });
+      await page.keyboard.press('Escape');
+      await expect(menu(page)).toHaveCount(0);
+    }
+  }
+});
+
+test('「…」のメニュー: ボードの途中にあるメモ（上にも下にも入りきらない）でも、画面の中に収まる', async ({ page }) => {
+  await open(page, ['clock', 'weather', 'umbrella', 'todo', 'links', 'memo', 'search']);
+  for (const [width, height] of [[390, 844], [390, 664], [1280, 720]] as const) {
+    const at = String(width) + 'x' + String(height);
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => { const d = (window as unknown as Win).__lgdDash; d?.go(d.layout.value.pos.memo?.page ?? 0, false); });
+    await w(page, 'memo').getByRole('button', { name: 'その他の操作' }).click();
+    const box = await menu(page).evaluate((e) => { const r = e.getBoundingClientRect(); return { t: r.top, b: r.bottom }; });
+    expect.soft(box.t, at).toBeGreaterThanOrEqual(0);
+    expect.soft(box.b, at).toBeLessThanOrEqual(height);
+    await page.keyboard.press('Escape');
+    await expect(menu(page)).toHaveCount(0);
+  }
+});
+
 test('設定シートの選択の並びは、どの種類でもシートの幅に収まる。検索先は選択メニュー', async ({ page }) => {
   const kinds = Object.values(REGISTRY).filter(x => x.f.some(f => f.t === 'sg')).map(x => x.id);
   await open(page, kinds);
