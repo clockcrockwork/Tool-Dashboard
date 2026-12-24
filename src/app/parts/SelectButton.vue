@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 選択メニューを開くボタン `.chip.sel` (5個以上の択一). The menu itself is drawn by the overlays layer. */
+/** 選択メニューを開くボタン `.chip.sel` (5個以上か、並びがシートの幅に入らない択一。`choice.ts`). The menu itself is drawn by the overlays layer. */
 import Icon from './LineIcon.vue';
 
 defineProps<{ label: string; value: string; expanded: boolean }>();

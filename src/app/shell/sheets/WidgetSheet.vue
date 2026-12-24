@@ -17,6 +17,7 @@ import {
   shiftOrder, togglePin, toggleSizeLock, toggleWidgetVeil, widgetDock,
 } from '../../store/sheets';
 import { IC } from '../../parts/icons';
+import { choiceAsMenu } from '../../parts/choice';
 import Icon from '../../parts/LineIcon.vue';
 import FieldRow from '../../parts/FieldRow.vue';
 import NotifyOpenNote from '../../parts/NotifyOpenNote.vue';
@@ -102,7 +103,7 @@ const fields = computed<FieldView[]>(() => {
     // A value the check refused (e.g. a cleared time) is shown from the draft until it becomes valid.
     const dk = id + '.' + f.k;
     const v = dk in st.draft ? st.draft[dk] : d.cfgOf(id, f.k);
-    const kind: FieldView['kind'] = f.t === 'tg' ? 'tg' : f.t === 'sg' ? (f.pick || (f.o ?? []).length > 4 ? 'sel' : 'seg') : f.t === 'st' ? 'st' : f.t === 'rg' ? 'rg' : 'fx';
+    const kind: FieldView['kind'] = f.t === 'tg' ? 'tg' : f.t === 'sg' ? (f.pick || choiceAsMenu(f.o ?? []) ? 'sel' : 'seg') : f.t === 'st' ? 'st' : f.t === 'rg' ? 'rg' : 'fx';
     return { f, v, kind, fid: 'ff-' + id + '-' + f.k };
   });
 });

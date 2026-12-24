@@ -35,6 +35,9 @@ export type Step =
    */
   | { do: 'draw'; sel: string; nth?: number; path: [number, number][]; input?: 'mouse' | 'touch'; note?: string };
 
+/** 画面の中の矩形（CSS px）: 左・上・幅・高さ */
+export type Rect = readonly [x: number, y: number, w: number, h: number];
+
 /** 保存データ（seed）。対象ごとの localStorage への変換は targets.ts の seedFor で行う */
 export type Seed = Record<string, unknown>;
 
@@ -61,6 +64,13 @@ export interface Scenario {
   mask?: string[] | ((vp: ViewportName) => string[]);
   /** mask を付けた理由（レポートとドキュメント用） */
   maskNote?: string;
+  /**
+   * 利用者の決定で**置き場所や大きさ**が変わり、`mask`（同じ要素を両方で覆う）では比べられない範囲。比べるときに、基準画像と
+   * 実装の画像の同じ矩形を `MASK_COLOR` で塗る（元の場所と新しい場所の両方を書く）。基準画像は撮り直さない・書き換えない。
+   */
+  cover?: (vp: ViewportName) => readonly Rect[];
+  /** cover を付けた理由（レポートとドキュメント用） */
+  coverNote?: string;
   /** 除外したビューポートの理由（レポートとドキュメント用） */
   skipNote?: string;
 }

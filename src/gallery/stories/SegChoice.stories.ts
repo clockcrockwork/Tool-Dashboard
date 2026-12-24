@@ -7,7 +7,7 @@ type Args = { options: readonly (readonly [string, string])[]; modelValue: strin
 
 /**
  * 選択の並び `.seg` / `.sg`（部品シート 5章「選択の並び」）。同じ画面の見せ方を 2〜4個から1つ選ぶ。
- * 5個以上や、利用者が作る項目は切替チップか選択メニュー（`SelectButton`）にする。
+ * 5個以上のときや、シートの幅に入らないとき（`src/app/parts/choice.ts`）、利用者が作る項目は、切替チップか選択メニュー（`SelectButton`）にする。
  * 並び全体に `role="group"` と名前、選んでいるものに `aria-pressed="true"`。押すと Controls の `modelValue` も変わる。
  */
 const meta = {

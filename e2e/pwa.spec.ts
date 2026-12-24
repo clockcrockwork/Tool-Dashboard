@@ -132,6 +132,8 @@ test.describe('PWA', () => {
     const [first] = await apps();
     expect(first).toBeTruthy();
     for (const tag of ['b', 'c']) {
+      // 前の周のトーストが残っていると、下の確かめがそれで通ってしまう.
+      await expect(page.locator('.toast').filter({ hasText: '新しい版にしました' })).toHaveCount(0);
       await deployNewVersion(context, tag);
       await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.update(); });
       await band(page).getByRole('button', { name: '再読み込み' }).click();

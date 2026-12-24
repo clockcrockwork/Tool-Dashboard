@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number | boolean">
-/** 選択の並び `.seg` / `.sg` (2〜4個の択一, 部品シート「選択の並び」). 5個以上は SelectButton + 選択メニュー. */
+/** 選択の並び `.seg` / `.sg` (2〜4個の択一, 部品シート「選択の並び」). 5個以上か、シートの幅に入らないときは SelectButton + 選択メニュー（`choice.ts`）. */
 defineProps<{
   /** [value, label] pairs */
   options: readonly (readonly [T, string])[];

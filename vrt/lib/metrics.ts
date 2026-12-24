@@ -2,6 +2,7 @@
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
 import { ssim } from 'ssim.js';
+import type { Rect } from './types.ts';
 
 /** 合格ライン（ユーザー合意済み）: 1画面ごとに SSIM ≥ 0.95 かつ 差分画素率 ≤ 5% */
 export const PASS = { ssim: 0.95, diffRatio: 0.05 } as const;
@@ -47,7 +48,16 @@ function padTo(img: PNG, w: number, h: number): PNG {
   return out;
 }
 
-export function compareImages(expectedBuf: Buffer, actualBuf: Buffer): CompareResult {
+/** `Scenario.cover`: 矩形を mask と同じ色（#FF00FF）で塗る */
+function paint(img: PNG, rects: readonly Rect[]): void {
+  for (const [x, y, w, h] of rects) {
+    for (let j = Math.max(0, y); j < Math.min(img.height, y + h); j++) {
+      for (let i = Math.max(0, x); i < Math.min(img.width, x + w); i++) img.data.set([255, 0, 255, 255], (j * img.width + i) * 4);
+    }
+  }
+}
+
+export function compareImages(expectedBuf: Buffer, actualBuf: Buffer, cover: readonly Rect[] = []): CompareResult {
   const a0 = readPng(expectedBuf);
   const b0 = readPng(actualBuf);
   const width = Math.max(a0.width, b0.width);
@@ -55,6 +65,8 @@ export function compareImages(expectedBuf: Buffer, actualBuf: Buffer): CompareRe
   const sizeMismatch = a0.width !== b0.width || a0.height !== b0.height;
   const a = padTo(a0, width, height);
   const b = padTo(b0, width, height);
+  paint(a, cover);
+  paint(b, cover);
   const diff = new PNG({ width, height });
   const diffPixels = pixelmatch(a.data, b.data, diff.data, width, height, { ...PIXELMATCH });
   const diffRatio = diffPixels / (width * height);

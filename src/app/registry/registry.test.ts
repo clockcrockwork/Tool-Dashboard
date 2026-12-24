@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { OVERLAY_STATES, PRIV_DEFAULT, REGISTRY, RUN_CLASS, STARTER, buildRegistry, type WidgetDef } from './registry';
+import { WIDGET_HELP } from './help';
 import { storeOf } from './store-ref';
 import { WIDGETS, WIDGET_DATA, WIDGET_RUNNERS } from '../../widgets';
 import { Dashboard, veilSetting } from '../store/store';
@@ -62,6 +63,19 @@ describe('states / net / perm (共通枠が登録から出すもの)', () => {
     expect(defs.filter(r => r.net === 'data').map(r => r.id).sort()).toEqual(['github', 'rain', 'rss', 'today', 'weather']);
     expect(def('chat').net).toBe('dl');
     expect(def('share').net).toBe('own');
+  });
+});
+
+describe('help (その他メニューの「使い方」、P5b)', () => {
+  it('every kind has 1–2 sentences, and nothing else is listed', () => {
+    expect(Object.keys(WIDGET_HELP).sort()).toEqual(Object.keys(REGISTRY).sort());
+    for (const x of defs) {
+      expect(x.help, x.id).toMatch(/^[^。]+。([^。]+。)?$/);
+      expect(x.help.length, x.id).toBeLessThanOrEqual(90);
+    }
+  });
+  it('kinds that show a sample at first say so (見本を本物に見せない、rules.md 4章)', () => {
+    for (const k of ['weather', 'rain', 'github', 'rss', 'bar', 'line', 'pie', 'heat', 'music', 'gantt', 'today', 'slides', 'toast']) expect(def(k).help, k).toContain('見本');
   });
 });
 

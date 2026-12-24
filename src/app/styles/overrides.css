@@ -119,7 +119,7 @@ dialog.dlg::backdrop{background:transparent}
  * 使えないブラウザでは popover 属性が付かないので、ここは効かず、今までどおり .dash の中で JS の位置に出る。
  * - ブラウザの [popover] の見た目（真ん中に置く inset:0・margin:auto、枠、色）を消す。:where で詳細度を 0 にして、
  *   プロトタイプの規則（.mnu.dock の right・bottom など）には負けるようにする。
- * - 位置は JS と同じ決まり: メニューはボタンの下 6px、下の端から 8px に入らなければ上 6px。横は左を合わせ、8px〜(幅−244px)。
+ * - 位置は JS と同じ決まり: メニューはボタンの下 6px、下の端から 8px に入らなければ上 6px、上にも入らなければ画面の中に収める。横は左を合わせ、8px〜(幅−244px)。
  *   ツールチップはボタンの上 36px（上の端から 52px 未満なら下 8px）、中心を合わせ、70px〜(幅−70px)。
  *   はみ出しの判定に余白（margin）を使う。margin-top は箱を下げるので、そのぶん top を上げてある。
  */
@@ -130,8 +130,37 @@ dialog.dlg::backdrop{background:transparent}
 [data-anc-tip]{anchor-name:--lgd-tip}
 [data-anc-mn][data-anc-tip]{anchor-name:--lgd-mn,--lgd-tip}
 .mnuw .mnu.anc{position-anchor:--lgd-mn;left:clamp(8px,anchor(left),100% - 244px);top:calc(anchor(bottom) + 6px);margin-bottom:8px;
-  position-try-fallbacks:--lgd-mn-up}
+  position-try-fallbacks:--lgd-mn-up,--lgd-mn-fit}
 @position-try --lgd-mn-up{top:auto;bottom:calc(anchor(top) + 6px);margin-bottom:0;margin-top:8px}
+/* 上にも下にも入らないとき（項目の多いメモ・表、低い画面）: 画面の下の端から 8px に置き、画面より高ければ中でスクロールする。 */
+@position-try --lgd-mn-fit{top:auto;bottom:calc(8px + var(--sab,0px));margin:0;max-height:min(420px,calc(100% - 16px - var(--sat,0px) - var(--sab,0px)))}
 .tip.anc{position-anchor:--lgd-tip;left:clamp(70px,anchor(center),100% - 70px);top:calc(anchor(top) - 52px);margin-top:16px;
   position-try-fallbacks:--lgd-tip-down}
 @position-try --lgd-tip-down{top:calc(anchor(bottom) + 8px);margin-top:0}
+
+/*
+ * P5b 見た目の保留の解除（利用者の決定 2026-12-23、docs/lgd/p5.md「P5b」）。プロトタイプとの違いは docs/lgd/deferred.md に書く。
+ */
+/* 小さなチップの縁を --line に（背景に対して 3:1 以上）。選んでいるチップは文字色の塗りだけで、縁は付けない。 */
+.chip.sm:not(.on),.sugg .chip:not(.on){box-shadow:inset 0 0 0 1.5px var(--line)}
+/* 脇役（検索・クイックリンク）を少し沈める: ガラスを薄く、影をなくし、縁の光を弱く。前に出ている間（一時利用）は沈めない。
+   透明を減らす・コントラストを上げる設定では、ほかのウィジェットと同じ塗りと縁に戻す。 */
+.w:is([data-w="search"],[data-w="links"]):not(.big){--glass:var(--glass-lo,light-dark(rgba(255,255,255,.3),rgba(255,255,255,.04)));box-shadow:var(--rim)}
+.w:is([data-w="search"],[data-w="links"]):not(.big)::before{opacity:.55}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){.w:is([data-w="search"],[data-w="links"]):not(.big){--glass:inherit}}
+@media (prefers-contrast:more){.w:is([data-w="search"],[data-w="links"]):not(.big){box-shadow:inset 0 0 0 1px var(--line)}}
+/* 帯のボタンのうち、最初から「…」に入れるもの（.lo は幅 560px 以下のときだけ）。store/overlays.ts の hiddenStripButtons が拾う。 */
+.ab .abb.mo{display:none}
+/* アクセントの青は「押せる・オン」だけ: 数の印と新着の印は赤、進み具合は文字色。 */
+.bdg,.srow.new::before{background:var(--bad)}
+.srow.new{background:var(--fill)}
+.aip div,.pgb div,.prg i{background:var(--text)}
+/* スマホの知らせの帯（受け取り・新しい版）は下部バーの上（上の端だと時計の数字に重なる）。実行中の表示があればその上に、2本なら上へ積み、
+   下に出すトーストはさらに上に。.narrow は画面の幅 720px 未満（DashboardRoot が付ける。Gallery の縮めた画面でも効くよう @media にしない）。
+   --stack: 下部バーの上に積む物の、下からの位置。 */
+.dash{--stack:72px}
+.dash:has(.runbar.open){--stack:calc(80px + var(--bh-r))}
+.dash.narrow .rcv{top:auto;bottom:calc(var(--stack) + var(--sab,0px))}
+.dash.narrow .rcv.open+.rcv.open{top:auto;bottom:calc(var(--stack) + var(--bh-r) + 8px + var(--sab,0px))}
+.dash.narrow:has(.rcv.open) .toasts.btm{bottom:calc(var(--stack) + var(--bh-r) + 8px + var(--sab,0px))}
+.dash.narrow:has(.rcv.open+.rcv.open) .toasts.btm{bottom:calc(var(--stack) + 2 * (var(--bh-r) + 8px) + var(--sab,0px))}

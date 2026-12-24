@@ -70,6 +70,6 @@ const SCENES: readonly Scene[] = [
       </div>
     </template>
     <h3 class="h3">違いの一覧</h3>
-    <div class="tw"><table><thead><tr><th>部品</th><th>デスクトップ</th><th>スマホ（幅720px未満）</th></tr></thead><tbody><tr><td>画面</td><td>8列前後。矢印・ホイール・キーで送る</td><td>2列。スワイプで送る</td></tr><tr><td>シート</td><td>右上に浮く幅324px</td><td>下から出て、画面の幅いっぱい</td></tr><tr><td>選択メニュー</td><td>押したボタンのそばに浮く</td><td>幅520px未満は下からのシート</td></tr><tr><td>その他メニュー</td><td>右クリックの位置に出る</td><td>0.7秒の長押しで、指の位置に出る</td></tr><tr><td>受け取りの帯</td><td>上の中央に浮く</td><td>上の端から端。時計の数字に重なる</td></tr><tr><td>下部バー</td><td>中央に浮く</td><td>ホームバーの分だけ上げる（<code>env(safe-area-inset-bottom)</code>）</td></tr><tr><td>テーマ</td><td colspan="2">自動・ライト・ダーク。壁の色と透明感の式が切り替わる（実装ガイド2章）。ガラスの上の文字はどちらも 4.5:1 以上</td></tr></tbody></table></div>
+    <div class="tw"><table><thead><tr><th>部品</th><th>デスクトップ</th><th>スマホ（幅720px未満）</th></tr></thead><tbody><tr><td>画面</td><td>8列前後。矢印・ホイール・キーで送る</td><td>2列。スワイプで送る</td></tr><tr><td>シート</td><td>右上に浮く幅324px</td><td>下から出て、画面の幅いっぱい</td></tr><tr><td>選択メニュー</td><td>押したボタンのそばに浮く</td><td>幅520px未満は下からのシート</td></tr><tr><td>その他メニュー</td><td>右クリックの位置に出る</td><td>0.7秒の長押しで、指の位置に出る</td></tr><tr><td>受け取りの帯</td><td>上の中央に浮く</td><td>下部バーの上。時計の数字に重ならない</td></tr><tr><td>下部バー</td><td>中央に浮く</td><td>ホームバーの分だけ上げる（<code>env(safe-area-inset-bottom)</code>）</td></tr><tr><td>テーマ</td><td colspan="2">自動・ライト・ダーク。壁の色と透明感の式が切り替わる（実装ガイド2章）。ガラスの上の文字はどちらも 4.5:1 以上</td></tr></tbody></table></div>
   </section>
 </template>

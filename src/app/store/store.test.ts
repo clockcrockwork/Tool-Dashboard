@@ -159,7 +159,10 @@ describe('Dashboard store', () => {
   it('derives glass/blur/accent variables from settings (実装ガイド 3章)', () => {
     const { d } = make();
     expect(d.rootVars()).toMatchObject({ '--blur': '21.6px', '--rad': '26px', '--a1': 'light-dark(#2f6f9f, #82b8de)' });
+    // 脇役の沈めたガラス（P5b、利用者の決定「B 少し沈める」の値）。いちばん不透明にしても主役より薄い.
+    expect(d.rootVars()['--glass-lo']).toBe('light-dark(rgba(255,255,255,0.300), rgba(255,255,255,0.040))');
     d.setG('glass', 0);
     expect(d.rootVars()['--bf']).toBe('none');
+    expect(d.rootVars()['--glass-lo']).toBe('light-dark(rgba(255,255,255,0.476), rgba(255,255,255,0.067))');
   });
 });

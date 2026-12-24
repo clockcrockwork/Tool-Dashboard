@@ -459,10 +459,13 @@ export class Dashboard {
   rootVars(): Record<string, string> {
     const v = this.g.gs.glass / 100;
     const a = this.accent();
+    const la = 0.78 - 0.48 * v, da = 0.09 - 0.06 * v;
     const blur = (6 + 26 * v).toFixed(1);
     return {
       '--a1': 'light-dark(' + a[0] + ', ' + a[1] + ')',
-      '--glass': 'light-dark(rgba(255,255,255,' + (0.78 - 0.48 * v).toFixed(3) + '), rgba(255,255,255,' + (0.09 - 0.06 * v).toFixed(3) + '))',
+      '--glass': 'light-dark(rgba(255,255,255,' + la.toFixed(3) + '), rgba(255,255,255,' + da.toFixed(3) + '))',
+      // 脇役（検索・クイックリンク）の沈めたガラス（P5b、overrides.css）。「ガラスの透明感」に比例し、既定の 60 で .30 / .04.
+      '--glass-lo': 'light-dark(rgba(255,255,255,' + (la * 0.61).toFixed(3) + '), rgba(255,255,255,' + (da * 0.74).toFixed(3) + '))',
       '--blur': blur + 'px',
       '--bf': v > 0 ? 'blur(' + blur + 'px) saturate(180%)' : 'none',
       '--rad': String(this.g.gs.rad) + 'px',

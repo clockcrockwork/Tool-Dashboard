@@ -189,7 +189,7 @@ describe('受け渡し: 送る（P4 まで送らない）', () => {
   });
 });
 
-describe('受け渡し: 受け取る（表示テストの見本）と上部の帯', () => {
+describe('受け渡し: 受け取る（表示テストの見本）と知らせの帯', () => {
   it('from a paired device: unread, and the bar when the widget is not shown (×: hidden until something newer)', async () => {
     const { d } = dash();
     d.g.off = { ...d.g.off, share: true };

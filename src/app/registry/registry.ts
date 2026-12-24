@@ -18,6 +18,8 @@
  *   `perm` has the state `perm` (`registry.test.ts`).
  * - `REGISTRY_ORDER` is the catalog order (5 categories + local AI); `DEFAULT_ORDER` is the board order.
  */
+import { WIDGET_HELP } from './help';
+
 export type FieldType = 'tg' | 'sg' | 'st' | 'rg' | 'tx' | 'tm' | 'dt';
 export type FieldValue = string | number | boolean;
 export type Field = Readonly<{
@@ -116,6 +118,8 @@ export type WidgetDef = Readonly<{
    * (実装ガイド 8章「開く速さ」). Off for every kind so far.
    */
   lazy: boolean;
+  /** その他メニューの「使い方」の 1〜2 文 (P5b, `./help.ts`). */
+  help: string;
   /** 線のアイコン (not decided yet). */
   icon?: string;
   /**
@@ -315,10 +319,12 @@ export function buildRegistry(year: number): Readonly<Record<string, WidgetDef>>
   for (const [id, r] of Object.entries(b)) {
     const m = META[id];
     if (!m) throw new Error('META missing for ' + id);
+    const help = WIDGET_HELP[id];
+    if (!help) throw new Error('WIDGET_HELP missing for ' + id);
     const flags = m[3].split(' ').filter(Boolean);
     const nf = flags.find(x => x === 'n' || x.startsWith('n:'));
     const def: WidgetDef = {
-      id, n: r.n, cat: m[0], kw: m[4], s: r.s, min: [m[1], m[2]], max: [4, 3],
+      id, n: r.n, help, cat: m[0], kw: m[4], s: r.s, min: [m[1], m[2]], max: [4, 3],
       pg: !!r.pg, vd: !!r.vd, multi: flags.includes('m'),
       net: (nf ? (nf === 'n' ? 'data' : nf.slice(2)) : '') as NetKind,
       perm: flags.filter(x => x.startsWith('p:')).map(x => x.slice(2) as Permission),

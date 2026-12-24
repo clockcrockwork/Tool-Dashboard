@@ -77,8 +77,8 @@ const open = reactive({ ai: false, data: true });
         <figure class="smp"><div class="box"><DashScope :prepare="todoMenu"><MenuLayer /></DashScope></div><figcaption>メニュー</figcaption></figure>
         <figure class="smp wd"><div class="box"><div class="ab show u-m0 g-w230"><button class="abb" aria-label="再生"><Icon :d="IC.play" class="u-solid" /></button><button class="abb" aria-label="更新"><Icon :d="IC.reload" /></button><span class="abs" /><button class="abb" aria-label="その他" aria-haspopup="menu"><Icon :d="GIC.more" /></button></div></div><figcaption>帯のあふれ（クラスだけ）</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>あふれ方</dt><dd>優先度の低いボタン（<code>.abb.lo</code>）は、ウィジェットの幅が560px以下のとき「…」の中へ移す。表・スクリプト・画像変換が対象。</dd></div><div><dt>危険な操作</dt><dd>最後に区切って <code>--bad</code>。</dd></div><div><dt>開き方</dt><dd>マウスは右クリック（文字を選んでいるときと入力欄の中はブラウザのメニュー）。タッチは0.7秒の長押しで、ツールチップ（0.48秒）を出したまま押し続けたらメニューに切り替える。キーボードは <code>Shift</code>+<code>F10</code> かメニューキー。編集中は出さない。</dd></div><div><dt>読み上げ</dt><dd><code>role="menu"</code> と <code>menuitem</code>。開くボタンに <code>aria-haspopup="menu"</code>。</dd></div></dl>
-      <p class="pnote">メニューは本物（TODO の行: 設定・位置を固定・大きさを固定・人前では隠す・ボードから外す）。押すと本物の操作が走ってメニューが閉じる。原本の見本の「人前では隠す」のホバーの塗りは付けていない。</p>
+      <dl class="beh"><div><dt>あふれ方</dt><dd>優先度の低いボタンは「…」の先頭に入れる。ただし消す操作（<code>data-late</code>: 表の削除、スクリプトの出力を消す）は「使い方」の後ろに区切って入れ、開いてすぐの Enter で消えないようにする。<code>.abb.mo</code> は最初から（メモのコード・引用・送る、表の削除・固定・書き出す形式、スクリプトの出力を消す）、<code>.abb.lo</code> はウィジェットの幅が560px以下のとき（表の保存、スクリプトの再実行、画像変換）。</dd></div><div><dt>使い方</dt><dd>そのウィジェットの説明を1〜2文でダイアログに出す。</dd></div><div><dt>危険な操作</dt><dd>最後に区切って <code>--bad</code>。</dd></div><div><dt>開き方</dt><dd>マウスは右クリック（文字を選んでいるときと入力欄の中はブラウザのメニュー）。タッチは0.7秒の長押しで、ツールチップ（0.48秒）を出したまま押し続けたらメニューに切り替える。キーボードは <code>Shift</code>+<code>F10</code> かメニューキー。編集中は出さない。</dd></div><div><dt>読み上げ</dt><dd><code>role="menu"</code> と <code>menuitem</code>。開くボタンに <code>aria-haspopup="menu"</code>。</dd></div></dl>
+      <p class="pnote">メニューは本物（TODO の行: 設定・位置を固定・大きさを固定・人前では隠す・使い方・ボードから外す）。押すと本物の操作が走ってメニューが閉じる。原本の見本の「人前では隠す」のホバーの塗りは付けていない。</p>
     </PatternSection>
     <PatternSection id="n-badge" title="件数のバッジ" code=".bdg" kind="markup">
       <template #use>未読の数（受け渡し、届いたもの）。下部バーの一覧ボタンと、その行に付ける。</template>
@@ -87,7 +87,7 @@ const open = reactive({ ai: false, data: true });
         <figure class="smp"><div class="box"><span class="bdgw"><button class="nb" aria-label="一覧、未読99件以上"><Icon :d="IC.grid" /></button><span class="bdg">99+</span></span></div><figcaption>多い</figcaption></figure>
         <figure class="smp"><div class="box"><span class="u-iflex u-ac u-g8">受け渡し<span class="bdg st">2</span></span></div><figcaption>行の中</figcaption></figure>
       </ThemeStages>
-      <dl class="beh"><div><dt>読み上げ</dt><dd>ボタンの名前に件数を含める（「一覧、未読2件」）。バッジ自体は <code>aria-hidden</code>。</dd></div></dl>
+      <dl class="beh"><div><dt>色</dt><dd>赤（<code>--bad</code>）。青は「押せる・オン」に使うので、印には使わない。</dd></div><div><dt>読み上げ</dt><dd>ボタンの名前に件数を含める（「一覧、未読2件」）。バッジ自体は <code>aria-hidden</code>。</dd></div></dl>
       <p class="pnote">本物は下部バー（<code>BottomNav</code>）の一覧ボタンに付く。11章「いつもの画面」で受け渡しの未読2件を入れて見せている。</p>
     </PatternSection>
     <PatternSection id="n-kbd" title="キーの表示" code="kbd" kind="markup">

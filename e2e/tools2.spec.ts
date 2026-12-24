@@ -57,8 +57,8 @@ const exported = (page: Page): Promise<string> => page.evaluate(() => (window as
 /** The whole export with the large records (P3d). */
 const exportedAll = (page: Page): Promise<string> => page.evaluate(async () => (await (window as unknown as { __lgdDash?: DashHook }).__lgdDash?.exportAll())?.text ?? '');
 /**
- * A low-priority strip button (`.abb.lo`): when the widget is narrow it is hidden and moves to the top of 「…」 (仕様書 3章
- * 「その他メニュー」), so it is pressed from there.
+ * A low-priority strip button: `.abb.mo` is in 「…」 from the start (P5b), `.abb.lo` moves to the top of it when the widget is
+ * narrow (仕様書 3章「その他メニュー」), so it is pressed from there.
  */
 async function lo(page: Page, kind: string, label: string): Promise<void> {
   const btn = w(page, kind).getByRole('button', { name: label, exact: true });
@@ -118,8 +118,8 @@ test.describe('表', () => {
     await t.getByRole('button', { name: 'CSVでコピー' }).click();
     await expect(toast(page, 'CSVでコピーしました')).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('品目,数量,単価\r\nりんご,3,120\r\nみかん,5,80\r\nぶどう,1,450');
-    await lo(page, 'table', '書き出す形式を切り替える');
-    await lo(page, 'table', '書き出す形式を切り替える');
+    await lo(page, 'table', '書き出す形式：');
+    await lo(page, 'table', '書き出す形式：');
     await t.getByRole('button', { name: 'Markdownでコピー' }).click();
     await expect(toast(page, 'Markdownでコピーしました')).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('| 品目 | 数量 | 単価 |\n| --- | --- | --- |');

@@ -1,5 +1,5 @@
 /**
- * 受け渡しの一覧・送る・受け取る・上部の帯（部品とテストで同じもの）. 登録の `run: 'watch'`（受信は時刻・イベントの監視、P4）。
+ * 受け渡しの一覧・送る・受け取る・知らせの帯（部品とテストで同じもの）. 登録の `run: 'watch'`（受信は時刻・イベントの監視、P4）。
  *
  * - 一覧は非同期の記録の保存先 `<配置ID>:items`（`shared/record.ts`。最大50件、新しいものが上）。記録が無ければ空（利用者の決定 2026-11-30。プロトタイプの見本の2行は入れない）。
  * - 送る: `transport.ts` の境界（アプリは `NET_TRANSPORT`: ペアリングした端末へ直接か中継で。docs/lgd/p4.md「P4g 受け渡し」）。
@@ -7,7 +7,7 @@
  *   `PENDING_TRANSPORT` は「受け渡しの送信は準備中です…」）。
  * - 受け取る: 見張り（`runner.ts`）が `net/hub.ts` から受けて `deliver` で一覧に入れる。表示テスト（開発用のビルド）の「受信: …」も同じ入口
  *   （`shareTestDeliver`）。届いたものは未読（`seen: false`）、近くの端末からと「毎回確認」のときは確認待ち（`pending`）。
- * - 上部の帯（`d.ui.rcv`、共通の `TopBars`）: 受け渡しが今見えていなければ、確認待ちか未読を帯で知らせる（仕様書 9章「届いたときの知らせ方」）。
+ * - 知らせの帯（`d.ui.rcv`、共通の `TopBars`）: 受け渡しが今見えていなければ、確認待ちか未読を帯で知らせる（仕様書 9章「届いたときの知らせ方」）。
  *   見えている間は帯を出さず、2.6秒見えていたら既読にする（部品の側）。帯の×は帯を隠すだけで既読にしない。
  * - 主な操作: 文はコピー（共通のコピーの入口）、URL は http/https だけ新しいタブで開く、画像は保存（ダウンロード）。
  * - 消す: 「元に戻す」はその行だけを戻す（あとで届いた・送った行は残す。review #3）。
@@ -200,7 +200,7 @@ export function markSeen(d: Dashboard, id: string): void {
   putList(d, id, items.map(x => (x.dir === 'in' && !x.pending ? { ...x, seen: true } : x)));
 }
 
-// ---------------------------------------------------------------- 受け取る（P4）と上部の帯
+// ---------------------------------------------------------------- 受け取る（P4）と知らせの帯
 
 /** A delivered item (prototype `shareDeliver`): unread; asks first for nearby devices and when 「毎回確認」. */
 export async function deliver(d: Dashboard, id: string, x: Incoming): Promise<void> {
