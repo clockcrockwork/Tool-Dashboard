@@ -7,6 +7,8 @@ import vue from '@vitejs/plugin-vue';
 
 const SW_SOURCE = 'src/sw/sw.ts';
 const SW_FILE = 'sw.js';
+/** For the host (Cloudflare Pages, docs/lgd/deploy.md), not for the app: `_headers` is not served, `404.html` answers 404. */
+const HOST_FILES = new Set(['_headers', '404.html']);
 
 function publicFiles(dir: string): string[] {
   const out: string[] = [];
@@ -48,7 +50,7 @@ function pwaPlugin(): Plugin {
       if (!on || !(SW_FILE in bundle) || !('index.html' in bundle)) return;
       const out = opts.dir ?? cfg.build.outDir;
       const built = Object.keys(bundle).filter(f => f !== SW_FILE && !f.endsWith('.map'));
-      const pub = cfg.publicDir ? publicFiles(cfg.publicDir) : [];
+      const pub = cfg.publicDir ? publicFiles(cfg.publicDir).filter(f => !HOST_FILES.has(f)) : [];
       const files = [...new Set([...built, ...pub])].sort();
       const fonts = files.filter(f => f.endsWith('.woff2'));
       // The local AI's parts (P4f: the WebLLM worker ~6 MB, wllama and its wasm ~10 MB) are only for who prepares the AI.

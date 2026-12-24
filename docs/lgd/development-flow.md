@@ -255,6 +255,26 @@ P1 の確認・P2 の各分類の確認、公開（本番ビルドを人に渡�
 4. 人前では隠すで、通常・前面表示・全画面・状態の覆い・1×1 の知らせに中身が出ない。
 5. ブラウザごとの結果を分けて記録する。Chromium の e2e と再現度テストの結果とは別に、**WebKit（Playwright）と実機 Safari（iPhone）の結果**を書く。確かめていないものは「未確認」と書き、合格扱いにしない。
 
+#### 公開の条件の記録（α版、2026-12-24、P5c）
+
+| 条件 | 結果 | 確かめ方・残ったこと |
+| --- | --- | --- |
+| 1 一覧と「準備中」 | 合格 | 全 51 種が実装済み（上の「46種」は決めたときの数）。本番ビルドに 51 種すべてを置いて「準備中」が 0 件（`e2e/production.spec.ts`）。「準備中」の仕組みは `e2e/privacy-pending.spec.ts` |
+| 2 プロトタイプ専用の機能 | 合格 | 本番ビルドに「表示テスト」「すべて並べる」・傘の「サンプル」・開発用の口が出ない（`e2e/production.spec.ts`）。「見本で試す」の文字は本番の `dist/` に無い（2026-12-24 に検索） |
+| 3 見本と模擬 | 合格（要判断が1つ） | 天気・傘・RSS・GitHub PR・今日は何の日に未接続の輪が付き、置いて開いただけでは外へ通信しない（`e2e/production.spec.ts`）。ローカルAIと受け渡しは本物になった（P4f・P4g）。**要判断**: 棒・折れ線・円・ヒートマップ（はじめは見本）、ミュージック（音は出ない）、スライドショー（見本の4枚）は、見本だと「使い方」にだけ書いてあり、ボードの上では分からない |
+| 4 人前では隠す | 合格 | 既定で隠す 11 種すべてで中身を描かない（`e2e/production.spec.ts`）。前面表示・全画面・状態の覆い・1×1 の知らせは `e2e/privacy-pending.spec.ts` |
+| 5 ブラウザごと | Chromium は合格、WebKit（Playwright）は CI で確かめる、**実機は未確認** | 下の表 |
+
+| ブラウザ | 結果 |
+| --- | --- |
+| Chromium（PC・スマホの大きさ） | e2e が通る。再現度テスト 208/208（2026-12-24、#55） |
+| WebKit（Playwright、iPhone 13 の大きさ） | #55 の CI で通った（Chromium と合わせて 531 件通過・52 件は対象外・2 件は再実行で通過）。P5c の結果は PR の CI を見る |
+| Cloudflare Pages の形（`wrangler pages dev`、Chromium） | 開く・開き直す・オフライン・51 種の表示・スクリプトの実行を手で確かめた（2026-12-24） |
+| 本物の Cloudflare Pages | 未確認（利用者が置いてから `npm run check:deploy`） |
+| 実機の Safari（iPhone・iPad・Mac） | 未確認（[alpha-test](./alpha-test.md) A〜C） |
+| 実機の Android Chrome | 未確認（[alpha-test](./alpha-test.md) A・B・E7） |
+| 実機の GPU のローカルAI・2台の受け渡し | 未確認（[alpha-test](./alpha-test.md) D・E） |
+
 ### 共通の完了条件（各段階・各分類）
 
 1. `npm run check` と `npm run build` が通る。

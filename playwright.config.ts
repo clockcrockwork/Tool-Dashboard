@@ -26,7 +26,9 @@ export default defineConfig({
   projects: [
     { name: 'desktop-chromium', use: { ...devices['Desktop Chrome'], ...chromiumChannel, launchOptions: chromiumLaunch } },
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'], ...chromiumChannel, launchOptions: chromiumLaunch } },
-    { name: 'mobile-webkit', use: { ...devices['iPhone 13'] } },
+    // WebKit on the hosted runner is 2〜3 times slower than Chromium, and the runner itself varies by about 1.7 times (measured
+    // 2026-12-24 over three runs of the same app): tests that take 15 s there passed 30 s on a slow day.
+    { name: 'mobile-webkit', timeout: 60_000, use: { ...devices['iPhone 13'] } },
   ],
   webServer: [
     { command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI },

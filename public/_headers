@@ -1,0 +1,8 @@
+# Cloudflare Pages が付けるヘッダー（docs/lgd/deploy.md「ヘッダー」）。このファイル自体は配信されない。
+# キャッシュは Pages の既定（毎回 ETag で確かめる）のまま: 2回目からの表示は Service Worker がしまったものを使う。
+# COOP・COEP は付けない（利用者の決定 2026-12-21、docs/lgd/p4.md「P4f ローカルAI」）。
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  Content-Security-Policy: frame-ancestors 'self'
+  X-Robots-Tag: noindex

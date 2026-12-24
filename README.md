@@ -10,6 +10,7 @@ Claude Design の「リキッドグラス・ツールダッシュボード」を
 - **進め方（P0 土台 / P1 最初の7個 / P2 残り39個 / P3 仕上げ / P4 外部連携 / P5 α版の準備）、層の分担、合格ライン:** [docs/lgd/development-flow.md](./docs/lgd/development-flow.md)
 - 再現度テスト（プロトタイプとのスクリーンショット比較。SSIM ≥ 0.95 かつ差分画素率 ≤ 5%）: [docs/lgd/vrt.md](./docs/lgd/vrt.md)
 - Storybook と Design Pattern Gallery: [docs/lgd/gallery-and-storybook.md](./docs/lgd/gallery-and-storybook.md)
+- α版の置き方（Cloudflare Pages）: [docs/lgd/deploy.md](./docs/lgd/deploy.md)、実機での確認の手順書: [docs/lgd/alpha-test.md](./docs/lgd/alpha-test.md)
 - 見た目が変わるため今回は入れないもの: [docs/lgd/deferred.md](./docs/lgd/deferred.md)
 - スキーマ v0 はデザインと照合して改訂済み（[§0 R1〜R13](./docs/widget-schema-v0.md#0-デザインとの照合による改訂2026-11-23)）
 

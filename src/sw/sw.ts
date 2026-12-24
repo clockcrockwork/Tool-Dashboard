@@ -42,8 +42,24 @@ let aiUrls: Set<string> | null = null;
 const aiSet = (): Set<string> => (aiUrls ??= new Set(M.lazy.map(abs)));
 
 sw.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(M.precache.map(u => new Request(abs(u), { cache: 'reload' })))));
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await c.addAll(M.precache.filter(u => u !== PAGE).map(fresh));
+    await c.put(abs(PAGE), await pageCopy());
+  })());
 });
+
+const fresh = (rel: string): Request => new Request(abs(rel), { cache: 'reload' });
+
+/**
+ * The page to keep. Cloudflare Pages answers `/index.html` with a redirect to `/`, and a browser refuses a redirected
+ * response as the answer to a navigation (the page would not open again, online or offline): a copy without that mark is kept.
+ */
+async function pageCopy(): Promise<Response> {
+  const res = await fetch(fresh(PAGE));
+  if (!res.ok) throw new Error('lgd-sw: ' + PAGE + ' answered ' + String(res.status));
+  return res.redirected ? new Response(await res.blob(), { headers: res.headers }) : res;
+}
 
 sw.addEventListener('activate', (e) => {
   e.waitUntil((async () => {

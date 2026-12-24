@@ -33,8 +33,9 @@ describe('鍵と確認の絵文字（crypto.ts）', () => {
     expect(sa.key.extractable).toBe(false);
     const c = await seal(sa.key, { hello: 'world' });
     expect(await unseal(sb.key, c)).toEqual({ hello: 'world' });
-    // A changed ciphertext is refused.
-    const bad = c.slice(0, -2) + (c.endsWith('A') ? 'B' : 'A') + c.slice(-1);
+    // A changed ciphertext is refused (the character put in must differ from the one it replaces).
+    const bad = c.slice(0, -2) + (c.at(-2) === 'A' ? 'B' : 'A') + c.slice(-1);
+    expect(bad).not.toBe(c);
     expect(await unseal(sb.key, bad)).toBeNull();
     // Another pair cannot read it.
     const e = await newEcdh();

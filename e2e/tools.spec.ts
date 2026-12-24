@@ -102,7 +102,8 @@ test('電卓: 1280÷3= で 426.6666667。画面を移って戻っても残り、
   await awayFrom(page, 'calc');
   await toWidget(page, 'calc');
   await expect(face).toHaveText('426.6666667');
-  expect(await saved(page)).not.toContain('426');
+  // The whole answer: 「426」 alone can also be in the random device id of 受け渡し (seen on CI 2026-12-24).
+  expect(await saved(page)).not.toContain('426.66');
   await page.reload();
   await expect(w(page, 'calc').locator('.num').first()).toHaveText('0');
 });

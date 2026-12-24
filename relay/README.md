@@ -12,6 +12,7 @@
 2. `wrangler.toml` の `ALLOWED_ORIGINS` に、自分のダッシュボードのオリジンを入れます。`,` で区切ると複数入れられます。
    - 例: `ALLOWED_ORIGINS = "https://dash.example.com, http://localhost:5173"`
    - 空のままでは、どのページからも使えません。`*` も使えません。
+   - このリポジトリのように公開の場所では、自分の URL を書かずに `npx wrangler deploy --var "ALLOWED_ORIGINS:https://dash.example.com"` で渡せます（[docs/lgd/deploy.md](../docs/lgd/deploy.md) 3章）。
 3. `npx wrangler deploy` を実行します。表示された URL（例: `https://lgd-relay.<あなたの名前>.workers.dev`）が中継の URL です。
 4. ダッシュボードで RSS ウィジェットの設定を開き、「データ」を「中継」にします。「中継の URL」に 3 の URL を入れ、フィードを足します。
 5. 受け渡しにも使うときは、それぞれの端末の「端末をつなぐ」の「中継サーバー」に 3 の URL を入れます。
