@@ -233,7 +233,7 @@ function onFile(e: Event, itemId: number): void {
     <div class="fld u-mt6"><span>並び順</span><div class="u-flex u-g6"><button class="btn" aria-label="前へ移動" @click="sel && shiftOrder(d, sel, -1)"><Icon :d="SI.left" /></button><button class="btn" aria-label="後ろへ移動" @click="sel && shiftOrder(d, sel, 1)"><Icon :d="SI.right" /></button></div></div>
     <button class="chip u-w100 u-mt12" @click="sel && hideSelected(d, sel)"><Icon :d="SI.hide" :size="18" />このボードから外す</button>
     <p class="cap u-m-t8 u-tc">外したウィジェットは「ウィジェットを追加」からいつでも戻せます。</p>
-    <NotifyOpenNote v-if="notifies" />
+    <NotifyOpenNote v-if="notifies && sel" :id="sel" />
   </aside>
 </template>
 

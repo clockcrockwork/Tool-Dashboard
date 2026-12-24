@@ -194,4 +194,30 @@ test.describe('PWA', () => {
     expect(await page.evaluate(() => (window as Window & { lgdMark?: number }).lgdMark)).toBe(1);
     await expect(band(page)).toHaveCount(0);
   });
+
+  test('OS の通知: 設定パネルから許可して試せる。スマホは Service Worker から出し、押すと開いているアプリに戻る（ページを増やさない）', async ({ page, context, browserName, isMobile }) => {
+    test.skip(browserName !== 'chromium', 'iPhone の WebKit（ブラウザ）には通知の仕組みが無い');
+    await context.grantPermissions(['notifications'], { origin: new URL(PROD).origin });
+    await page.addInitScript((g) => { localStorage.setItem('lgd.v1:global', g); }, JSON.stringify({ v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: ['alarm', 'todo'], off: {}, place: { alarm: 'g0', todo: 'g0' } }));
+    await openInstalled(page);
+    await page.locator('.nav button[aria-label="ウィジェットを編集"]').click();
+    await page.locator('.w[data-wid="alarm"]').click();
+    const sheet = page.locator('.sheet.open[aria-label="ウィジェットの設定"]');
+    await sheet.getByRole('button', { name: '通知を試す' }).click();
+    await expect(page.locator('.toast').filter({ hasText: '通知を1つ出しました' })).toBeVisible();
+    const inWorker = () => page.evaluate(async () => ((await (await navigator.serviceWorker.getRegistration())?.getNotifications()) ?? []).map(n => n.title));
+    // A PC shows it from the page as before.
+    expect(await inWorker()).toEqual(isMobile ? ['通知のテスト'] : []);
+    if (!isMobile) return;
+    const worker = context.serviceWorkers().find(x => x.url().startsWith(new URL(PROD).origin));
+    if (!worker) throw new Error('no service worker');
+    await worker.evaluate(async () => {
+      // The worker's own globals (not the page's types).
+      const sw = globalThis as unknown as { registration: ServiceWorkerRegistration; dispatchEvent: (e: Event) => void; NotificationEvent: new (t: string, o: { notification: Notification }) => Event };
+      const [notification] = await sw.registration.getNotifications();
+      if (notification) sw.dispatchEvent(new sw.NotificationEvent('notificationclick', { notification }));
+    });
+    await expect.poll(inWorker).toEqual([]);
+    expect(context.pages()).toHaveLength(1);
+  });
 });

@@ -364,7 +364,8 @@ test.describe('実行管理（Dashboard が持つ。配置・表示と分ける�
 
   test('再読み込み: ポモドーロの進行は消え、アラームの設定とスイッチは残る', async ({ page, context }) => {
     await context.grantPermissions(['notifications']);
-    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } });
+    // The clock stands still between the steps (WebKit on CI, 2026-12-24: 03:58 before the first look).
+    await open(page, '2026-11-19T10:24:36+09:00', { pomo: { cfg: { min: 5 } } }, { paused: true });
     await w(page, 'pomo').getByRole('button', { name: 'スタート・一時停止' }).click();
     await w(page, 'alarm').getByRole('switch', { name: 'アラーム 22:30' }).click();
     await page.clock.runFor(61_000);

@@ -166,3 +166,14 @@ sw.addEventListener('fetch', (e) => {
   if (aiSet().has(url.href)) { e.respondWith(kept(AI, req)); return; }
   e.respondWith(caches.match(req, MATCH).then(hit => hit ?? fetch(req)));
 });
+
+/** OS の通知を押したとき（スマホの通知はここから出る、`src/app/runtime/notify.ts`）: 開いているアプリを前に出す。無ければ開く. */
+sw.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const pages = (await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(c => c.url.startsWith(scope()));
+    const page = pages.find(c => c.visibilityState === 'visible') ?? pages[0];
+    if (page) await page.focus();
+    else await sw.clients.openWindow(scope());
+  })());
+});

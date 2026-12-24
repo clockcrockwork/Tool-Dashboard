@@ -190,7 +190,12 @@ export const BROWSER_PERMS: PermBrowser = {
     } catch {
       /* no Permissions API (or this name is unknown here): the state is learnt from the request */
     }
-    return () => { dead = true; st?.removeEventListener('change', on); };
+    // Allowed or refused in the settings of the device (phones): not every browser sends `change`, so 通知 is read again when
+    // the page is shown again.
+    const again = (): void => { if (!document.hidden) fn(BROWSER_PERMS.read(p) ?? 'prompt'); };
+    const doc = p === 'notify' && typeof document !== 'undefined' ? document : null;
+    doc?.addEventListener('visibilitychange', again);
+    return () => { dead = true; st?.removeEventListener('change', on); doc?.removeEventListener('visibilitychange', again); };
   },
   request: browserRequest,
 };

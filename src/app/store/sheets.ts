@@ -15,6 +15,7 @@ import { hostOf, relayUrlOk } from '../../widgets/rss/subs';
 import { defOf, instanceNo, kindOf } from '../registry/instances';
 import { defaultPlace, defaultSettings, fullGroups, renumber } from './defaults';
 import { EXPORT_MISSED, IMPORT_LIMIT_REASON, DATA_LIMITS, IMPORT_REASONS, type Dashboard } from './store';
+import type { EnvKind } from '../runtime/env';
 import type { GlobalSettings } from './types';
 import { checkCustomUrl } from './search-url';
 import { SRC_KEY } from './validate';
@@ -468,19 +469,7 @@ export function setGlobal<K extends keyof GlobalSettings>(d: Dashboard, k: K, v:
 
 // ---------------------------------------------------------------- environment (実装ガイド 7.2「使い始めの準備」)
 
-export type EnvKind = 'pc' | 'ios' | 'android' | 'app';
-
-export function detectEnv(): EnvKind {
-  try {
-    const mm = (q: string): boolean => !!window.matchMedia?.(q).matches;
-    const nav = navigator as Navigator & { standalone?: boolean };
-    if (mm('(display-mode: standalone)') || mm('(display-mode: window-controls-overlay)') || nav.standalone) return 'app';
-    const ua = nav.userAgent || '';
-    if (/iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1)) return 'ios';
-    if (mm('(pointer: coarse)')) return 'android';
-  } catch { /* ignore */ }
-  return 'pc';
-}
+export { detectEnv, type EnvKind } from '../runtime/env';
 
 export type EnvGuide = { title: string; text: string; sub: string; actLabel: string; act: (() => void) | null };
 
