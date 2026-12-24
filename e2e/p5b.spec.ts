@@ -95,30 +95,30 @@ test('表・スクリプトの帯: 優先度の低いボタンは広くても「
   await expect(t.getByRole('button', { name: 'TSVでコピー' })).toBeVisible();
 });
 
-test('「…」のメニューは画面の中に収まり、最後の項目まで押せる。消す項目は先頭に来ない', async ({ page }) => {
-  await open(page, ['memo', 'table', 'script']);
-  for (const [width, height] of [[390, 844], [390, 664], [1280, 720], [844, 390]] as const) {
+// 画面の大きさごとに分ける: 1 つにまとめると 12 回開くことになり、WebKit の CI では制限の 30 秒に届く.
+for (const [width, height] of [[390, 844], [390, 664], [1280, 720], [844, 390]] as const) {
+  test('「…」のメニューは画面の中に収まり、最後の項目まで押せる。消す項目は先頭に来ない（' + String(width) + '×' + String(height) + '）', async ({ page }) => {
     await page.setViewportSize({ width, height });
+    await open(page, ['memo', 'table', 'script']);
     for (const id of ['memo', 'table', 'script']) {
-      const at = id + ' ' + String(width) + 'x' + String(height);
       // 大きく表示の帯から開く（帯が隠れる低い枠でも「…」がある）.
       await setUi(page, { big: id });
       await w(page, id).getByRole('button', { name: 'その他の操作' }).click();
       const box = await menu(page).evaluate((e) => { const r = e.getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left, r: r.right }; });
-      expect(box.t, at).toBeGreaterThanOrEqual(0);
-      expect(box.b, at).toBeLessThanOrEqual(height);
-      expect(box.l, at).toBeGreaterThanOrEqual(0);
-      expect(box.r, at).toBeLessThanOrEqual(width);
+      expect(box.t, id).toBeGreaterThanOrEqual(0);
+      expect(box.b, id).toBeLessThanOrEqual(height);
+      expect(box.l, id).toBeGreaterThanOrEqual(0);
+      expect(box.r, id).toBeLessThanOrEqual(width);
       const items = menu(page).locator('[data-mi]');
-      await expect(items.first(), at).toBeFocused();
-      await expect(items.first(), at).not.toHaveText(/削除|消す|外す/);
-      await expect(items.last(), at).toHaveText(/ボードから外す/);
+      await expect(items.first(), id).toBeFocused();
+      await expect(items.first(), id).not.toHaveText(/削除|消す|外す/);
+      await expect(items.last(), id).toHaveText(/ボードから外す/);
       await items.last().click({ trial: true });
       await page.keyboard.press('Escape');
       await expect(menu(page)).toHaveCount(0);
     }
-  }
-});
+  });
+}
 
 test('「…」のメニュー: ボードの途中にあるメモ（上にも下にも入りきらない）でも、画面の中に収まる', async ({ page }) => {
   await open(page, ['clock', 'weather', 'rain', 'todo', 'links', 'memo', 'search']);
