@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "lint": "eslint src contracts relay e2e vrt .storybook scripts/check-rules.mjs vite.config.ts playwright.config.ts",
+    "lint": "eslint src contracts relay e2e vrt .storybook scripts/check-rules.mjs scripts/check-deploy.mjs vite.config.ts playwright.config.ts",
     "rules": "node scripts/check-rules.mjs",
     "typecheck": "tsc -p tsconfig.core.json && vue-tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p src/sw/tsconfig.json && tsc --noEmit -p vrt/tsconfig.json && tsc --noEmit -p e2e/tsconfig.json && tsc --noEmit -p relay/tsconfig.json && npm run typecheck:storybook",
     "test:unit": "vitest run src relay",
@@ -16,6 +16,7 @@
     "check": "node scripts/agent/check-projection-integrity.mjs && node scripts/agent/verify-projection.js && npm run rules && npm run lint && npm run typecheck && npm run test:unit && npm run test:contracts",
     "build": "vite build",
     "preview": "vite preview",
+    "check:deploy": "node scripts/check-deploy.mjs",
     "test:e2e": "playwright test",
     "vrt:baseline": "node vrt/baseline.ts",
     "vrt": "node vrt/compare.ts",
