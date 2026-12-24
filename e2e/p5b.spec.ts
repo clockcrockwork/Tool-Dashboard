@@ -121,7 +121,7 @@ test('「…」のメニューは画面の中に収まり、最後の項目ま�
 });
 
 test('「…」のメニュー: ボードの途中にあるメモ（上にも下にも入りきらない）でも、画面の中に収まる', async ({ page }) => {
-  await open(page, ['clock', 'weather', 'umbrella', 'todo', 'links', 'memo', 'search']);
+  await open(page, ['clock', 'weather', 'rain', 'todo', 'links', 'memo', 'search']);
   for (const [width, height] of [[390, 844], [390, 664], [1280, 720]] as const) {
     const at = String(width) + 'x' + String(height);
     await page.setViewportSize({ width, height });
