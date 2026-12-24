@@ -220,4 +220,19 @@ test.describe('PWA', () => {
     await expect.poll(inWorker).toEqual([]);
     expect(context.pages()).toHaveLength(1);
   });
+
+  test('OS の通知: 再読み込みの前に出した通知も、「中身を隠す」をオンにすると閉じる（レビュー 2026-12-24）', async ({ page, context, browserName }) => {
+    test.skip(browserName !== 'chromium', 'iPhone の WebKit（ブラウザ）には通知の仕組みが無い');
+    await context.grantPermissions(['notifications'], { origin: new URL(PROD).origin });
+    await page.addInitScript((g) => { localStorage.setItem('lgd.v1:global', g); }, JSON.stringify({ v: 1, tourDone: true, groups: [{ id: 'g0', n: 'ボード 1' }], order: ['agenda', 'todo'], off: {}, place: { agenda: 'g0', todo: 'g0' } }));
+    await openInstalled(page);
+    await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())?.showNotification('予定', { body: '14:00 レビュー', tag: 'lgd-agenda:agenda:1' }); });
+    await page.reload();
+    await expect(page.locator('.w[data-w="todo"]')).toBeVisible();
+    const left = () => page.evaluate(async () => ((await (await navigator.serviceWorker.getRegistration())?.getNotifications()) ?? []).length);
+    expect(await left()).toBe(1);
+    await page.getByRole('button', { name: /^ウィジェット一覧から移動/ }).click();
+    await page.getByRole('button', { name: '中身を隠す' }).click();
+    await expect.poll(left).toBe(0);
+  });
 });

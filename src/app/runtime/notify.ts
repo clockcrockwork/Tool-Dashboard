@@ -26,7 +26,7 @@ import { defOf } from '../registry/instances';
 import type { WidgetDef } from '../registry/registry';
 import { detectEnv, type EnvKind } from './env';
 import {
-  askPerm, browserPermOf, permAskOf, permOf, requestPerm, resetPermBrowser, setPermAsk, type AskCopy, type PermState,
+  answerOpenAsks, askPerm, browserPermOf, permAskOf, permOf, requestPerm, resetPermBrowser, setPermAsk, type AskCopy, type PermState,
 } from './permission';
 
 /** `ok` 許可済み, `no` 断られた・この環境では出せない, `''` まだ聞いていない. */
@@ -38,6 +38,7 @@ export const VEILED_TITLE = '通知があります';
 export const VEILED_BODY = '人前では隠すがオンなので、内容はダッシュボードで確認してください';
 /** The browser notification tag of the hidden-content notice (a newer one replaces the older). */
 export const VEILED_TAG = 'lgd-veiled';
+const TRY_TITLE = '通知のテスト';
 /** 設定パネルの一文（実装ガイド 7.2「閉じている間の知らせ」）. */
 export const OPEN_ONLY_NOTE = 'ダッシュボードを開いている間だけ知らせます';
 
@@ -67,6 +68,8 @@ export type NotifyApi = Readonly<{
   show: (title: string, body: string, tag: string) => Promise<boolean> | void;
   /** Closes the browser notification shown with `tag` (if it is still there). */
   close?: (tag: string) => void;
+  /** Closes the ones still on the device that this page did not show itself, but for the texts without any content. */
+  closeOld?: () => void;
   /** The page is not being looked at (`document.hidden`). */
   hidden: () => boolean;
   /**
@@ -83,11 +86,14 @@ const swShown = new Map<string, { title: string; body: string }>();
 /** Showing and closing through the Service Worker take turns (a notice hidden right after it was sent is still closed). */
 let swTurn: Promise<unknown> = Promise.resolve();
 
+/** `renotify`: a notice that replaces one with the same tag (the hidden-content notice) sounds again. */
+const showOpts = (body: string, tag: string): NotificationOptions & { renotify: boolean } => ({ body, tag, renotify: true });
+
 function pageShow(title: string, body: string, tag: string): boolean {
   try {
     const N = typeof window !== 'undefined' && 'Notification' in window ? window.Notification : null;
     if (!N) return false;
-    const shown = new N(title, { body, tag });
+    const shown = new N(title, showOpts(body, tag));
     osShown.set(tag, shown);
     shown.addEventListener('close', () => { if (osShown.get(tag) === shown) osShown.delete(tag); });
     return true;
@@ -112,7 +118,7 @@ function inTurn<T>(fn: () => Promise<T>, failed: T): Promise<T> {
 const swShow = (title: string, body: string, tag: string): Promise<boolean> => inTurn(async () => {
   const r = await swReg();
   if (!r) return false;
-  await r.showNotification(title, { body, tag, icon: new URL('icons/icon-192.png', r.scope).href });
+  await r.showNotification(title, { ...showOpts(body, tag), icon: new URL('icons/icon-192.png', r.scope).href });
   swShown.set(tag, { title, body });
   if (swShown.size > SENT_MAX) swShown.delete(swShown.keys().next().value ?? '');
   return true;
@@ -129,6 +135,17 @@ const swClose = (tag: string): void => {
   }, undefined);
 };
 
+/** The Service Worker's notifications outlive the page (phones drop pages in the background), `swShown` does not. */
+const swCloseOld = (): void => {
+  void inTurn(async () => {
+    const mine = [...swShown];
+    for (const n of await (await swReg())?.getNotifications() ?? []) {
+      const known = mine.some(([tag, t]) => n.tag ? n.tag === tag : n.title === t.title && n.body === t.body);
+      if (!known && n.title !== VEILED_TITLE && n.title !== TRY_TITLE) n.close();
+    }
+  }, undefined);
+};
+
 export const BROWSER_NOTIFY: NotifyApi = {
   show: async (title, body, tag) => {
     // Phones: the constructor is refused, and on some it only does nothing, so the Service Worker comes first there.
@@ -141,6 +158,7 @@ export const BROWSER_NOTIFY: NotifyApi = {
     try { shown?.close(); } catch { /* already gone */ }
     swClose(tag);
   },
+  closeOld: swCloseOld,
   hidden: () => typeof document !== 'undefined' && document.hidden,
   focused: () => typeof document === 'undefined' || document.hasFocus(),
 };
@@ -177,6 +195,17 @@ function notifier(d: Dashboard): Notifier {
 
 const usesNotify = (def: WidgetDef | undefined): boolean => !!def?.perm.includes('notify');
 
+/**
+ * 「人前では隠す」 and the notifications of an earlier load of the page (review 2026-12-24): they stay on the device, and whose
+ * they are is no longer known, so all of them are closed when a placement that notifies becomes hidden, or is at the start.
+ * Called in the runtime's scope.
+ */
+export function closeOldWhenVeiled(d: Dashboard): void {
+  watch(() => d.g.order.filter(id => usesNotify(defOf(id)) && d.veiled(id)), (ids, was) => {
+    if (ids.some(id => !was?.includes(id))) api.closeOld?.();
+  }, { immediate: true, flush: 'sync' });
+}
+
 /** The kind's 通知の設定 key (`tg` field `notify`), or null when it has none (always on). */
 export function notifySettingKey(def: WidgetDef | undefined): string | null {
   return def?.f.some(f => f.k === 'notify' && f.t === 'tg') ? 'notify' : null;
@@ -194,9 +223,16 @@ export function notifyPermOf(d: Dashboard): NotifyPerm {
   return permOf(d, 'notify');
 }
 
-/** Asks the browser (only from 「通知を許可」). Anything but 「許可」 counts as no for this session. */
-export function requestNotify(d: Dashboard): Promise<'ok' | 'no'> {
-  return requestPerm(d, 'notify');
+/**
+ * Asks the browser (only from 「通知を許可」 of the settings). Anything but 「許可」 counts as no for this session. Allowed: the
+ * request cards that wait for the same answer go on. The browser's question closed without an answer changes nothing in the
+ * settings, so it is told.
+ */
+export async function requestNotify(d: Dashboard): Promise<'ok' | 'no'> {
+  const r = await requestPerm(d, 'notify');
+  if (r === 'ok') answerOpenAsks(d, 'notify');
+  else if (browserPermOf('notify') === 'prompt') d.toast('通知は許可されませんでした。もう一度押すか、ブラウザの設定で許可できます', 'info');
+  return r;
 }
 
 function decline(d: Dashboard, id: string): void {
@@ -239,7 +275,7 @@ export function notifyHelp(env: EnvKind = detectEnv()): NotifyHelp {
 
 /** 「通知を試す」: shows one now, also while the page is looked at. */
 export async function tryNotify(d: Dashboard): Promise<void> {
-  const ok = await api.show('通知のテスト', 'この端末で通知を出せます', 'lgd-try');
+  const ok = await api.show(TRY_TITLE, 'この端末で通知を出せます', 'lgd-try');
   if (ok === false) d.toast('通知を出せませんでした。画面の中だけで知らせます', 'warn');
   else d.toast('通知を1つ出しました。見えないときは、端末の通知の設定を確かめてください', 'info');
 }

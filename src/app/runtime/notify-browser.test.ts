@@ -6,11 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Dashboard } from '../store/store';
 import { memoryStore } from '../store/persist';
 import { WIDGET_DATA } from '../../widgets';
-import { BROWSER_NOTIFY, notifyHelp, resetNotifyApi, tryNotify } from './notify';
+import {
+  BROWSER_NOTIFY, VEILED_BODY, VEILED_TAG, VEILED_TITLE, askNotify, notifyAskOf, notifyHelp, requestNotify, resetNotifyApi, tryNotify,
+} from './notify';
 import { BROWSER_PERMS } from './permission';
-import { fakeNotify, toastTexts } from './test-fixtures';
+import { fakeNotify, runDash, toastTexts } from './test-fixtures';
 
-type Shown = { title: string; body: string; tag: string; close: () => void };
+type Shown = { title: string; body: string; tag: string; renotify?: boolean; close: () => void };
 /** A browser: `page` = `new Notification()` works, `worker` = an active Service Worker, `keepsTag` = false like Safari. */
 function browser(o: { ua: string; coarse?: boolean; app?: boolean; page: boolean; worker: boolean; keepsTag?: boolean }) {
   const byPage: string[] = [];
@@ -23,8 +25,8 @@ function browser(o: { ua: string; coarse?: boolean; app?: boolean; page: boolean
   }
   const reg = {
     active: {}, scope: 'https://dash.example.com/',
-    showNotification: (title: string, opt: { body: string; tag: string }) => {
-      const n: Shown = { title, body: opt.body, tag: o.keepsTag === false ? '' : opt.tag, close: () => { list.splice(list.indexOf(n), 1); } };
+    showNotification: (title: string, opt: { body: string; tag: string; renotify?: boolean }) => {
+      const n: Shown = { title, body: opt.body, tag: o.keepsTag === false ? '' : opt.tag, ...(opt.renotify ? { renotify: true } : {}), close: () => { list.splice(list.indexOf(n), 1); } };
       list.push(n);
       return Promise.resolve();
     },
@@ -72,6 +74,44 @@ describe('BROWSER_NOTIFY', () => {
   });
 });
 
+describe('前に開いていたページが出した通知（レビュー 2026-12-24）', () => {
+  it.each([true, false])('中身を隠したら閉じる。このページの分と、伏せた通知・試しの通知は残す（tag が残る: %s）', async (keepsTag) => {
+    const b = browser({ ua: ANDROID, coarse: true, page: false, worker: true, keepsTag });
+    const old = (title: string, body: string, tag: string) => { const n: Shown = { title, body, tag: keepsTag ? tag : '', close: () => { b.list.splice(b.list.indexOf(n), 1); } }; b.list.push(n); };
+    old('予定', '14:00 レビュー', 'lgd-agenda:agenda:1');
+    old(VEILED_TITLE, VEILED_BODY, VEILED_TAG);
+    old('通知のテスト', 'この端末で通知を出せます', 'lgd-try');
+    await BROWSER_NOTIFY.show('アラーム', '07:00', 'lgd-alarm:alarm:0:2');
+    BROWSER_NOTIFY.closeOld?.();
+    await vi.waitFor(() => { expect(b.list.map(n => n.title)).toEqual([VEILED_TITLE, '通知のテスト', 'アラーム']); });
+  });
+  it('閉じるのは、知らせる種類が隠れたとき（はじめから隠れているときは開いたとき）だけ', async () => {
+    vi.useFakeTimers();
+    const f = fakeNotify('granted');
+    const r = runDash();
+    expect(f.oldClosed).toBe(0);
+    r.d.setG('veil', true); // 予定は既定で隠す種類
+    expect(f.oldClosed).toBe(1);
+    r.d.setCfg('memo', 'veil', true);
+    r.d.setCfg('agenda', 'lead', '5分前');
+    expect(f.oldClosed).toBe(1);
+    r.d.setCfg('alarm', 'veil', true);
+    expect(f.oldClosed).toBe(2);
+    const store = r.store;
+    await vi.advanceTimersByTimeAsync(2000);
+    r.stop();
+    const again = runDash(store);
+    expect(f.oldClosed).toBe(3);
+    again.stop();
+    vi.useRealTimers();
+  });
+  it('同じ tag の2回目も鳴らす（renotify）', async () => {
+    const b = browser({ ua: ANDROID, coarse: true, page: false, worker: true });
+    await BROWSER_NOTIFY.show(VEILED_TITLE, VEILED_BODY, VEILED_TAG);
+    expect(b.list[0]?.renotify).toBe(true);
+  });
+});
+
 describe('設定パネルの案内', () => {
   beforeEach(() => { vi.stubGlobal('window', { matchMedia: () => ({ matches: false }) }); });
   const make = (): Dashboard => new Dashboard({ store: memoryStore(), dataDefs: WIDGET_DATA });
@@ -87,6 +127,29 @@ describe('設定パネルの案内', () => {
     fakeNotify(null);
     expect(notifyHelp('ios').text).toContain('ホーム画面に追加');
     expect(notifyHelp('pc').text).toBe('このブラウザでは通知を出せません。画面の中だけで知らせます');
+  });
+  it('許可の確認を選ばずに閉じたら言う。断られたら文が変わるので言わない', async () => {
+    const f = fakeNotify('default');
+    f.answer = 'default';
+    const d = make();
+    expect(await requestNotify(d)).toBe('no');
+    expect(toastTexts(d).join()).toContain('通知は許可されませんでした');
+    f.answer = 'denied';
+    const d2 = make();
+    await requestNotify(d2);
+    expect(toastTexts(d2)).toEqual([]);
+  });
+  it('設定パネルで許可したら、開いているお願いのカードも閉じて、待っていた操作を続ける', async () => {
+    const f = fakeNotify('default');
+    f.answer = 'granted';
+    const d = make();
+    const go = vi.fn();
+    askNotify(d, 'pomo', {}, go);
+    askNotify(d, 'alarm', {});
+    expect(notifyAskOf(d, 'pomo')).toBe('ask');
+    await requestNotify(d);
+    expect([notifyAskOf(d, 'pomo'), notifyAskOf(d, 'alarm')]).toEqual([null, null]);
+    expect(go).toHaveBeenCalledTimes(1);
   });
   it('「通知を試す」は出せたかどうかを言い分ける', async () => {
     const f = fakeNotify('granted');

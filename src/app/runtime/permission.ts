@@ -326,6 +326,16 @@ async function allow(d: Dashboard, id: string): Promise<void> {
   s.asks[id] = { ...a, st: 'no', busy: false };
 }
 
+/** The permission was given elsewhere (the settings): the open cards for it close and their operations run, as from 「許可」. */
+export function answerOpenAsks(d: Dashboard, p: Permission): void {
+  const s = permsOf(d).s;
+  for (const [id, a] of Object.entries(s.asks)) {
+    if (a.perm !== p || a.busy) continue;
+    delete s.asks[id];
+    proceed(d, id, p, a.opts);
+  }
+}
+
 /** The open request of a placement (`ask` before the browser, `no` refused), or null. */
 export function permAskOf(d: Dashboard, id: string): Readonly<{ perm: Permission; st: 'ask' | 'no' }> | null {
   const a = permsOf(d).s.asks[id];

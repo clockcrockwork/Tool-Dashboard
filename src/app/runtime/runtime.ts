@@ -22,7 +22,7 @@ import { defOf, kindOf } from '../registry/instances';
 import { Scheduler } from './scheduler';
 import { THIS_TAB, type OwnerLock } from './owner';
 import { memoryFiredLog, type FiredLog } from './fired';
-import { notify, type NotifyMsg, type NotifySent } from './notify';
+import { closeOldWhenVeiled, notify, type NotifyMsg, type NotifySent } from './notify';
 
 /** Whether the page (tab) is being looked at; replaceable in tests. */
 export type PageVisibility = Readonly<{ hidden: () => boolean; onChange: (fn: () => void) => () => void }>;
@@ -279,6 +279,7 @@ export class Runtime {
     };
     const root = effectScope(true);
     root.run(() => {
+      closeOldWhenVeiled(this.d);
       watch(() => this.d.g.order.filter(id => !!runners[kindOf(id)]), (ids) => {
         for (const id of [...this.scopes.keys()]) if (!ids.includes(id)) end(id);
         for (const id of ids) begin(id);
