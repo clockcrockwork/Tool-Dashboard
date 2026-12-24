@@ -190,7 +190,12 @@ export const BROWSER_PERMS: PermBrowser = {
     } catch {
       /* no Permissions API (or this name is unknown here): the state is learnt from the request */
     }
-    return () => { dead = true; st?.removeEventListener('change', on); };
+    // Allowed or refused in the settings of the device (phones): not every browser sends `change`, so 通知 is read again when
+    // the page is shown again.
+    const again = (): void => { if (!document.hidden) fn(BROWSER_PERMS.read(p) ?? 'prompt'); };
+    const doc = p === 'notify' && typeof document !== 'undefined' ? document : null;
+    doc?.addEventListener('visibilitychange', again);
+    return () => { dead = true; st?.removeEventListener('change', on); doc?.removeEventListener('visibilitychange', again); };
   },
   request: browserRequest,
 };
@@ -319,6 +324,16 @@ async function allow(d: Dashboard, id: string): Promise<void> {
     return;
   }
   s.asks[id] = { ...a, st: 'no', busy: false };
+}
+
+/** The permission was given elsewhere (the settings): the open cards for it close and their operations run, as from 「許可」. */
+export function answerOpenAsks(d: Dashboard, p: Permission): void {
+  const s = permsOf(d).s;
+  for (const [id, a] of Object.entries(s.asks)) {
+    if (a.perm !== p || a.busy) continue;
+    delete s.asks[id];
+    proceed(d, id, p, a.opts);
+  }
 }
 
 /** The open request of a placement (`ask` before the browser, `no` refused), or null. */

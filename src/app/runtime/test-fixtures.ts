@@ -53,6 +53,8 @@ export type FakeNotify = {
   shown: { title: string; body: string; tag: string }[];
   /** Tags of the browser notifications closed by the page. */
   closed: string[];
+  /** How often the ones of an earlier load were asked to close. */
+  oldClosed: number;
   readonly requests: number;
   /** Simulates a change in the browser settings (Permissions API `change`). */
   change: (p: NotificationPermission) => void;
@@ -72,12 +74,13 @@ export function fakeNotify(perm: NotificationPermission | null = 'default'): Fak
     get answer() { return toNotification(perms.answer.notify) ?? 'denied'; },
     set answer(v) { perms.answer.notify = toBrowser(v); },
     get requests() { return perms.requests.notify; },
-    tabHidden: false, tabFocused: true, shown: [], closed: [], perms,
+    tabHidden: false, tabFocused: true, shown: [], closed: [], oldClosed: 0, perms,
     change: (p) => { perms.change('notify', toBrowser(p)); },
   };
   setNotifyApi({
     show: (title, body, tag) => { f.shown.push({ title, body, tag }); },
     close: (tag) => { f.closed.push(tag); },
+    closeOld: () => { f.oldClosed++; },
     hidden: () => f.tabHidden,
     focused: () => f.tabFocused,
   });
